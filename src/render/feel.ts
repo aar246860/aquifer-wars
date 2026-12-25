@@ -96,9 +96,9 @@ export function footprint(e: Entity | Resource, x: number, y: number, room: numb
 
 /** Under the pointer: thin and dashed. It says that a click would find this. */
 export function hoverRing(g: G, e: Entity | Resource, x: number, y: number, color: string): void {
-  // Shields are drawn as a ring too: there it lies outside of that one.
-  const p = footprint(e, x, y, e.kind === 'unit' && UNITS[e.type].faction === 'analyticals' ? 9 : 2);
-  cased(g, p, '#14181B', 2, 0.4, 0);
+  // Outside of whatever a side draws around its units anyway: the shield of the one, the shards of the other.
+  const p = footprint(e, x, y, e.kind === 'unit' ? { analyticals: 9, agents: 8, numerics: 3, stochastics: 3 }[UNITS[e.type].faction] : 2);
+  cased(g, p, '#14181B', 3.5, 0.6, 0);
   g.setLineDash([6, 4]);
   cased(g, p, color, 2, 0.9, 0);
   g.setLineDash([]);
