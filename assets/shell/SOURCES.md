@@ -9,6 +9,7 @@
 | `beta/cover.webp` | 1024×576 | 60 KB | 同上；單檔版的靜態封面 |
 | `stage-<派系>.webp` | 504×504，透明底 | 40 KB | `node scripts/shell.mjs stage`；沒有顯示卡時代替立體模型 |
 | `result-<派系>-<won\|lost>.webp` | 1920×1080 | 320 KB | `node scripts/shell.mjs <派系>-won <派系>-lost`（場景 `scripts/shell/<派系>.glsl`、姿勢與燈光 `scripts/shell/stills.mjs`） |
+| `film-font.woff` | 開場動畫介面用到的字 | 24 KB | Noto Sans TC（思源黑體）粗體的子集，SIL OFL 1.1，授權全文見 `film-font.LICENSE.txt`；全形括號由同一字型的半形括號移位而成；改動這些按鈕的文字時要重做子集 |
 
 派系代號：`analyticals`、`numerics`、`agents`、`stochastics`。
 

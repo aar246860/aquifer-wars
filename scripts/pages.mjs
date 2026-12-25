@@ -42,7 +42,8 @@ const mp3 = (name) => page.waitForResponse((r) => new RegExp(`/${name}-[^/]*\\.m
 try {
   // The menu has its music from the first gesture on.
   const theme = mp3('theme');
-  check(await enter() === 200, 'the address answers 200');
+  check(await enter('?intro=0') === 200, 'the address answers 200');
+  check(!got.has('mp4') && !got.has('webm'), 'no film for whoever does not watch it');
   await id('title').waitFor();
   await page.waitForTimeout(1500);
   check(await flat(), 'cover without scroll bars');
@@ -59,7 +60,7 @@ try {
   await page.waitForTimeout(2500);
   await shot('tutorial');
 
-  await enter();
+  await enter('?intro=0');
   await id('campaign').click();
   await id('play-ideal').click();
   await id('talk').waitFor();

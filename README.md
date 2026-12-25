@@ -38,6 +38,7 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 
 | 參數 | 說明 |
 | --- | --- |
+| `intro=1\|0` | `1`：播放 3D 開場，不管以前看過沒有；`0`：不播放。帶有對戰、教學或戰役參數的網址一律不播放，也不下載影片 |
 | `faction=analyticals\|numerics\|agents\|stochastics` | 我方陣營；有效時略過選單直接開打 |
 | `opponent=` 同上 | 電腦陣營，不能與我方相同 |
 | `map=standard\|river\|fault` | 標準對稱場、河川補注走廊、高異質斷層帶 |
@@ -53,6 +54,13 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `debug` | 開放 `window.__AW__` 供測試使用 |
 
 無效的值一律退回預設，並在畫面上說明。
+
+## 3D 開場
+
+第一次進站時，封面畫好之後會播放 36 秒的開場動畫（先靜音，可開啟音效），隨時可按「略過」、`Esc` 或空白鍵；之後只能由封面的「觀看 3D 開場」重播。系統設定減少動態效果時不會自動播放。
+
+- 影片在 `public/video/`：同一支片的 MP4 與 WebM，各不超過 10 MB，瀏覽器只會下載其中一種。只有 `src/ui/shell/film.ts` 可以引用；播放器是 `Intro.tsx`。不播放時不會發出影片請求。
+- 載入失敗、斷線或連續 4 秒沒有畫面時，自動回到封面。封測單檔版不含影片。
 
 ## 2.5D 畫面
 

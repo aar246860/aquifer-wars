@@ -27,6 +27,8 @@ const singleFile = (): Plugin => ({
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === 'beta' ? [singleFile()] : [])],
   // GitHub Pages serves the game below its name: VITE_BASE=/aquifer-wars/. The beta is opened from disk and stays relative.
+  // The opening film lies beside the page (public/video/); the beta is one file and goes without.
+  publicDir: mode === 'beta' ? false : 'public',
   base: mode === 'beta' ? './' : process.env.VITE_BASE || './',
   // A page opened from disk may not read the files beside it, so the beta carries its clips inside the script.
   ...(mode === 'beta' ? { build: { assetsInlineLimit: Number.MAX_SAFE_INTEGER } } : { build: { license: { fileName: 'licenses.md' } } }),

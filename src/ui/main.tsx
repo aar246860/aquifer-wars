@@ -4,6 +4,8 @@ import { shelf } from '../comms/bust/shelf';
 import { Game } from './game';
 import { SCENARIOS, type ScenarioId } from './scenarios';
 import { parseSetup } from './setup';
+import { introPlays, introSeen } from './shell/film';
+import { still } from './shell/parts';
 import { CHAPTER_COUNT } from './tutorial';
 import './styles.css';
 
@@ -27,5 +29,5 @@ if (!preview || battle) requestAnimationFrame(() => setTimeout(() => {
   else game.noteInMenu(notes);
   // Read access and fast-forward for the browser tests.
   if (params.has('debug')) Object.assign(window, { __AW__: game, __SHELF__: shelf });
-  createRoot(root).render(<App game={game} />);
+  createRoot(root).render(<App game={game} film={introPlays(location.search, introSeen(), still())} />);
 }, 0));

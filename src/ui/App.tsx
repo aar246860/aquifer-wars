@@ -1,9 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactElement } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
 import type { Game } from './game';
 import { AceSlot } from './AceSlot';
 import { CommsPortrait } from './CommsPortrait';
 import { CommandCard, Minimap, SelectionPanel, TopBar } from './Hud';
 import { BuildLine, ReportButton } from './ReportButton';
+import { Intro } from './shell/Intro';
 import { ResultScreen } from './shell/ResultScreen';
 import { TitleScreen } from './shell/TitleScreen';
 import { VersusScreen } from './shell/VersusScreen';
@@ -42,10 +43,19 @@ function Paused({ game, lesson, scrollKeys }: { game: Game; lesson: boolean; scr
   );
 }
 
-export function App({ game }: { game: Game }): ReactElement {
+/** `film`: the opening film plays by itself, once the cover stands. */
+export function App({ game, film: due }: { game: Game; film: boolean }): ReactElement {
   const hud = useSyncExternalStore(game.subscribe, game.getSnapshot);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => game.attach(canvas.current!), [game]);
+  const [film, setFilm] = useState<'itself' | 'asked' | null>(null), waiting = useRef(due);
+  const show = (how: 'itself' | 'asked' | null): void => { game.screening = how !== null; setFilm(how); };
+  const painted = (): void => {
+    if (!waiting.current) return;
+    waiting.current = false;
+    // Two pictures later the cover has been seen. Whoever has gone on or is reading by then is left alone.
+    requestAnimationFrame(() => requestAnimationFrame(() => { const now = game.getSnapshot(); if (now.phase === 'menu' && now.page === 'title' && !now.campaign && !document.querySelector('dialog[open]')) show('itself'); }));
+  };
   const { watch } = hud;
   return (
     <div className={watch ? 'shell watching' : 'shell'}>
@@ -72,9 +82,10 @@ export function App({ game }: { game: Game }): ReactElement {
         <CommandCard game={game} hud={hud} />
       </footer>}
       {hud.campaign && hud.phase !== 'playing' && <CampaignScreens game={game} view={hud.campaign} />}
-      {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} /> : <VersusScreen game={game} hud={hud} />)}
+      {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} onPainted={painted} onFilm={() => show('asked')} /> : <VersusScreen game={game} hud={hud} />)}
       {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} />)}
       {hud.phase === 'over' && !hud.campaign && <ResultScreen game={game} hud={hud} />}
+      {film && <Intro loud={film === 'asked'} onEnd={() => show(null)} />}
     </div>
   );
 }

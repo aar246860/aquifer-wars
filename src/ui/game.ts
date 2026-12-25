@@ -124,6 +124,8 @@ export class Game {
   readonly feel = new Feel();
   phase: Phase = 'menu';
   page: Page = 'title';
+  /** The opening film is on, and has the sound to itself. */
+  screening = false;
   paused = false;
   mode: CursorMode = { m: 'none' };
   buildPage = false;
@@ -521,7 +523,7 @@ export class Game {
     if (!covered) this.hello = null;
     this.audio.ambience(running);
     if ((running && !this.sight) || this.campaign) this.audio.cast(this.campaign ? 'analyticals' : this.sim.players[ME].faction);
-    this.audio.music(this.phase === 'menu' ? 'theme' : this.phase === 'playing' ? this.sim.players[ME].faction : null, !this.paused);
+    this.audio.music(this.screening ? null : this.phase === 'menu' ? 'theme' : this.phase === 'playing' ? this.sim.players[ME].faction : null, !this.paused);
     let fxDt = this.paused ? 0 : dt;
     if (running) {
       if (this.freeze > 0) {
