@@ -121,7 +121,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
       if (fromTurn) { told = 2; switches = 1; } else d.say(SCENES.opening.lines);
     }
     if (car.dead) { d.lose('基準觀測車損毀，讀數中斷。', SCENES.lostCar.lines); return; }
-    if (hall.dead) { d.lose('基地失守，水泵也停了。', SCENES.lostBase.lines); return; }
+    if (hall.dead) { d.lose('基地失守，抽水機也停了。', SCENES.lostBase.lines); return; }
     if (core.dead) { d.say(SCENES.won.lines, true); d.win(); return; }
     model();
     stopConvoy();
@@ -152,7 +152,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
       return marks;
     },
     levers: () => [{
-      id: 'pump', label: on ? '泵：急停' : '泵：急抽', ready: true, run: toggle,
+      id: 'pump', label: on ? '抽水機：急停' : '抽水機：急抽', ready: true, run: toggle,
       hint: switches === 0 ? '切換間隔忽長忽短，模型才猜不到' : since < RHYTHM.filter ? '太快會被當成雜訊' : `已 ${since.toFixed(0)} 秒，${familiar(since, met) ? '這個間隔它見過' : '它沒見過這個間隔'}`,
     }],
     gauge: () => ({ label: '模型信心', value: confidence, max: 100, line: LINE, reach: true, grace: null, note: cut ? '失準中，核心停止修復' : `低於 ${LINE} 才會失準` }),

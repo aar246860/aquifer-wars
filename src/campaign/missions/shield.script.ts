@@ -46,7 +46,7 @@ export const BRIEFING: readonly Act[] = [
   { place: '146.5　老周來訊', only: { label: '工班沒有人傷亡', when: (c) => !c.losses }, lines: [zhou('我的人沒少，所以多講一句。走廊中段，別抽水。')] },
   {
     place: '146.5　老周來訊', only: { label: '工班有人傷亡', when: (c) => !!c.losses },
-    lines: [zhou('名單唸了沒？'), lin('唸了。{losses} 個。'), zhou('那我多講一句。走廊中段，別抽水。')],
+    lines: [zhou('名單看了沒？'), lin('看了。{losses} 個。'), zhou('那我多講一句。走廊中段，別抽水。')],
   },
 ];
 
@@ -55,7 +55,7 @@ export const SCENES = {
   capped: scene('第一名尖兵踏上斷層', lin('護盾剩七成。充不回去。'), eos('圖上是均質的，連護盾也要懷疑圖嗎？')),
   first: scene('第一座校準站倒下，補給車從基地開出', lin('第一座。補給車，走中線跟上。')),
   signal: scene('頻道混入無署名訊號', mist('中段會沉。{from} 到 {to} 秒後。'), zhou('你聽到了吧？'), lin('雜訊。繼續推進。')),
-  sunk: scene('反轉。走廊中段下陷，鏡頭移到陷住的補給車', lin('補給車陷住了。', 'WARNING'), zhou('有人報過時間。你沒轉。', 'ATTACK'), lin('我沒轉。')),
+  sunk: scene('反轉。走廊中段下陷，鏡頭移到陷住的補給車', lin('補給車陷住了。', 'WARNING'), zhou('有人報過時間，你沒轉告。', 'ATTACK'), lin('我沒轉告。')),
   order: scene('鏡頭移到四號觀測站', eos('四號站可以放棄了。趁敵軍還沒回防，你在等什麼？'), lin('站裡三個人。三年的斷層讀數。'), eos('讀數可以重測，機會可以嗎？'), lin('這道命令，幾點簽的？'), eos('你現在關心的是時間？')),
   choice: scene('鏡頭移到最後一座校準站', lin('最後一座，守軍剩一半。現在強攻最快。'), lin('先救四號站，守軍會補滿。')),
   loading: scene('資料車開始裝載', lin('開始裝載。{load} 秒。')),
@@ -94,7 +94,7 @@ export const EVENING: readonly Act[] = [
     place: '授勳　22:10', only: lost,
     lines: [eos('走廊提早打通。這枚勳章，你不喜歡嗎？'), lin('四號站的清單呢？'), eos('一頁還不夠嗎？'), lin('井號從六跳到八。少一個。')],
   },
-  { place: '146.5　老周來訊', only: lost, lines: [zhou('戴著勳章睡得著？四號站的備份，我有半份。'), lin('多少？'), zhou('先欠著。你欠得起。')] },
+  { place: '146.5　老周來訊', only: lost, lines: [zhou('戴著勳章睡得著？四號站的備份，我有半份。'), lin('多少？'), zhou('先欠著，以後有你還的。')] },
 ];
 export const DEBTS = {
   clock: '放棄四號站的命令，簽在敵軍出現之前。',

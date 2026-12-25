@@ -71,14 +71,14 @@ const ORDER_TEXT: Record<string, string> = {
 
 function unitStatus(u: Unit, tick: number): string {
   if (u.mode === 'burrowing') return '潛地中';
-  if (u.mode === 'surfacing') return '出土中';
+  if (u.mode === 'surfacing') return '鑽出中';
   if (u.mode === 'burrowed') return u.exposed ? '潛地，已被敵方偵測' : u.target ? '潛地隱形，攻擊中' : '潛地隱形';
   if (tick < u.resetUntil) return `先驗重置，移速 -${Math.round((1 - ENKF.resetSpeed) * 100)}%`;
   if (u.stun > 0) return `數值發散，癱瘓 ${(u.stun / 24).toFixed(1)} 秒`;
-  if (u.recompile > 0) return `雅可比矩陣重組，${(u.recompile / 24).toFixed(1)} 秒後可開火`;
+  if (u.recompile > 0) return `賈可比矩陣重組，${(u.recompile / 24).toFixed(1)} 秒後可開火`;
   if (u.runaway > 0) return `幻覺失控，${(u.runaway / 24).toFixed(1)} 秒後恢復`;
   if (u.mode === 'deploying') return '架設中';
-  if (u.mode === 'undeploying') return '收架中';
+  if (u.mode === 'undeploying') return '解除架設中';
   if (u.holdFire) return '停火散熱';
   if (u.mode === 'siege') return '已架設';
   const o = u.orders[0]?.t;
@@ -189,7 +189,7 @@ export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): Re
         <h2>{resource.name}<small>中立資源</small></h2>
         {resource.well && <Bar kind={resource.well.head < AQUIFER.fullYield ? 'head low' : 'head'} label="水位" value={resource.well.head} max={AQUIFER.full} />}
         <Bar kind="energy" label="儲量" value={resource.amount} max={resource.max} />
-        <p className="status">{resource.well ? wellText(resource.well) : `在此建造${buildingFor(hud.factions[0], 'extractor').name}後，工兵即可開採算力經費。`}</p>
+        <p className="status">{resource.well ? wellText(resource.well) : `在此建造${buildingFor(hud.factions[0], 'extractor').name}後，工兵即可獲取算力經費。`}</p>
       </div>
     );
   } else {

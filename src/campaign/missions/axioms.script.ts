@@ -18,7 +18,7 @@ export const BRIEFING: readonly Act[] = [
   },
   {
     place: '議會封鎖線', note: '護盾陣列三座', marks: ARRAYS,
-    lines: [lin('三座陣列，用三條公理命名。護盾每輪回充一次。'), zhou('你們的人連圍牆都要取名字？'), lin('教案是我寫的。戰術會被看穿。')],
+    lines: [lin('三座陣列，用三條公理命名。護盾每輪回充一次。'), zhou('你們的人連圍牆都要取名字？'), lin('戰術手冊是我寫的，走法會被看穿。')],
   },
   {
     place: '基準二', note: '第二陣列守備', marks: [ARRAYS[1]],
@@ -31,9 +31,9 @@ export const BRIEFING: readonly Act[] = [
 export const SCENES = {
   opening: scene('開場，東南角的舊校區', lin('只有兩口井能用。先集結，再往西。')),
   known: scene('第一次攻擊陣列', eos('從左翼包抄？那一頁是誰教你寫的？'), lin('我寫的。')),
-  refilled: scene('陣列護盾回充，攻勢白費', lin('護盾回滿了。{cycle} 秒一輪。'), zhou('打再快也沒用。它有節拍。')),
-  turn: scene('反轉。鏡頭移到第一陣列', lin('回充看的是水頭讀數。'), mist('讀數晚到 3 秒，它會以為自己還是滿的。'), lin('七號井那條曲線。停泵之後還在掉。'), lin('脈衝先送。讓它晚到。')),
-  car: scene('鏡頭移到觀測車', zhou('幾時按？'), lin('回充前 3 到 5 秒。觀測車要在陣列附近。')),
+  refilled: scene('陣列護盾回充，攻勢白費', lin('護盾回滿了。{cycle} 秒一輪。'), zhou('打再快也沒用，它有固定週期。')),
+  turn: scene('反轉。鏡頭移到第一陣列', lin('回充看的是水頭讀數。'), mist('讀數晚到 3 秒，它會以為自己還是滿的。'), lin('七號井那條曲線。停抽之後還在掉。'), lin('脈衝先送。讓它晚到。')),
+  car: scene('鏡頭移到觀測車', zhou('什麼時候按？'), lin('回充前 3 到 5 秒。觀測車要在陣列附近。')),
   hit: scene('第一次脈衝命中，陣列護盾歸零', lin('它讀到三秒前的水位。護盾是空的。'), zhou('現在！打！', 'ATTACK')),
   first: scene('第一座陣列倒下', lin('拆了一座。還有兩座。')),
   second: scene('第二座陣列倒下', lin('兩座。剩最後一條公理。')),
@@ -48,12 +48,12 @@ export const SCENES = {
 export const STORYLETS: readonly Storylet[] = [
   { id: 'early', when: { event: 'early' }, lines: [lin('脈衝太早。它還有時間修正。')], every: 14 },
   { id: 'late', when: { event: 'late' }, lines: [lin('太晚。它已經回充了。')], every: 14 },
-  { id: 'missTwice', when: { event: 'early', misses: atLeast(3) }, lines: [mist('倒數 4，按下。成功率 0.9 到 1。')], every: 30 },
-  { id: 'fire', when: { event: 'second', phase: 'pulse', firing: true, collapsed: false, soon: true }, lines: [zhou('先停火！等它自己空！')], every: 40 },
+  { id: 'missTwice', when: { event: 'early', misses: atLeast(3) }, lines: [mist('倒數到 4 就按下，九成會中。')], every: 30 },
+  { id: 'fire', when: { event: 'second', phase: 'pulse', firing: true, collapsed: false, soon: true }, lines: [zhou('先停火！等它護盾歸零！')], every: 40 },
   { id: 'patrol', when: { event: 'patrol' }, lines: [lin('議會巡邏隊，{coming} 人。隊形是我教的。')], every: 60 },
   { id: 'han', when: { event: 'second', nearHan: true }, lines: [lin('那輛觀測車不打。等它自己走。')] },
   { id: 'wells', when: { event: 'second', phase: 'siege', inPhase: atLeast(30) }, lines: [zhou('兩口井也敢開戰。比我瘋。')] },
-  { id: 'chased', when: { event: 'second', phase: 'escape', inPhase: atLeast(12) }, lines: [mist('追兵 {coming}，追上的機率 0.5。'), zhou('那就再快點！')] },
+  { id: 'chased', when: { event: 'second', phase: 'escape', inPhase: atLeast(12) }, lines: [mist('追兵 {coming} 人，有一半機會追上。'), zhou('那就再快點！')] },
   { id: 'carHurt', when: { event: 'second', car: atMost(50) }, lines: [lin('車身中彈。紀錄還在。', 'WARNING')] },
 ];
 

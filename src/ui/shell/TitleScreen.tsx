@@ -10,7 +10,7 @@ import { About, Tools, still } from './parts';
 export function chapterOf(won: readonly string[]): string {
   const next = MISSIONS.findIndex((m) => !won.includes(m.id));
   if (next < 0) return '六關都已完成，可重玩任一關';
-  return won.length > 0 ? `繼續第 ${next + 1} 關：${MISSIONS[next].title}` : '六關，從一口降不停的井開始';
+  return won.length > 0 ? `繼續第 ${next + 1} 關：${MISSIONS[next].title}` : '六關，從一口水位降不停的井開始';
 }
 
 /** What one sees first: the cover and the three ways into the game. */

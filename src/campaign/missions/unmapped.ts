@@ -143,7 +143,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
       if (d.phase === 'test') return [{ x: seven.x, y: seven.y, r: 6 * TILE, kind: 'hold', label: '七號井' }];
       return [{ x: camp.x, y: camp.y, r: (d.phase === 'board' ? 9 : 5) * TILE, kind: d.phase === 'board' ? 'hold' : 'go', label: '老周的營地' }];
     },
-    gauge: () => (d.phase === 'test' && test > TEST.open ? { label: '七號井水位', value: head, max: 100, line: 40, grace: null, note: test < TEST.open + TEST.pump ? '試抽中' : test < TEST.open + TEST.pump + TEST.lag ? '泵已停' : '回升' } : null),
+    gauge: () => (d.phase === 'test' && test > TEST.open ? { label: '七號井水位', value: head, max: 100, line: 40, grace: null, note: test < TEST.open + TEST.pump ? '試抽中' : test < TEST.open + TEST.pump + TEST.lag ? '已停抽' : '回升' } : null),
     countdown: () => (d.phase === 'board' ? { label: '車隊發動', seconds: Math.max(0, Math.ceil(BOARD - boarding)) } : null),
     facts: () => {
       const t = target(), dx = (t.x - car.x) / TILE, dy = (t.y - car.y) / TILE, far = Math.hypot(dx, dy), last = READ[Math.max(0, lit - 1)];

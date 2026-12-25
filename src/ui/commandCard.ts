@@ -139,7 +139,7 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
   const diggers = units.filter((u) => UNITS[u.type].burrow);
   if (diggers.length > 0) {
     const down = diggers.every(under);
-    combat.push(glyph('burrow', down ? '出土' : '潛地', 'B', down ? 'surface' : 'burrow', { a: 'toggle', stance: 'burrow' },
+    combat.push(glyph('burrow', down ? '鑽出' : '潛地', 'B', down ? 'surface' : 'burrow', { a: 'toggle', stance: 'burrow' },
       down ? '1 秒後回到地面，恢復移動，但無法攻擊。' : '1 秒潛入地下：隱形、無法移動，尖刺貫穿 5.5 格直線上所有敵人。',
       { active: down, extra: '敵方主堡與 T2 單位 6 格內、其他完工建築 4 格內會被偵測' }));
   }

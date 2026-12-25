@@ -40,7 +40,7 @@ function paintMesh(g: CanvasRenderingContext2D, w: number, h: number, t: number)
   }
   g.fillStyle = '#FFF1D6'; g.beginPath(); g.arc(at.x * a, at.y * a, 2.2, 0, 7); g.fill();
   g.restore();
-  const x = h + 14, wide = w - x - 2, tone = cfl > 0.85 ? AMBER : GREEN, rows: [string, string][] = [['格數', String(cells.length)], ['最細格', `1/${2 ** FINEST}`], ['時間步', halvings ? `1/${2 ** halvings} 秒` : '1 秒'], ['CFL', cfl.toFixed(2)]];
+  const x = h + 14, wide = w - x - 2, tone = cfl > 0.85 ? AMBER : GREEN, rows: [string, string][] = [['格數', String(cells.length)], ['最細格', `1/${2 ** FINEST}`], ['時間步長', halvings ? `1/${2 ** halvings} 秒` : '1 秒'], ['CFL', cfl.toFixed(2)]];
   g.textBaseline = 'middle';
   rows.forEach(([name, value], i) => {
     const y = 9 + i * 19;
@@ -130,7 +130,7 @@ function paintKriging(g: CanvasRenderingContext2D, w: number, h: number, t: numb
     g.strokeStyle = '#3DDC9C'; g.lineWidth = 1.4; g.beginPath(); g.arc(peak[0] * a, peak[1] * a, 3 + 3 * (1 - age), 0, 7); g.stroke();
   });
   const x = h + 14, wide = w - x - 2;
-  table(g, x, wide, [['鑽孔', String(holes.length)], ['最大變異', largest.toFixed(2), '#3DDC9C'], ['平均變異', mean.toFixed(2)]], '#B3A4CF', '#EFE6FF');
+  table(g, x, wide, [['鑽孔', String(holes.length)], ['最大變異數', largest.toFixed(2), '#3DDC9C'], ['平均變異數', mean.toFixed(2)]], '#B3A4CF', '#EFE6FF');
   // The variogram with its range, and the swarm's wave on the way out from where it began.
   const top = 58, tall = h - top - 3;
   g.strokeStyle = 'rgba(180,150,240,.25)'; g.lineWidth = 1; g.strokeRect(x + 0.5, top + 0.5, wide - 1, tall - 1);

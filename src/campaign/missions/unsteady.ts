@@ -174,7 +174,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
       const talked = d.phase === 'refill';
       return [
         first, second,
-        { id: 'call', text: `觀測車與 ${CALLERS} 名單位到主井，喊停四派`, state: talked ? 'done' : 'open' },
+        { id: 'call', text: `觀測車帶 ${CALLERS} 個單位到主井，喊停四派`, state: talked ? 'done' : 'open' },
         { id: 'fill', text: '四派的人留在井邊回灌', state: won ? 'done' : 'open', live: talked ? `${hands()}／4 派` : undefined },
       ];
     },
@@ -183,7 +183,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
       if (d.phase === 'chain') return [{ ...WELL, r: 4 * TILE, kind: shock <= 5 ? 'go' : 'hold', label: shock <= 5 ? '現在施放' : `主井　衝擊 ${Math.ceil(shock)}` }];
       return [{ ...WELL, r: (d.phase === 'refill' ? AT_WELL : HEARD) * TILE, kind: d.phase === 'refill' ? 'hold' : 'go', label: '主井' }];
     },
-    levers: () => (d.phase === 'well' ? [{ id: 'call', label: '鐵砧收錘', hint: heard() ? '對全戰場喊話，四派停火' : `觀測車與 ${CALLERS} 名單位要在主井 ${HEARD} 格以內`, ready: heard(), run: call }] : []),
+    levers: () => (d.phase === 'well' ? [{ id: 'call', label: '鐵砧收錘', hint: heard() ? '對全戰場喊話，四派停火' : `觀測車與 ${CALLERS} 個單位要在主井 ${HEARD} 格以內`, ready: heard(), run: call }] : []),
     gauge() {
       if (d.phase === 'chain') return { label: '主井井壁', value: Math.max(0, wall), max: 100, line: 0, grace: null, note: `沒吸收的衝擊，每波損失 ${force.crack}` };
       return d.phase === 'refill' ? { label: '主井水位', value: water, max: 100, line: FULL, reach: true, grace: null, note: `越過 ${FULL} 就穩住了` } : null;

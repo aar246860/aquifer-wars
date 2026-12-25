@@ -34,8 +34,8 @@ describe.each(SCRIPTS)('the words of %s', (id, script) => {
     expect(of('eos').filter((t) => !t.endsWith('？'))).toEqual([]);
     // One thing the foreman quotes: what was printed on the drawing.
     expect(of('zhou').join().replace('又是一張均質的圖', '')).not.toMatch(/穩態|均質|解析|理論|公式/);
-    // Only at the very end somebody speaks who is more than a figure.
-    expect(of('mist').filter((t) => !/\d|\{/.test(t))).toEqual(id === 'unsteady' ? ['沈知微。封井文件上，被塗掉的那個名字。', '觀測欄，沈知微。'] : []);
+    // Never sure of anything, and never a machine that reads out probabilities; only at the very end somebody speaks who is sure.
+    expect(of('mist').filter((t) => /機率|信心 ?[\d.]|一定|確定/.test(t))).toEqual(id === 'unsteady' ? ['這一次，我確定。'] : []);
     expect(of('null').filter((t) => /？|抱歉|對不起/.test(t))).toEqual([]);
   });
   it('name the theory only after the well has shown it', () => {
@@ -86,7 +86,7 @@ describe('mission 3', () => {
     const car = d.sim.units.get([...d.play.names].find(([, n]) => n.name === '基準觀測車')![0])!, well = d.play.beacons().find((b) => b.kind === 'strike')!;
     car.x = well.x; car.y = well.y + 30;
     while (!d.turned && d.now < 60) { d.sim.step(); d.observe(); d.update(1 / 24); const g = d.play.gauge(); if (g) (heads[g.note!] ??= []).push(g.value); }
-    const stopped = heads['泵已停'];
+    const stopped = heads['已停抽'];
     expect(stopped[0] - stopped[stopped.length - 1]).toBeGreaterThan(12);
     expect(heads['回升'].at(-1)).toBeGreaterThan(heads['回升'][0]);
   });

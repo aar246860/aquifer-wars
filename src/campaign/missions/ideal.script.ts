@@ -29,7 +29,7 @@ export const BRIEFING: readonly Frame[] = [
     lines: [
       lin('上一季掉了十一。再掉，北緣的地會裂。'),
       eos('那麼你自己採水的時候，守的是哪一條線？'),
-      lin('四十。低於四十，我先停自己的泵。'),
+      lin('四十。低於四十，我先關自己的抽水機。'),
       eos('我可以把這句寫進紀錄嗎？'),
       lin('可以。'),
     ],
@@ -72,7 +72,7 @@ export const SCENES = {
   ],
   charge: [
     lin('要撐多久？'),
-    zhou('備援管三分鐘接好。停泵，人上塔，手別放。'),
+    zhou('備援管三分鐘接好。停抽，人上塔，手別放。'),
     zhou('還有，天線在你拆的那座。我叫不到車隊。', 'ANNOYED'),
     lin('什麼車隊？'),
     zhou('來救塔的。看到議會的燈，他們會先炸。'),
@@ -85,7 +85,7 @@ export const SCENES = {
   anvil: [zhou('全部停車！要打，先打我這台！', 'ATTACK')],
   handover: [zhou('我的車到了。塔還我。')],
   calm: [lin('全員停火。'), lin('{lowest}。停住了。')],
-  signal: [mist('水頭 {low} 到 {high}，信心九成。'), mist('你們的圖少一條斷層。機率 0.99。'), zhou('誰在我的頻道上？', 'ANNOYED')],
+  signal: [mist('水頭 {low} 到 {high}，有九成把握。'), mist('你們的圖，少畫了一條斷層。'), zhou('誰在我的頻道上？', 'ANNOYED')],
   lostCar: [eos('基準一？', 'WARNING')],
   lostWater: [lin('井壁裂了。關閥，全部關閥。', 'WARNING')],
   lostRigs: [zhou('兩座都沒了。收工。')],
@@ -94,7 +94,7 @@ export const SCENES = {
 export const STORYLETS: readonly Storylet[] = [
   // Before the first rig falls.
   { id: 'thirst', when: { phase: 'restraint', event: 'second', pumping: atLeast(5), inPhase: atLeast(14) }, lines: [zhou('五支探針。喝得比我整個工班還兇。')] },
-  { id: 'thinning', when: { phase: 'restraint', event: 'second', lowest: [RED_LINE + 1, 54] }, lines: [lin('{lowest}。泵太密了。')], every: 40 },
+  { id: 'thinning', when: { phase: 'restraint', event: 'second', lowest: [RED_LINE + 1, 54] }, lines: [lin('{lowest}。抽水機太密了。')], every: 40 },
   { id: 'crossed', when: { event: 'crossed', phase: 'restraint' }, lines: [eos('那條線，不是你自己畫的嗎？')], every: 30 },
   { id: 'kitchen', when: { event: 'second', nearCamp: true }, lines: [zhou('那排是廚房。你要拆廚房？', 'ANNOYED'), lin('退後。命令只寫了塔。')] },
   { id: 'fault', when: { event: 'second', onFault: true }, lines: [lin('護盾只剩七成。公告圖沒標這裡。'), zhou('斷層都不知道，還敢來？')] },
@@ -108,7 +108,7 @@ export const STORYLETS: readonly Storylet[] = [
   { id: 'unmanned', when: { phase: 'rescue', event: 'second', manned: 0, pumping: 0, inPhase: atLeast(16) }, lines: [zhou('塔上沒人！閥在倒轉！', 'WARNING')], every: 30 },
   { id: 'column', when: { phase: 'rescue', event: 'wave' }, lines: [lin('車隊到了。{coming} 個人。')], every: 30 },
   { id: 'theirs', when: { phase: 'rescue', event: 'crewDown' }, lines: [zhou('別打死！那是我的人！', 'WARNING'), lin('那就叫他們停。'), zhou('我在叫！', 'ATTACK')] },
-  { id: 'wall', when: { phase: 'rescue', event: 'wall' }, lines: [zhou('用牆擋。行，牆不流血。')] },
+  { id: 'wall', when: { phase: 'rescue', event: 'wall' }, lines: [zhou('用牆擋。好，牆不會流血。')] },
   { id: 'order', when: { phase: 'rescue', event: 'second', inPhase: atLeast(55) }, lines: [eos('我的命令，是哪個字看不懂？'), lin('收訊不良。')] },
   { id: 'sinking', when: { phase: 'rescue', event: 'second', lowest: atMost(46) }, lines: [lin('{lowest}。地面在響。', 'WARNING')], every: 35 },
 ];
@@ -124,8 +124,8 @@ export const CAMP: Frame = {
 };
 /** The evening depends on how many of the crew are missing. */
 export const TOLL = {
-  none: [zhou('我的人一個沒少。這筆先記著，算你好的。')],
-  some: [zhou('今天少了 {losses} 個。名字我寫給你，你自己唸。'), lin('給我。')],
+  none: [zhou('我的人一個都沒少。這筆人情先記著。')],
+  some: [zhou('今天少了 {losses} 個。名字我抄給你，你自己看。'), lin('給我。')],
   many: [zhou('少了 {losses} 個。茶沒了。', 'ANNOYED'), lin('名單給我。'), zhou('你沒資格拿。', 'ATTACK')],
 } satisfies Record<string, readonly Line[]>;
 export const QUESTION: Frame = { place: '議長席來訊　20:15', lines: [eos('觀測官，北緣可以結案了嗎？', undefined, 'command-ready-2')] };

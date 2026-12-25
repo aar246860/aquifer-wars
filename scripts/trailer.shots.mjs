@@ -53,7 +53,7 @@ export const SHOTS = [
 
 /** Large Chinese line with one short English line below. `voice` marks what somebody is saying. */
 export const CAPTIONS = [
-  { from: 0.3, to: 2.85, zh: '地下水，只有一座。', en: 'One aquifer for all.' },
+  { from: 0.3, to: 2.85, zh: '含水層，只有一座。', en: 'One aquifer for all.' },
   { from: 3, to: 4.8, zh: '每一口井，都在搶同一座含水層', en: 'Every well drinks from it' },
   { from: 4.8, to: 7.2, zh: '抽得越快，水位掉得越快', en: 'Pump faster, drain faster' },
   { from: 7.2, to: 9.6, zh: '抽過頭，地會塌', en: 'Overpump, and the ground gives way' },
@@ -62,7 +62,7 @@ export const CAPTIONS = [
   { from: 16.8, to: 20.25, voice: 'agents', zh: '信心值九成九。', en: 'Ninety-nine percent confident.' },
   { from: 20.55, to: 23.85, voice: 'stochastics', zh: '湧群聚集。', en: 'Swarms, gather.' },
   { from: 26.4, to: 28.8, of: 'analyticals', zh: '延遲達西共鳴核', en: 'Lagging Darcy Resonance' },
-  { from: 28.8, to: 31.2, of: 'numerics', zh: '全隱式耦合壓密', en: 'Fully Coupled Compaction' },
+  { from: 28.8, to: 31.2, of: 'numerics', zh: '全隱式耦合壓密', en: 'Fully Implicit Compaction' },
   { from: 31.2, to: 33.6, of: 'agents', zh: '神經算子零樣本編排', en: 'Zero-Shot Orchestration' },
   { from: 33.6, to: 36, of: 'stochastics', zh: 'EnKF 全域資料同化', en: 'Global Data Assimilation' },
 ];

@@ -87,10 +87,10 @@ export type StageMode = 'on' | 'off' | 'force';
 const NOTICE_TEXT: Record<Notice, string> = {
   noData: '現地數據不足', noCompute: '算力經費不足', noBandwidth: '研究頻寬不足，需要更多',
   queueFull: '生產佇列已滿', badSite: '此處無法建造', needField: '必須建於',
-  needNode: '必須建於超算節點上', enemyOnSite: '敵軍佔據建地', tooCloseToWells: '主堡離資源太近',
-  needTech: '尚未滿足科技前置', noEnergy: '能量不足', onCooldown: '技能冷卻中',
+  needNode: '必須建於超算節點上', enemyOnSite: '建造位置遭敵軍佔據', tooCloseToWells: '主堡離資源太近',
+  needTech: '尚未解鎖前置科技', noEnergy: '能量不足', onCooldown: '技能冷卻中',
   runaway: '代理幻覺失控，暫時不聽指令', deployed: '攻城車架設中，無法移動', unexplored: '尚未探勘此區域',
-  burrowed: '潛伏者潛地中，需先出土才能移動', noSeed: '選取的種子體都已有突變任務',
+  burrowed: '潛伏者潛地中，需先鑽出才能移動', noSeed: '選取的種子體皆已指派建造任務',
   onlyOne: '終極建築同時限建一座', needUltimate: '需要先建成終極建築', noCharge: '蒸餾充能不足',
 };
 /** What the player reads when a command is refused. */
@@ -605,7 +605,7 @@ export class Game {
       data: p.data, compute: p.compute, used: sim.bandwidthUsed(ME), cap: sim.bandwidthCap(ME),
       seconds: Math.floor(sim.tick * DT), idle: this.idleWorkers().length,
       selected,
-      resource: r ? { name: r.res === 'compute' ? '超算節點' : r.rich ? '高產觀測井群' : '觀測井群', amount: r.amount, max: r.max, well: r.res === 'data' ? this.wellFacts(r) : null } : null,
+      resource: r ? { name: r.res === 'compute' ? '超算節點' : r.rich ? '高出水量觀測井群' : '觀測井群', amount: r.amount, max: r.max, well: r.res === 'data' ? this.wellFacts(r) : null } : null,
       card: this.phase === 'playing' ? this.commands() : new Array<null>(9).fill(null),
       ace: aceFor(sim, ME), hasAce: !this.campaign?.director?.mission.without.some((t) => t in BUILDINGS && BUILDINGS[t as BuildingType].role === 'ultimate'), aiming: this.mode.m === 'ultimate',
       cast: this.cast.until > now ? { text: this.cast.text, faction: this.cast.faction } : null,

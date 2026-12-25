@@ -81,8 +81,8 @@ function wells(): Chapter {
         done: () => workers.filter((u) => crowded.some((w) => w === mining(u))).length >= 4,
       },
       {
-        text: '等水位下降，看每趟收成變少',
-        why: `擠在同一處抽水，洩降會互相疊加。水位低於 ${AQUIFER.fullYield} 之後，每趟收成開始減少。`,
+        text: '等水位下降，看每趟採回量變少',
+        why: `擠在同一處抽水，洩降會互相疊加。水位低於 ${AQUIFER.fullYield} 之後，每趟採回量開始減少。`,
         live: () => gauge(lowest()), mark: () => ring(lowest()),
         done: () => loadAt(lowest().head) < ECONOMY.carry,
       },

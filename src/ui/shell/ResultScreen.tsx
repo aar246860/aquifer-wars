@@ -7,7 +7,7 @@ import { ending } from './art';
 import { Painted } from './parts';
 
 const TRIUMPH: Record<FactionId, string> = { analyticals: '解析解成立', numerics: '數值解收斂', agents: '模型泛化成功', stochastics: '後驗分布收斂' };
-const SHORT: Record<FactionId, string> = { analyticals: '解析解派', numerics: '數值解派', agents: 'AI 派', stochastics: '序率派' };
+const SHORT: Record<FactionId, string> = { analyticals: '解析派', numerics: '數值派', agents: 'AI 派', stochastics: '序率派' };
 
 /** Colours of what drifts in the air after a victory, and of the last embers after a defeat. */
 const SPARKS: Record<FactionId, [string, string]> = { analyticals: ['#7FEDE0', '#4FB9B0'], numerics: ['#FFC061', '#FF6A35'], agents: ['#B9F05A', '#CFE6F2'], stochastics: ['#C9A2FF', '#5FBF97'] };
@@ -34,7 +34,7 @@ export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): Reac
   const paint = useCallback((g: CanvasRenderingContext2D, w: number, h: number, t: number) => air(g, w, h, t, won, SPARKS[us]), [won, us]);
   const water: [string, string, string, string][] = [
     ['最低水位', 'Lowest Head', `${Math.floor(hydro.lowest)}%`, ''],
-    ['含水層總抽水量（雙方合計）', 'Total Aquifer Extraction (Combined)', Math.round(hydro.drawn).toLocaleString('en-US'), '水頭百分點'],
+    ['含水層總抽水量（雙方合計）', 'Total Aquifer Extraction (Combined)', Math.round(hydro.drawn).toLocaleString('en-US'), '無因次水量'],
     ['地層下陷', 'Subsidence Events', String(hydro.sunk), '次'],
   ];
   return (
@@ -44,7 +44,7 @@ export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): Reac
       <div className={won ? 'result won' : 'result lost'} data-testid="result">
         <header>
           <h1>{hud.winner === 'draw' ? '同歸於盡' : TRIUMPH[won ? us : them]}</h1>
-          <p>{hud.winner === 'draw' ? '雙方建築同時歸零。' : won ? `勝利：${FACTION_NAME[them]}${hud.gaveUp ? '認輸' : '的建築已全數摧毀'}。` : `戰敗：我方${hud.gaveUp ? '認輸' : '建築已全數失守'}。`}　歷時 {clock(hud.seconds)}</p>
+          <p>{hud.winner === 'draw' ? '雙方建築同時全毀。' : won ? `勝利：${FACTION_NAME[them]}${hud.gaveUp ? '認輸' : '的建築已全數摧毀'}。` : `戰敗：我方${hud.gaveUp ? '認輸' : '建築已全數失守'}。`}　歷時 {clock(hud.seconds)}</p>
         </header>
         <dl className="water" data-testid="water">
           {water.map(([name, english, value, unit]) => <div key={name}><dt>{name}<small lang="en">{english}</small></dt><dd>{value}{unit && <small>{unit}</small>}</dd></div>)}

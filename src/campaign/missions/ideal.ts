@@ -264,7 +264,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
       const held = finale > 0;
       return [
         { id: 'order', text: '拆除三座鑽塔', state: 'failed', past: true },
-        { id: 'water', text: `停泵，讓水位守在 ${RED_LINE} 以上`, state: held ? 'done' : 'open', live: `${low}` },
+        { id: 'water', text: `停抽，讓水位守在 ${RED_LINE} 以上`, state: held ? 'done' : 'open', live: `${low}` },
         { id: 'keep', text: '保住至少一座回灌塔，派探針到塔旁加壓', state: held ? 'done' : 'open', live: `塔 ${up}／2` },
         { id: 'relay', side: true, text: '觀測車開到斷塔旁，代替天線喊停車隊', state: relay >= RELAY ? 'done' : held ? 'failed' : 'open', live: relay > 0 && relay < RELAY ? `${Math.ceil(RELAY - relay)} 秒` : undefined },
         { id: 'spare', side: true, text: `工班傷亡不超過 ${SPARE} 人`, state: late() > SPARE ? 'failed' : held ? 'done' : 'open', live: `${late()} 人` },

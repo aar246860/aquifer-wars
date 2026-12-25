@@ -7,14 +7,14 @@ const CONTROLS: [string, string][] = [
   ['右鍵', '移動、採集、攻擊、修復'],
   ['A + 左鍵', '攻擊移動，沿途交戰'],
   ['S / H / P', '停止、原地警戒、巡邏'],
-  ['B', '工兵開啟建造選單；潛伏者潛地、出土'],
+  ['B', '工兵開啟建造選單；潛伏者潛地、鑽出'],
   ['Shift', '串接多個命令'],
   ['Ctrl + 1~5', '設定編隊，數字鍵呼叫'],
   ['滾輪、中鍵拖曳', '以游標為中心縮放；平移畫面'],
-  ['WASD、方向鍵', '捲動畫面；命令同鍵時優先，暫停選單可改'],
+  ['WASD、方向鍵', '移動視角；與指令熱鍵衝突時優先，可於暫停選單調整'],
   ['空白鍵', '回到警報處，沒有警報則回主堡'],
-  ['U', '王牌；解析解派另有 F 邊界力場牆'],
-  ['R / E / D / V', '數值解派：修復、隱式、架設、停火'],
+  ['U', '王牌；解析派另有 F 邊界力場牆'],
+  ['R / E / D / V', '數值解派：修復、隱式模式、架設、停火'],
 ];
 
 /** Music and the list of keys: in the corner of the cover and of the choice of sides. */
@@ -41,8 +41,8 @@ export function About(): ReactElement {
       <button type="button" className="plate small" data-testid="about" onClick={() => sheet.current!.showModal()}>關於</button>
       <dialog ref={sheet} className="sheet keys about" data-testid="about-sheet" aria-labelledby="about-title" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
         <h2 id="about-title">關於《AQUIFER WARS》</h2>
-        <p>免費、無廣告的地下水科普與教學互動原型，目前為公開測試版。</p>
-        <p>雙方共用一座含水層。抽水使水位下降，過度抽水引發地層下陷；理論解析解派的王牌取材自延遲達西定律（Lagging Darcy's Law）。戰場數值經過簡化，不能用於工程評估。</p>
+        <p>這是一款免費、免安裝的地下水科普與教學互動模擬（公開測試版）。</p>
+        <p>雙方共用同一座含水層，抽水會使水位下降，超抽則引發地層下陷；理論解析解派的王牌取材自延遲達西定律（Lagging Darcy's Law）。為配合遊戲節奏，物理與數值設定已適度簡化，僅供概念體驗與課堂輔助。</p>
         <p className="about-links">
           <a href={HOME} target="_blank" rel="noopener noreferrer" data-testid="about-home">作者的學術網頁（新分頁）</a>
           <a href={FEEDBACK} target="_blank" rel="noopener noreferrer" data-testid="about-feedback">回報問題與建議（GitHub，新分頁）</a>

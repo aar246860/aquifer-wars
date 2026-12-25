@@ -51,7 +51,7 @@ export class Shelf {
     return (this.opening ??= (async () => {
       // The bundler drops everything behind this line from the single page.
       if (import.meta.env.MODE === 'beta') return;
-      if (!this.able()) { this.problem = '這台電腦沒有可用的顯示卡繪圖'; return; }
+      if (!this.able()) { this.problem = '這台裝置未啟用硬體圖形加速（WebGL2）'; return; }
       try { const { BustRenderer } = await import('./renderer'); this.renderer = new BustRenderer(this.measured); } catch (e) { this.problem = String(e); }
     })());
   }

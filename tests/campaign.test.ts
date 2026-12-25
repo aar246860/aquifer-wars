@@ -106,7 +106,7 @@ describe('the words of mission 1', () => {
     const of = (who: Line['who']): string[] => [...inBattle, ...inTalk].filter((l) => l.who === who).map((l) => l.text);
     expect(of('eos').filter((t) => !t.endsWith('？'))).toEqual([]);
     expect(of('zhou').join()).not.toMatch(/穩態|均質|解析|理論|公式/);
-    expect(of('mist').every((t) => /\d|\{/.test(t))).toBe(true);
+    expect(of('mist').filter((t) => /機率|信心 ?[\d.]|一定|確定/.test(t))).toEqual([]);
   });
   it('name recordings that exist', () => {
     for (const l of [...inBattle, ...inTalk]) if (l.voice) expect(voiced(CAST[l.who].faction).map((v) => v.id)).toContain(l.voice);
@@ -177,7 +177,7 @@ describe('mission 1', () => {
   });
   it('remarks fit what happens', () => {
     const c = play('standard', { pumps: 5, crowds: true });
-    expect(c.spoken.some((t) => /泵太密了/.test(t))).toBe(true);
+    expect(c.spoken.some((t) => /抽水機太密了/.test(t))).toBe(true);
     expect(c.spoken.every((t) => !/[{}]/.test(t))).toBe(true);
     expect(GRACE).toBe(15);
   });
