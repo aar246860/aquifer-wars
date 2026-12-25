@@ -1,0 +1,77 @@
+import { useEffect, useRef, useSyncExternalStore, type ReactElement } from 'react';
+import type { Game } from './game';
+import { AceSlot } from './AceSlot';
+import { CommsPortrait } from './CommsPortrait';
+import { CommandCard, Minimap, SelectionPanel, TopBar } from './Hud';
+import { BuildLine, ReportButton } from './ReportButton';
+import { ResultScreen } from './shell/ResultScreen';
+import { TitleScreen } from './shell/TitleScreen';
+import { VersusScreen } from './shell/VersusScreen';
+import './shell/shell.css';
+import { TutorialPanel } from './TutorialPanel';
+import { CampaignPaused, CampaignScreens } from '../campaign/ui/Campaign';
+import { FieldPanel } from '../campaign/ui/FieldPanel';
+
+function Paused({ game, lesson, scrollKeys }: { game: Game; lesson: boolean; scrollKeys: boolean }): ReactElement {
+  if (lesson) {
+    return (
+      <div className="overlay">
+        <div className="sheet small">
+          <h2>已暫停</h2>
+          <button className="primary" autoFocus onClick={() => game.togglePause()}>繼續教學</button>
+          <button className="secondary" onClick={() => game.restart()}>重來本章</button>
+          <button className="secondary danger" data-testid="leave-lesson" onClick={() => game.leaveLesson()}>離開教學</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="overlay">
+      <div className="sheet small">
+        <h2>已暫停</h2>
+        <button className="primary" autoFocus onClick={() => game.togglePause()}>繼續對戰</button>
+        <button className="secondary" onClick={() => game.restart()}>重新開始</button>
+        <button className="secondary" data-testid="scroll-keys" aria-pressed={scrollKeys} onClick={() => game.toggleScrollKeys()}>WASD 專用捲動：{scrollKeys ? '開' : '關'}</button>
+        <p className="build">{scrollKeys ? '攻擊移動改用 Q、停止 X、架設 Z' : '開啟後，攻擊移動改用 Q、停止 X、架設 Z'}</p>
+        <ReportButton game={game} />
+        <button className="secondary danger" data-testid="resign" onClick={() => game.resign()}>認輸</button>
+        <BuildLine game={game} />
+      </div>
+    </div>
+  );
+}
+
+export function App({ game }: { game: Game }): ReactElement {
+  const hud = useSyncExternalStore(game.subscribe, game.getSnapshot);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => game.attach(canvas.current!), [game]);
+  return (
+    <div className="shell">
+      <TopBar game={game} hud={hud} />
+      <main className="field">
+        <canvas ref={canvas} data-testid="field" aria-label="戰場" />
+        {hud.phase === 'playing' && !hud.paused && (
+          <div className="messages" aria-live="polite">
+            {hud.cast && <div className={`msg cast ${hud.cast.faction}`} data-testid="cast">{hud.cast.text}</div>}
+            {hud.alert && <div className="msg alert" data-testid="alert">{hud.alert}<kbd>空白鍵</kbd></div>}
+            {hud.notice && <div className="msg notice" data-testid="notice">{hud.notice}</div>}
+            {hud.hint && !hud.notice && <div className="msg hint">{hud.hint}</div>}
+          </div>
+        )}
+        {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}
+        {hud.phase === 'playing' && !hud.paused && hud.campaign && <FieldPanel game={game} view={hud.campaign} />}
+      </main>
+      <footer className="console">
+        <Minimap game={game} />
+        <CommsPortrait game={game} hud={hud} />
+        <SelectionPanel game={game} hud={hud} />
+        {hud.hasAce && <AceSlot game={game} hud={hud} />}
+        <CommandCard game={game} hud={hud} />
+      </footer>
+      {hud.campaign && hud.phase !== 'playing' && <CampaignScreens game={game} view={hud.campaign} />}
+      {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} /> : <VersusScreen game={game} hud={hud} />)}
+      {hud.phase === 'playing' && hud.paused && (hud.campaign ? <CampaignPaused game={game} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} />)}
+      {hud.phase === 'over' && !hud.campaign && <ResultScreen game={game} hud={hud} />}
+    </div>
+  );
+}

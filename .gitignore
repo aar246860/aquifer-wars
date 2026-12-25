@@ -1,0 +1,14 @@
+node_modules/
+dist*/
+artifacts/
+test-results/
+playwright-report/
+*.zip
+.claude/
+.impeccable/
+__pycache__/
+
+# Internal planning papers and drafts
+/*_PLAN.md
+/*REQUIREMENTS.md
+/balance/*/drafts/

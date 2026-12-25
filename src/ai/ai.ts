@@ -1,0 +1,690 @@
+import { AQUIFER, BUILDINGS, ECONOMY, ULTIMATES, UNITS, buildingFor, unitFor, type BuildingDef, type BuildingType, type UnitType } from '../data';
+import { MAP_H, MAP_W, TILE } from '../engine/constants';
+import { Prng } from '../engine/prng';
+import type { Sim } from '../engine/sim';
+import { rooted, type Building, type Command, type Entity, type PlayerId, type Resource, type Unit } from '../engine/types';
+import { ultimateProblem } from '../engine/ultimates';
+
+export type AiPhase = 'opening' | 'barracks' | 'scout' | 'mass' | 'attack' | 'defend';
+
+export const THINK_EVERY = 12;
+/** Seconds before the first attack, and between the end of one and the start of the next. */
+const FIRST_WAVE = 240, WAVE_GAP = 60;
+/** Seconds a wave that is due waits for its full size. On a drained map that size never comes, and two armies would sit at home for good. */
+const PATIENCE = 150;
+/** Tiles between the places of the search grid; every unit sees further than half of that diagonal. */
+const GRID = 6;
+/** Seconds before it saves for its ultimate building, and how long before the end of a cooldown it saves for the next cast. */
+const ULTIMATE_FROM = 270, SAVE_AHEAD = 15;
+/** Head below which a worker looks for another well. */
+const DRY = 45;
+/** Unseen attackers: seconds they are remembered, tiles from which detectors are called, tiles their spikes reach. */
+const AMBUSH = { memory: 10, call: 30, reach: 7 };
+const WELL_REACH = 10 * TILE;
+export const sec = (s: number): number => s * 24;
+const box = (e: { tx: number; ty: number; w: number; h: number }): [number, number, number, number] => [e.tx - 1, e.ty - 1, e.tx + e.w, e.ty + e.h];
+const base2px = (b: { tx: number; ty: number; w: number; h: number }): { x: number; y: number } =>
+  ({ x: (b.tx + b.w / 2) * TILE, y: (b.ty + b.h / 2) * TILE });
+export const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Fighting strength of a group: staying power times firepower, so twice the units count four times. */
+export function strength(sim: Sim, units: Iterable<Entity>): number {
+  let body = 0, fire = 0;
+  for (const u of units) {
+    if (u.kind !== 'unit') continue;
+    const w = sim.weapon(u);
+    body += u.hp + u.shield;
+    fire += w.damage / w.cooldown;
+  }
+  return body * fire;
+}
+
+export interface AiStyle {
+  /** seconds */
+  firstWave?: number;
+  /** Smallest army that marches out; overrides the growing wave sizes. */
+  massBefore?: number;
+  maxBarracks?: number;
+  maxWorkers?: number;
+  /** seconds */
+  expandAt?: number;
+  /** ticks between two looks at the match */
+  thinkEvery?: number;
+  /** seconds from the end of one wave to the next */
+  waveGap?: number;
+  /** Units in the first wave, and more in each one after it. */
+  waves?: readonly [first: number, more: number];
+  /** Seconds before the first raid on the workers of the other side. */
+  raidFrom?: number;
+  /** seconds */
+  ultimateFrom?: number;
+  /** Bandwidth the army may take up: at the start, and more per minute. Without it the bank sets the limit. */
+  army?: readonly [base: number, perMinute: number];
+}
+
+/** The place around which most points count, tried at every one of them. */
+export function crowd<T extends { x: number; y: number }>(spots: readonly T[], tiles: number, weight: (e: T) => number = () => 1): { at: T; sum: number } | null {
+  let best: { at: T; sum: number } | null = null;
+  for (const at of spots) {
+    let sum = 0;
+    for (const e of spots) if (dist(at, e) <= tiles * TILE) sum += weight(e);
+    if (!best || sum > best.sum) best = { at, sum };
+  }
+  return best;
+}
+
+export interface Site { tx: number; ty: number }
+/** Something to build. Plans are tried in order; the first one that applies waits for its money. */
+export interface Plan { def: BuildingDef; when: boolean; site?: () => Site | null }
+
+/** The opponent in a normal match: sound play, but it leaves room for a player who scouts and focuses fire. */
+export const STANDARD_AI: AiStyle = { maxBarracks: 2, maxWorkers: 16, expandAt: 420 };
+/** The same play at the same prices, only slower and with a small army: a late first wave alone just lets it hoard. */
+export const EASY_AI: AiStyle = { maxBarracks: 2, maxWorkers: 14, expandAt: 600, firstWave: 330, waveGap: 90, waves: [4, 2], thinkEvery: 24, raidFrom: 360, ultimateFrom: 540, army: [6, 1] };
+
+/**
+ * What the four computer opponents share: economy, construction, waves and defence.
+ * They play by the player's rules: commands go through the same queue at the same prices,
+ * and they only know about enemies their own fog of war has revealed.
+ */
+export abstract class AiPlayer {
+  phase: AiPhase = 'opening';
+  wave = 0;
+  protected readonly rng: Prng;
+  protected readonly me: PlayerId;
+  private army: number[] = [];
+  private scout = 0;
+  private scouted = false;
+  private attackTarget: { x: number; y: number } | null = null;
+  private searchIndex = 0;
+  /** A grid over the whole map and when each place was last in sight. */
+  private readonly lookouts: { x: number; y: number; seen: number }[] = [];
+  private nextWaveAt: number;
+  protected readonly style: AiStyle;
+  /** The unit that turns the infantry screen into an army. */
+  protected abstract readonly heavy: UnitType;
+  /** Line units that stand before the first heavy one is saved up for. */
+  protected readonly screen: number = 3;
+  /** Orders of line units for every heavy one. */
+  protected readonly linePerHeavy: number = 3;
+  /** Whether a wave waits a while for its first heavy unit. */
+  protected readonly needsHeavy: boolean = true;
+  /** Barracks beyond what the style allows. */
+  protected readonly moreBarracks: number = 0;
+  /** Data in the bank before a third barracks goes up. */
+  protected readonly spareBank: number = 450;
+  /** Spikes that came out of the ground: attacker, where from and when. Their origin shows, the attacker need not. */
+  private readonly ambushes = new Map<number, { x: number; y: number; tick: number }>();
+  /** Detectors on their way to one of those places. */
+  protected readonly hunters = new Set<number>();
+  /** Do not send another builder for the same thing before the first one had time to arrive. */
+  private buildAt = new Map<BuildingType, number>();
+
+  constructor(me: PlayerId, seed: number, style: AiStyle = {}) {
+    this.me = me;
+    this.style = style;
+    this.nextWaveAt = sec(style.firstWave ?? FIRST_WAVE);
+    this.rng = new Prng(seed ^ 0x5eed);
+  }
+
+  update(sim: Sim): void {
+    for (const ev of sim.events) if (ev.e === 'spike' && ev.deep && ev.owner !== this.me && ev.hits.length > 0) this.ambushes.set(ev.id, { x: ev.x0, y: ev.y0, tick: sim.tick });
+    if (sim.tick % (this.style.thinkEvery ?? THINK_EVERY) !== 0 || sim.winner !== null) return;
+    const units: Unit[] = [], workers: Unit[] = [], soldiers: Unit[] = [], squad: Unit[] = [];
+    for (const u of sim.units.values()) if (u.owner === this.me) units.push(u);
+    for (const u of units) (u.squad ? squad : UNITS[u.type].role === 'worker' ? workers : soldiers).push(u);
+    const buildings = [...sim.buildings.values()].filter((b) => b.owner === this.me);
+    const halls = buildings.filter((b) => BUILDINGS[b.type].role === 'hall');
+
+    this.economy(sim, workers, buildings, halls);
+    this.construction(sim, workers, buildings, halls);
+    this.production(sim, buildings, workers, soldiers);
+    this.scouting(sim, workers, soldiers, buildings);
+    this.detach(sim, soldiers, buildings);
+    this.strategy(sim, soldiers, workers, buildings, halls);
+    this.watch(sim);
+    const foes = this.visibleFoes(sim);
+    this.hunt(sim, soldiers);
+    this.micro(sim, soldiers, foes);
+    if (squad.length > 0) this.lead(sim, squad);
+    const at = ultimateProblem(sim, this.me) === null ? this.aimUltimate(sim, soldiers, foes) : null;
+    if (at) this.issue(sim, { c: 'ultimate', player: this.me, x: at.x, y: at.y });
+  }
+
+  /** Where the ultimate would pay off right now, going by what is in sight; null to keep it. */
+  protected abstract aimUltimate(sim: Sim, soldiers: Unit[], foes: Entity[]): { x: number; y: number } | null;
+  /** Orders for an airdropped squad; it belongs to no wave. */
+  protected lead(_sim: Sim, _squad: Unit[]): void { /* only the agents have one */ }
+
+  /** Own soldiers that are fighting right now. */
+  protected fighting(sim: Sim, soldiers: Unit[]): Unit[] { return soldiers.filter((u) => sim.tick - u.lastCombat < sec(2)); }
+
+  private wantsUltimateBuilding(sim: Sim, buildings: Building[]): boolean {
+    const ready = (role: BuildingDef['role']): number => buildings.filter((b) => BUILDINGS[b.type].role === role && b.done).length;
+    return sim.tick > sec(this.style.ultimateFrom ?? ULTIMATE_FROM) && this.phase !== 'defend' && ready('extractor') > 0 && ready('barracks') > 1
+      && !buildings.some((b) => BUILDINGS[b.type].role === 'ultimate');
+  }
+
+  /**
+   * What the barracks have to leave alone. Heavy units wait while the compute for the ultimate building, and later for
+   * the next cast, is saved up; once that is there, everybody waits for the data of the building.
+   */
+  protected reserve(sim: Sim, buildings: Building[]): { data: number; compute: number } {
+    const p = sim.players[this.me], d = ULTIMATES[p.faction], hall = BUILDINGS[d.building];
+    if (this.wantsUltimateBuilding(sim, buildings)) return { data: p.compute >= hall.compute ? hall.data : 0, compute: hall.compute };
+    return { data: 0, compute: sim.has(this.me, d.building) && p.ultimateAt - sim.tick < sec(SAVE_AHEAD) ? d.compute : 0 };
+  }
+
+  protected issue(sim: Sim, c: Command): void { sim.issue(c); }
+
+  private threats(sim: Sim, buildings: Building[]): Entity[] {
+    const out: Entity[] = [];
+    for (const e of sim.units.values()) {
+      if (e.owner === this.me || !sim.canSee(this.me, e)) continue;
+      if (buildings.some((b) => dist(b, e) < 11 * TILE)) out.push(e);
+    }
+    return out;
+  }
+
+  // ---- economy -----------------------------------------------------------------------------
+
+  private economy(sim: Sim, workers: Unit[], buildings: Building[], halls: Building[]): void {
+    const extractors = buildings.filter((b) => BUILDINGS[b.type].role === 'extractor' && b.done);
+    const load = new Map<number, number>();
+    for (const w of workers) {
+      const o = w.orders[0];
+      if (o?.t === 'gather') load.set(o.target, (load.get(o.target) ?? 0) + 1);
+    }
+    // Three workers per extractor, taken from the data line.
+    for (const ex of extractors) {
+      const node = sim.resources.get(ex.node);
+      if (!node || node.amount <= 0) continue;
+      if ((load.get(node.id) ?? 0) < 3 && workers.length >= 6) {
+        const w = workers.find((x) => x.orders[0]?.t === 'gather' && !x.cargo && sim.resources.get(x.orders[0].target)?.res === 'data');
+        if (w) this.issue(sim, { c: 'gather', player: this.me, units: [w.id], target: node.id });
+      }
+    }
+    for (const w of workers) {
+      if (w.orders.length > 0 || w.id === this.scout) continue;
+      const well = this.bestWell(sim, w, halls, load);
+      if (well) {
+        load.set(well.id, (load.get(well.id) ?? 0) + 1);
+        this.issue(sim, { c: 'gather', player: this.me, units: [w.id], target: well.id });
+      }
+    }
+    this.relieve(sim, workers, halls, load);
+  }
+
+  /** Overpumped field: one worker per turn moves on to a well that still stands high and that nobody uses. */
+  private relieve(sim: Sim, workers: Unit[], halls: Building[], load: Map<number, number>): void {
+    const level = (id: number): number => { const r = sim.resources.get(id); return r?.res === 'data' ? sim.knownHead(this.me, r) : AQUIFER.full; };
+    let tired: Unit | undefined, low: number = DRY;
+    for (const w of workers) {
+      const o = w.orders[0];
+      if (o?.t !== 'gather' || o.phase !== 'go' || w.cargo) continue;
+      const h = level(o.target);
+      if (h < low) { low = h; tired = w; }
+    }
+    if (!tired) return;
+    const well = this.bestWell(sim, tired, halls, load);
+    if (!well || (load.get(well.id) ?? 0) > 0 || level(well.id) < low + 30) return;
+    this.issue(sim, { c: 'gather', player: this.me, units: [tired.id], target: well.id });
+  }
+
+  private bestWell(sim: Sim, w: Unit, halls: Building[], load: Map<number, number>): Resource | undefined {
+    let best: Resource | undefined, score = Infinity;
+    for (const r of sim.resources.values()) {
+      if (r.res !== 'data') continue;
+      const hall = halls.filter((h) => h.done).reduce((m, h) => Math.min(m, dist(h, r)), Infinity);
+      if (hall > 12 * TILE) continue;
+      const s = (load.get(r.id) ?? 0) * 400 + (AQUIFER.full - sim.knownHead(this.me, r)) * 5 + hall + dist(w, r) * 0.2;
+      if (s < score) { score = s; best = r; }
+    }
+    return best;
+  }
+
+  private production(sim: Sim, buildings: Building[], workers: Unit[], soldiers: Unit[]): void {
+    const p = sim.players[this.me];
+    const halls = buildings.filter((b) => BUILDINGS[b.type].role === 'hall' && b.done);
+    const wanted = Math.min(this.style.maxWorkers ?? 26, halls.length * 14 + (sim.has(this.me, buildingFor(p.faction, 'extractor').id) ? 3 : 0));
+    for (const h of halls) {
+      if (h.queue.length === 0 && workers.length < wanted) {
+        this.issue(sim, { c: 'train', player: this.me, building: h.id, type: unitFor(p.faction, 'worker').id });
+      }
+    }
+    const lineType = unitFor(p.faction, 'line').id, keep = this.reserve(sim, buildings), spare = p.compute - keep.compute;
+    const { heavy } = this, line0 = UNITS[lineType], gun = UNITS[heavy];
+    const guns = soldiers.filter((u) => u.type === heavy).length;
+    const line = (soldiers.length - guns) / (line0.batch ?? 1);
+    const { army } = this.style;
+    if (army && soldiers.reduce((n, u) => n + UNITS[u.type].bandwidth, 0) >= army[0] + (army[1] * sim.tick) / sec(60)) return;
+    for (const b of buildings) {
+      if (BUILDINGS[b.type].role !== 'barracks' || !b.done || b.queue.length > 0) continue;
+      const wantGun = UNITS[heavy].requires.every((r) => sim.has(this.me, r)) && ((line >= this.screen && guns * this.linePerHeavy < line) || (guns === 0 && this.ambushes.size > 0)) && (keep.compute === 0 || spare >= gun.compute);
+      if (p.data < keep.data + (wantGun ? gun : line0).data) continue;
+      if (wantGun && spare >= gun.compute) this.issue(sim, { c: 'train', player: this.me, building: b.id, type: heavy });
+      // Save up for the gun once the infantry screen stands, but never sit on a full bank.
+      else if (p.compute >= line0.compute && (!wantGun || (p.data >= gun.data + line0.data && (line0.compute === 0 || p.compute >= gun.compute + line0.compute)))) this.issue(sim, { c: 'train', player: this.me, building: b.id, type: lineType });
+    }
+  }
+
+  // ---- construction ------------------------------------------------------------------------
+
+  private construction(sim: Sim, workers: Unit[], buildings: Building[], halls: Building[]): void {
+    const p = sim.players[this.me];
+    const count = (role: BuildingDef['role']): number => buildings.filter((b) => BUILDINGS[b.type].role === role).length;
+
+    // Abandoned sites first.
+    for (const b of buildings) {
+      if (b.done || workers.some((w) => w.orders.some((o) => o.t === 'construct' && o.target === b.id))) continue;
+      const w = this.builder(sim, workers, b);
+      if (w) this.issue(sim, { c: 'construct', player: this.me, units: [w.id], target: b.id });
+    }
+
+    const cap = sim.bandwidthCap(this.me), used = sim.bandwidthUsed(this.me);
+    const supplyDef = buildingFor(p.faction, 'supply');
+    const pendingSupply = buildings.filter((b) => b.type === supplyDef.id && !b.done).length;
+    const barracks = count('barracks');
+    const margin = 2 + barracks * 2;
+    const t = sim.tick;
+
+    const plans: Plan[] = [
+      { def: buildingFor(p.faction, 'hall'), when: halls.length === 0 },
+      { def: supplyDef, when: cap + pendingSupply * supplyDef.bandwidth < Math.min(ECONOMY.maxBandwidth, used + margin), site: () => this.supplySite(sim, supplyDef, buildings, halls) },
+      { def: buildingFor(p.faction, 'barracks'), when: barracks === 0 },
+      ...this.extraPlans(sim, buildings, halls),
+      { def: buildingFor(p.faction, 'extractor'), when: count('extractor') === 0 && barracks > 0 && workers.length >= 7 },
+      { def: buildingFor(p.faction, 'barracks'), when: barracks === 1 && count('extractor') > 0 && workers.length >= 10 },
+      { def: buildingFor(p.faction, 'ultimate'), when: this.wantsUltimateBuilding(sim, buildings) },
+      { def: buildingFor(p.faction, 'hall'), when: halls.length === 1 && t > sec(this.style.expandAt ?? 300) && this.phase !== 'defend' },
+      { def: buildingFor(p.faction, 'barracks'), when: barracks >= 2 && barracks < (this.style.maxBarracks ?? 4) + this.moreBarracks && p.data > this.spareBank },
+      { def: buildingFor(p.faction, 'extractor'), when: halls.filter((h) => h.done).length > count('extractor') && count('extractor') > 0 },
+    ];
+    for (const { def, when, site: choose } of plans) {
+      if (!when) continue;
+      if (t < (this.buildAt.get(def.id) ?? 0)) continue;
+      if (def.requires.some((r) => !sim.has(this.me, r))) continue;
+      // Nothing else on the list costs compute, so saving that up holds up nobody.
+      if (p.compute < def.compute) continue;
+      // Highest priority first: wait for the money instead of spending it further down the list.
+      if (p.data < def.data) return;
+      const site = choose ? choose() : this.findSite(sim, def, halls);
+      if (!site) continue;
+      const w = this.builder(sim, workers, { x: (site.tx + def.w / 2) * TILE, y: (site.ty + def.h / 2) * TILE });
+      if (!w) return;
+      this.issue(sim, { c: 'build', player: this.me, units: [w.id], type: def.id, ...site });
+      this.buildAt.set(def.id, t + sec(def.role === 'hall' ? 25 : 8));
+      return;
+    }
+  }
+
+  private builder(sim: Sim, workers: Unit[], at: { x: number; y: number }): Unit | undefined {
+    let best: Unit | undefined, score = Infinity;
+    for (const w of workers) {
+      const o = w.orders[0];
+      if (w.id === this.scout || (o && o.t !== 'gather' && o.t !== 'move')) continue;
+      if (o?.t === 'gather' && sim.resources.get(o.target)?.res === 'compute') continue;
+      const s = dist(w, at) + (w.cargo ? 120 : 0);
+      if (s < score) { score = s; best = w; }
+    }
+    return best;
+  }
+
+  /** Further buildings the faction wants once its barracks are placed. */
+  protected extraPlans(_sim: Sim, _buildings: Building[], _halls: Building[]): Plan[] { return []; }
+
+  /** Where the next supply building goes. */
+  protected supplySite(sim: Sim, def: BuildingDef, _buildings: Building[], halls: Building[]): Site | null { return this.findSite(sim, def, halls); }
+
+  /** Best free site around a tile centre, with one tile of air on every side. A score of Infinity rules a tile out. */
+  protected searchSite(sim: Sim, def: BuildingDef, cx: number, cy: number, reach: number, score: (mx: number, my: number) => number): Site | null {
+    let best: Site | null = null, low = Infinity;
+    for (let ty = Math.max(1, Math.floor(cy - reach)); ty <= Math.min(MAP_H - def.h - 1, cy + reach); ty++) {
+      for (let tx = Math.max(1, Math.floor(cx - reach)); tx <= Math.min(MAP_W - def.w - 1, cx + reach); tx++) {
+        const mx = tx + def.w / 2, my = ty + def.h / 2;
+        if (Math.hypot(mx - cx, my - cy) > reach) continue;
+        const s = score(mx, my);
+        if (s >= low || this.atBridge(sim, mx, my) || sim.siteProblem(this.me, def.id, tx, ty)) continue;
+        let bad = false;
+        for (let y = ty - 1; y <= ty + def.h && !bad; y++) for (let x = tx - 1; x <= tx + def.w && !bad; x++) bad = sim.nav.isBlocked(x, y);
+        if (!bad) { low = s; best = { tx, ty }; }
+      }
+    }
+    return best;
+  }
+
+  /** Building at the head of a bridge would lock in the own army. */
+  private atBridge(sim: Sim, mx: number, my: number): boolean {
+    return sim.layout.bridges.some(([x, y, w, h]) => mx > x - 4 && mx < x + w + 4 && my > y - 2 && my < y + h + 2);
+  }
+
+  /** Marching distance in tiles from a footprint to the enemy start. */
+  protected wayToFoe(sim: Sim, e: { tx: number; ty: number; w: number; h: number }): number {
+    const foe = sim.layout.starts[this.me === 0 ? 1 : 0], goal = sim.nav.nearestFree(foe.tx + 2, foe.ty + 4);
+    if (!goal) return Infinity;
+    const { dist: way } = sim.field(goal.tx, goal.ty), [x0, y0, x1, y1] = box(e);
+    let d = Infinity;
+    for (let y = Math.max(0, y0); y <= Math.min(MAP_H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(MAP_W - 1, x1); x++) d = Math.min(d, way[y * MAP_W + x]);
+    return d;
+  }
+
+  /** The building closest to the enemy, and how much of the way from home it has covered. */
+  protected frontOf(sim: Sim, posts: Building[]): { post: Building; share: number } | null {
+    const s = sim.layout.starts[this.me], total = this.wayToFoe(sim, { ...s, w: 4, h: 3 });
+    let post: Building | null = null, d = Infinity;
+    for (const b of posts) { const k = this.wayToFoe(sim, b); if (k < d) { d = k; post = b; } }
+    return post && { post, share: 1 - d / total };
+  }
+
+  /** A site one step further along the way to the enemy than the foremost post, no further than `limit` of the way. */
+  protected forwardSite(sim: Sim, def: BuildingDef, posts: Building[], step: number, limit: number): Site | null {
+    const front = this.frontOf(sim, posts);
+    if (!front || front.share >= limit) return null;
+    const total = this.wayToFoe(sim, { ...sim.layout.starts[this.me], w: 4, h: 3 }), from = this.wayToFoe(sim, front.post);
+    return this.searchSite(sim, def, front.post.x / TILE, front.post.y / TILE, step, (mx, my) => {
+      const d = this.wayToFoe(sim, { tx: mx - def.w / 2, ty: my - def.h / 2, w: def.w, h: def.h });
+      return d > from - 2 || d < total * (1 - limit) - 2 ? Infinity : d;
+    });
+  }
+
+  protected findSite(sim: Sim, def: BuildingDef, halls: Building[]): { tx: number; ty: number } | null {
+    if (def.role === 'extractor') {
+      for (const h of halls) {
+        if (!h.done) continue;
+        for (const r of sim.resources.values()) {
+          if (r.res === 'compute' && !r.extractor && dist(r, h) < 11 * TILE && !sim.siteProblem(this.me, def.id, r.tx, r.ty)) return { tx: r.tx, ty: r.ty };
+        }
+      }
+      return null;
+    }
+    const start = sim.layout.starts[this.me];
+    if (def.role === 'hall') {
+      const spots = [start, ...sim.layout.naturals]
+        .sort((a, b) => Math.hypot(a.tx - start.tx, a.ty - start.ty) - Math.hypot(b.tx - start.tx, b.ty - start.ty));
+      for (const s of spots) {
+        const problem = sim.siteProblem(this.me, def.id, s.tx, s.ty);
+        if (!problem) return s;
+        if (problem === 'unexplored') { this.sendExplorer(sim, s); return null; }
+      }
+      return null;
+    }
+    // Ring search around the base; one tile of air on every side keeps units moving.
+    const base = halls[0] ?? { tx: start.tx, ty: start.ty, w: 4, h: 3 };
+    const cx = base.tx + 2, cy = base.ty + 1;
+    // Where extractors need a field, a tower also has to power the next one: reach for a compute node nobody covers yet.
+    const node = def.field === undefined || !buildingFor(def.faction, 'extractor').needsField ? undefined : [...sim.resources.values()].find((r) =>
+      r.res === 'compute' && !r.extractor && dist(r, base2px(base)) < 12 * TILE && !sim.inField(this.me, r.tx, r.ty, r.w, r.h));
+    let best: { tx: number; ty: number } | null = null, score = Infinity;
+    for (let ty = cy - 12; ty <= cy + 12; ty++) {
+      for (let tx = cx - 14; tx <= cx + 14; tx++) {
+        if (tx < 1 || ty < 1 || tx + def.w >= MAP_W || ty + def.h >= MAP_H) continue;
+        const mx = tx + def.w / 2, my = ty + def.h / 2;
+        const d = Math.hypot(mx - cx, my - cy);
+        if (d < 5 || this.atBridge(sim, mx, my)) continue;
+        let bad = false;
+        for (let y = ty - 1; y <= ty + def.h && !bad; y++) for (let x = tx - 1; x <= tx + def.w && !bad; x++) bad = sim.nav.isBlocked(x, y);
+        if (bad || sim.siteProblem(this.me, def.id, tx, ty)) continue;
+        // Keep the lane between hall and wells free, and lean towards the map centre.
+        let mining = 0;
+        for (const r of sim.resources.values()) if (Math.hypot(r.tx + 1 - mx, r.ty + 0.5 - my) < 5) mining += 6;
+        if (node) mining += Math.max(0, Math.hypot(node.tx + 1 - mx, node.ty + 1 - my) - 5.5) * 8;
+        const front = Math.hypot(mx - MAP_W / 2, my - MAP_H / 2);
+        const s = d + mining + front * (def.role === 'barracks' ? 0.35 : 0.1) + this.rng.next() * 0.5;
+        if (s < score) { score = s; best = { tx, ty }; }
+      }
+    }
+    return best;
+  }
+
+  private sendExplorer(sim: Sim, s: { tx: number; ty: number }): void {
+    const u = [...sim.units.values()].find((x) => x.owner === this.me && UNITS[x.type].role === 'line' && x.orders.length === 0);
+    if (u) this.issue(sim, { c: 'move', player: this.me, units: [u.id], x: (s.tx + 2) * TILE, y: (s.ty + 1.5) * TILE });
+  }
+
+  // ---- army --------------------------------------------------------------------------------
+
+  private scouting(sim: Sim, workers: Unit[], soldiers: Unit[], buildings: Building[]): void {
+    if (this.scouted) {
+      const s = sim.units.get(this.scout);
+      if (!s) this.scout = 0;
+      else if (s.orders.length === 0) this.scout = 0;
+      return;
+    }
+    if (!buildings.some((b) => BUILDINGS[b.type].role === 'barracks' && b.done)) return;
+    const s = this.pickScout(workers, soldiers);
+    if (!s) return;
+    this.scouted = true;
+    this.scout = s.id;
+    // Written for the lower right start; the upper left one walks the point reflection of the same route.
+    const [foe, home] = sim.layout.starts, nat = sim.layout.naturals[0];
+    const go = (tx: number, ty: number, queued: boolean): void => {
+      const [x, y] = this.me === 1 ? [tx, ty] : [MAP_W - tx, MAP_H - ty];
+      this.issue(sim, { c: 'move', player: this.me, units: [s.id], x: x * TILE, y: y * TILE, queued });
+    };
+    go(nat.tx + 2, nat.ty + 4, false);
+    go(foe.tx + 2, foe.ty + 6, true);
+    go(home.tx + 2, home.ty - 3, true);
+  }
+
+  protected pickScout(workers: Unit[], soldiers: Unit[]): Unit | undefined {
+    return soldiers[0] ?? (workers.length >= 9 ? workers.find((w) => !w.cargo) : undefined);
+  }
+
+  /** Lets a faction send a squad off on its own; its members are then left out of waves and defence. */
+  protected detach(_sim: Sim, _soldiers: Unit[], _buildings: Building[]): void { /* nobody by default */ }
+  protected isDetached(_u: Unit): boolean { return false; }
+
+  /** Keeps an attacking army on its way. */
+  protected march(sim: Sim, party: Unit[], goal: { x: number; y: number }): void {
+    const movers = party.filter((u) => !u.target && !rooted(u) && u.modeTimer === 0 && !this.headedTo(u, goal));
+    if (movers.length > 0) this.issue(sim, { c: 'amove', player: this.me, units: movers.map((u) => u.id), x: goal.x, y: goal.y });
+  }
+  /** Whether the defenders take the fight or wait for more of them. */
+  protected accepts(_sim: Sim, _free: Unit[], _threats: Entity[], _at: Entity, _home: Building): boolean { return true; }
+  /** Reasons to march at once, however large the army is. */
+  protected eager(_sim: Sim, _free: Unit[]): boolean { return false; }
+  /** An army that should turn back although it still has numbers. */
+  protected broken(_sim: Sim, _party: Unit[]): boolean { return false; }
+  /** Whether the enemies around the party are more than twice as strong. */
+  protected outmatched(sim: Sim, party: Unit[]): boolean {
+    const foes = [...sim.units.values()].filter((e) => e.owner !== this.me && UNITS[e.type].role !== 'worker' && sim.canSee(this.me, e) && party.some((u) => dist(e, u) < 9 * TILE));
+    return strength(sim, foes) > 2 * strength(sim, party);
+  }
+
+  /** Where the army gathers between waves. */
+  protected rallyPoint(_sim: Sim, home: Building): { x: number; y: number } {
+    const cx = (MAP_W / 2) * TILE, cy = (MAP_H / 2) * TILE, d = dist(home, { x: cx, y: cy });
+    return { x: home.x + ((cx - home.x) / d) * 9 * TILE, y: home.y + ((cy - home.y) / d) * 9 * TILE };
+  }
+
+  private strategy(sim: Sim, soldiers: Unit[], workers: Unit[], buildings: Building[], halls: Building[]): void {
+    const free = soldiers.filter((u) => u.id !== this.scout && !this.isDetached(u));
+    const threats = this.threats(sim, buildings);
+    const home = halls[0] ?? buildings[0];
+    if (!home) return;
+
+    if (threats.length > 0 && this.phase !== 'attack') {
+      this.phase = 'defend';
+      const at = threats.reduce((a, b) => (dist(b, home) < dist(a, home) ? b : a));
+      if (!this.accepts(sim, free, threats, at, home)) { this.regroup(sim, free, home, true); this.repair(sim, workers, free, home); return; }
+      const ready = free.filter((u) => !u.target && !rooted(u) && !this.headedTo(u, at));
+      if (ready.length > 0) this.issue(sim, { c: 'amove', player: this.me, units: ready.map((u) => u.id), x: at.x, y: at.y });
+      if (free.length < 2 && dist(at, home) < 8 * TILE) {
+        const militia = workers.filter((w) => w.orders[0]?.t !== 'attack' && w.orders[0]?.t !== 'construct').slice(0, 5);
+        const already = workers.filter((w) => w.orders[0]?.t === 'attack').length;
+        if (already < 5 && militia.length > 0) this.issue(sim, { c: 'attack', player: this.me, units: militia.map((w) => w.id), target: at.id });
+      }
+      this.repair(sim, workers, free, home);
+      return;
+    }
+
+    if (this.phase === 'attack') {
+      const members = new Set(this.army);
+      const party = free.filter((u) => members.has(u.id));
+      this.army = party.map((u) => u.id);
+      if (party.length < Math.max(2, Math.ceil(this.waveSize(this.wave - 1) * 0.25)) || this.broken(sim, party)) {
+        this.phase = 'mass';
+        this.nextWaveAt = sim.tick + sec(this.style.waveGap ?? WAVE_GAP);
+        this.attackTarget = null;
+        this.regroup(sim, party, home);
+        return;
+      }
+      if (!this.attackTarget || this.cleared(sim, party, this.attackTarget)) {
+        this.attackTarget = this.nextTarget(sim, party[0]);
+      }
+      this.march(sim, party, this.attackTarget);
+      return;
+    }
+
+    const barracksUp = buildings.some((b) => BUILDINGS[b.type].role === 'barracks' && b.done);
+    this.phase = !barracksUp ? (buildings.some((b) => BUILDINGS[b.type].role === 'barracks') ? 'barracks' : 'opening')
+      : this.scout ? 'scout' : 'mass';
+    if (!barracksUp) return;
+    this.repair(sim, workers, free, home);
+    this.regroup(sim, free, home);
+    const size = this.waveSize(this.wave);
+    const full = sim.bandwidthUsed(this.me) >= ECONOMY.maxBandwidth - 2;
+    const now = this.eager(sim, free);
+    const patient = sim.tick < this.nextWaveAt + sec(PATIENCE) || free.length < 3;
+    if (!now && (sim.tick < this.nextWaveAt || (free.length < size && !full && patient))) return;
+    // Early waves are small and leave a garrison; each one brings another gun.
+    const line = free.filter((u) => UNITS[u.type].role === 'line');
+    const heavies = free.filter((u) => UNITS[u.type].role !== 'line').slice(0, full ? 99 : 1 + this.wave);
+    if (this.needsHeavy && heavies.length === 0 && sim.tick < this.nextWaveAt + sec(90)) return;
+    const party = [...heavies, ...line.slice(0, full || now ? 99 : size - heavies.length)];
+    this.phase = 'attack';
+    this.wave++;
+    this.army = party.map((u) => u.id);
+    this.attackTarget = this.nextTarget(sim, party[0]);
+    for (const u of party) if (rooted(u) || u.mode === 'implicit') this.issue(sim, { c: 'toggleMode', player: this.me, units: [u.id] });
+    this.issue(sim, { c: 'amove', player: this.me, units: this.army, ...this.attackTarget });
+  }
+
+  protected waveSize(wave: number): number { const [first, more] = this.style.waves ?? [7, 5]; return this.style.massBefore ?? Math.min(26, first + wave * more); }
+
+  protected headedTo(u: Unit, goal: { x: number; y: number }): boolean {
+    const o = u.orders[0];
+    if (o?.t !== 'amove') return false;
+    const g = o.group ?? o;
+    return dist(g, goal) < 5 * TILE;
+  }
+
+  private cleared(sim: Sim, party: Unit[], at: { x: number; y: number }): boolean {
+    return party.some((u) => dist(u, at) < 5 * TILE) && ![...sim.buildings.values()].some((b) => b.owner !== this.me && dist(b, at) < 6 * TILE && sim.canSee(this.me, b));
+  }
+
+  private watch(sim: Sim): void {
+    if (this.lookouts.length === 0) {
+      for (let ty = GRID / 2; ty < MAP_H; ty += GRID) for (let tx = GRID / 2; tx < MAP_W; tx += GRID) {
+        const free = sim.nav.nearestFree(tx, ty);
+        if (free) this.lookouts.push({ x: (free.tx + 0.5) * TILE, y: (free.ty + 0.5) * TILE, seen: 0 });
+      }
+    }
+    if (sim.tick % 24 !== 0) return;
+    for (const l of this.lookouts) if (sim.fog[this.me].visibleAt(l.x, l.y)) l.seen = sim.tick;
+  }
+
+  /** Remembered enemy buildings, then the enemy start, then the likely places, then whatever has been out of sight the longest. */
+  private nextTarget(sim: Sim, from: Unit): { x: number; y: number } {
+    let best: { x: number; y: number } | null = null, d = Infinity;
+    for (const g of sim.fog[this.me].ghosts.values()) {
+      const at = { x: (g.tx + g.w / 2) * TILE, y: (g.ty + g.h / 2) * TILE };
+      const s = dist(at, from) - (BUILDINGS[g.type].role === 'hall' ? 120 : 0);
+      if (s < d) { d = s; best = at; }
+    }
+    if (best) return best;
+    const foe = sim.layout.starts[this.me === 0 ? 1 : 0];
+    // Extractors sit in corners a passing army does not see, so every compute node gets a visit of its own.
+    const nodes = sim.layout.resources.filter((r) => r.res === 'compute');
+    const spots = [foe, ...nodes, ...sim.layout.naturals, ...sim.layout.sweep];
+    if (this.searchIndex >= spots.length && this.lookouts.length > 0) {
+      const next = this.lookouts.reduce((a, b) => (b.seen < a.seen || (b.seen === a.seen && dist(b, from) < dist(a, from)) ? b : a));
+      next.seen = sim.tick;
+      return { x: next.x, y: next.y };
+    }
+    const s = spots[this.searchIndex++ % spots.length];
+    return { x: (s.tx + 2) * TILE, y: (s.ty + 1.5) * TILE };
+  }
+
+  private regroup(sim: Sim, units: Unit[], home: Building, fallBack = false): void {
+    const at = fallBack ? home : this.rallyPoint(sim, home);
+    const free = sim.nav.nearestFree(Math.floor(at.x / TILE), Math.floor(at.y / TILE));
+    if (!free) return;
+    const rally = { x: (free.tx + 0.5) * TILE, y: (free.ty + 0.5) * TILE };
+    const away = units.filter((u) => (fallBack ? u.orders[0]?.t !== 'move' : u.orders.length === 0 && !u.target) && u.modeTimer === 0 && dist(u, rally) > 6 * TILE);
+    for (const u of away) if (rooted(u)) this.issue(sim, { c: 'toggleMode', player: this.me, units: [u.id] });
+    const go = away.filter((u) => !rooted(u));
+    if (go.length > 0) this.issue(sim, { c: fallBack ? 'move' : 'amove', player: this.me, units: go.map((u) => u.id), ...rally });
+  }
+
+  private repair(sim: Sim, workers: Unit[], soldiers: Unit[], home: Building): void {
+    const hurt = soldiers.find((u) => UNITS[u.type].mechanical && u.hp < u.maxHp * 0.8 && dist(u, home) < 16 * TILE);
+    if (!hurt || sim.players[this.me].data < 60) return;
+    if (workers.filter((w) => w.orders[0]?.t === 'repair').length >= 2) return;
+    const w = this.builder(sim, workers, hurt);
+    if (w) this.issue(sim, { c: 'repair', player: this.me, units: [w.id], target: hurt.id });
+  }
+
+  // ---- micro -------------------------------------------------------------------------------
+
+  private visibleFoes(sim: Sim): Entity[] {
+    const foes: Entity[] = [];
+    for (const e of sim.units.values()) if (e.owner !== this.me && UNITS[e.type].role !== 'worker' && sim.canSee(this.me, e)) foes.push(e);
+    for (const b of sim.buildings.values()) if (b.owner !== this.me && sim.canSee(this.me, b)) foes.push(b);
+    return foes;
+  }
+
+  /**
+   * Under fire from something nobody sees: the closest detectors go and look, everybody else gets out of its reach
+   * meanwhile. Once it is uncovered, whoever is near attacks.
+   */
+  private hunt(sim: Sim, soldiers: Unit[]): void {
+    this.hunters.clear();
+    const detectors = soldiers.filter((u) => UNITS[u.type].detect);
+    for (const [id, a] of this.ambushes) {
+      const foe = sim.entity(id), seen = foe !== undefined && sim.canSee(this.me, foe);
+      // Long ago, or a detector stands there and finds nothing.
+      if (sim.tick - a.tick > sec(AMBUSH.memory) || (!seen && detectors.some((u) => dist(u, a) < 4 * TILE))) { this.ambushes.delete(id); continue; }
+      const free = soldiers.filter((u) => !u.target && !rooted(u) && u.modeTimer === 0 && u.runaway === 0);
+      if (seen) {
+        const join = free.filter((u) => dist(u, a) < 10 * TILE && !this.headedTo(u, a));
+        if (join.length > 0) this.issue(sim, { c: 'amove', player: this.me, units: join.map((u) => u.id), x: a.x, y: a.y });
+        continue;
+      }
+      const sent = detectors.filter((u) => !this.hunters.has(u.id) && dist(u, a) < AMBUSH.call * TILE).sort((p, q) => dist(p, a) - dist(q, a) || p.id - q.id).slice(0, 2);
+      for (const u of sent) {
+        this.hunters.add(u.id);
+        if (u.modeTimer > 0) continue;
+        if (rooted(u)) this.issue(sim, { c: 'toggleMode', player: this.me, units: [u.id] });
+        else if (!u.target && !this.headedTo(u, a)) this.issue(sim, { c: 'amove', player: this.me, units: [u.id], x: a.x, y: a.y });
+      }
+      // An attack without a detector presses on instead of waiting for one that will not come.
+      if (sent.length === 0 && this.phase === 'attack') continue;
+      for (const u of free) {
+        const d = dist(u, a);
+        if (UNITS[u.type].detect || d > AMBUSH.reach * TILE) continue;
+        const k = (AMBUSH.reach + 1.5) * TILE / (d || 1);
+        const at = sim.nav.nearestFree(Math.floor((a.x + (u.x - a.x) * k) / TILE), Math.floor((a.y + (u.y - a.y) * k) / TILE));
+        if (at) this.issue(sim, { c: 'move', player: this.me, units: [u.id], x: (at.tx + 0.5) * TILE, y: (at.ty + 0.5) * TILE });
+      }
+    }
+  }
+
+  /** The closest enemy worker in sight, or else the wells beside the enemy start. */
+  protected prey(sim: Sim, from: { x: number; y: number }): { x: number; y: number } {
+    let best: { x: number; y: number } | null = null, d = Infinity;
+    for (const e of sim.units.values()) {
+      if (e.owner === this.me || UNITS[e.type].role !== 'worker' || !sim.canSee(this.me, e)) continue;
+      const k = dist(e, from);
+      if (k < d) { d = k; best = e; }
+    }
+    if (best) return { x: best.x, y: best.y };
+    const s = sim.layout.starts[this.me === 0 ? 1 : 0], hall = { x: (s.tx + 2) * TILE, y: (s.ty + 1.5) * TILE };
+    const wells = [...sim.resources.values()].filter((r) => r.res === 'data' && dist(r, hall) < WELL_REACH);
+    const well = wells.reduce<{ x: number; y: number }>((a, b) => (dist(b, from) < dist(a, from) ? b : a), wells[0] ?? hall);
+    return { x: (well.x + hall.x) / 2, y: (well.y + hall.y) / 2 };
+  }
+
+  /** Stances and abilities of the faction, unit by unit. */
+  protected abstract micro(sim: Sim, soldiers: Unit[], foes: Entity[]): void;
+}

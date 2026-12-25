@@ -1,0 +1,19 @@
+.bust-page { height: 100%; overflow: auto; padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-12); background: var(--base); }
+.bust-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-24); }
+.bust-bar h1 { font-size: 20px; }
+.bust-bar div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-12); }
+.bust-bar label { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.bust-page select { font: inherit; color: var(--text); background: var(--ink); border: 1px solid var(--edge); }
+.bust-page button { padding: var(--sp-4) var(--sp-8); background: var(--frame); border: 1px solid var(--edge); font-size: 13px; }
+.bust-page button:hover, .bust-page button.on { border-color: var(--brass); }
+.bust-facts { color: var(--dim); font-size: 13px; }
+.bust-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sp-16); }
+.bust-col { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; }
+.bust-col > header { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-8); }
+.bust-col h2 { font-size: 16px; }
+.bust-col .comms { align-self: flex-start; }
+.bust-col .comms canvas, .bust-strip canvas { display: block; width: 116px; height: 124px; image-rendering: auto; }
+.bust-large canvas { display: block; width: 100%; max-width: 464px; aspect-ratio: 464 / 496; }
+.bust-moods, .bust-lines { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.bust-lines button { text-align: left; }
+.bust-strip { position: fixed; z-index: 9; left: 16px; top: 56px; display: flex; gap: var(--sp-8); pointer-events: none; }

@@ -1,0 +1,172 @@
+# AQUIFER WARS
+
+**線上試玩（公開測試版）：https://aar246860.github.io/aquifer-wars/**
+
+免費、免安裝、無廣告的瀏覽器即時戰略，用作地下水科普與課堂示範。雙方共用一座含水層：抽水互相干涉，過度抽水引發地層下陷；四個陣營對應解析、數值、AI / SciML 與序率四種建模思維，解析派的王牌取材自延遲達西定律（Lagging Darcy's Law）。需要滑鼠與鍵盤，建議視窗 1280×800 以上；有顯示卡時使用 2.5D 畫面。
+
+操作：左鍵框選，右鍵移動、採集與攻擊，`A` 加左鍵攻擊移動，`B` 建造，`U` 王牌，滾輪縮放。完整按鍵見封面的「操作說明」。
+
+本機執行：`npm ci`，再執行 `npm run dev`。推送到 `main` 時由 `.github/workflows/deploy-pages.yml` 建置並部署；子路徑以環境變數 `VITE_BASE=/aquifer-wars/` 指定，部署前可用 `node scripts/pages.mjs` 檢查。
+
+In English: a free browser RTS about a shared aquifer, made for groundwater outreach and teaching (open beta, interface in Traditional Chinese).
+
+瀏覽器即時戰略。理論解析解派、數值解派、AI / SciML 派、序率隨機派四選一，對手由電腦操作另外三派之一。
+
+| 指令 | 用途 |
+| --- | --- |
+| `npm run dev` | 開發伺服器，http://localhost:5188 |
+| `npm test` | Vitest：引擎、戰鬥、AI、間距與素材規則 |
+| `npm run e2e` | Playwright 1280×800，截圖存於 `artifacts/screenshots/` |
+| `npm run build` | 型別檢查並輸出 `dist/` |
+| `npm run beta` | 封測版：單一 `dist-beta/index.html`，點兩下即可開啟 |
+| `node scripts/balance.mjs 101-108,201-208,301-308 balance` | 電腦對電腦的平衡統計，三批種子共 864 場：四派所有對陣、三張地圖、先後手互換 |
+| `node scripts/cover.mjs` | 產生 1200×630 分享圖 `artifacts/cover.png`。場景是 `scripts/cover.glsl`，由顯示卡即時繪製，不用外部圖片，也不放進遊戲 |
+| `node scripts/trailer.mjs` | 產生 43.2 秒宣傳片與封面圖：直式 `artifacts/trailer-reels-9x16.mp4`、橫式 `artifacts/trailer-landscape-16x9.mp4`。在真實遊戲中逐格錄製，分鏡、字幕與語音時刻在 `scripts/trailer.shots.mjs`。只重混聲音加 `--sound`，只看某幾秒加 `--stills 1.2,30`；需要 ffmpeg |
+| `node scripts/trailer.mjs --lang=en` | 英文版宣傳片，2.5D 畫面：`artifacts/trailer-en-reels-9x16.mp4`、`trailer-en-landscape-16x9.mp4` 與兩張封面。分鏡在 `scripts/trailer.shots.en.mjs`。`--from 9 --to 14` 只重錄其中幾個鏡頭，`--draft` 用顯示卡試剪。先執行一次 `node scripts/stage2/bake.mjs "" "" artifacts/trailer/atlas 3` 可換成 3 倍圖集，畫面較銳利 |
+| `node scripts/shell.mjs cover\|stage\|numerics-won\|numerics-lost` | 重新算封面、選角備用圖與結算圖，寫入 `assets/shell/`（檔名、尺寸與替換方式見該處的 SOURCES.md）；除封面外需要先開 `npm run dev` |
+| `node scripts/busts/bake.mjs hero-numerics` | 重新雕塑選角舞台的大型角色，寫入 `assets/stage/`；每尊上限 720 KB |
+| `node scripts/busts/bake.mjs [角色名…] [--fast]` | 重新雕塑 3D 頭像（共 16 尊），寫入 `assets/busts/`；每尊上限 384 KB |
+| `node scripts/busts/look.mjs <埠> <輸出.jpg> <角色,…> [狀態,…]` | 產生指定角色的檢視圖，需開發伺服器與顯示卡 |
+| `node scripts/busts/table.mjs [放 ref-<角色>.jpg 的資料夾]` | 產生 16 尊「角色 × 狀態」對照表 `artifacts/portraits-table-<派系>.jpg`，需開發伺服器與顯示卡 |
+| `node scripts/stage2/bake.mjs` | 以 three.js 在本機 Chromium 烘焙 2.5D 圖集到 `assets/stage2/`：共用一套、四派各一套，每套有漫反射、法線、自發光、影子四張，同一組座標。全部約 2 分鐘，只烘一派加派系名稱；需要 ffmpeg。模型在 `scripts/stage2/` 的各派檔案 |
+| `node scripts/stage2-compare.mjs` | 開發伺服器執行中時，輸出新舊畫面對照、灰階、點光掃描與 FPS 到 `artifacts/stage2/` |
+| `python scripts/balance_charts.py balance` | 由上列統計畫圖（需要 matplotlib），結果見 `BALANCE_BASELINE.md` |
+
+## 網址參數
+
+| 參數 | 說明 |
+| --- | --- |
+| `faction=analyticals\|numerics\|agents\|stochastics` | 我方陣營；有效時略過選單直接開打 |
+| `opponent=` 同上 | 電腦陣營，不能與我方相同 |
+| `map=standard\|river\|fault` | 標準對稱場、河川補注走廊、高異質斷層帶 |
+| `seed=N` | 固定亂數種子 |
+| `difficulty=easy\|standard` | 電腦難度，預設標準 |
+| `stage2=off\|force` | `off` 強制使用舊的 2D 畫面；`force` 在沒有顯示卡時也用 2.5D（測試與錄影用，很慢） |
+| `debug&scenario=portraits-preview` | 16 尊 3D 頭像預覽，可切換四派主力或單一派系：七種狀態、警告原因、播錄音、新舊切換、量測耗時；加 `battle=agents` 等場景名稱可疊在實際戰場上 |
+| `scenario=stage2-slice` | 解析派對攻城車的光影試驗場，按 `U` 可放王牌 |
+| `scenario=skirmish\|agents\|stochastics\|ultimates` | 直接看交火場面；`ultimates` 可加 `faction=`，按 `U` 再點左鍵即可施放（序率隨機派按 `U` 立即施放） |
+| `campaign` | 直接開啟戰役選單；`campaign=<關卡>` 直接進簡報：`ideal`、`shield`、`unmapped`、`confidence`、`axiom`、`unsteady` |
+| `portraits=drawn` | 不用 3D 頭像，改用原頭像 |
+| `tutorial` | 直接開啟互動教學；`tutorial=2`、`tutorial=3` 從該章開始 |
+| `debug` | 開放 `window.__AW__` 供測試使用 |
+
+無效的值一律退回預設，並在畫面上說明。
+
+## 2.5D 畫面
+
+所有對戰、場面與教學預設使用 2.5D 畫面：地面、單位與建築由 WebGL2 打光，血條、選取框、文字與戰爭迷霧仍畫在上層的 2D 畫布。只讀取對戰狀態，不影響模擬。
+
+- 圖集依對局載入：共用一套加上場派系，兩派對局約 4.7–6.5 MB；圖集載入完成前先顯示 2D 畫面。
+- 沒有 WebGL2、只有軟體繪圖、圖檔載入失敗或繪圖環境中斷時，自動改用 2D 畫面。封測單檔版一律使用 2D 畫面，也不含圖集。
+- 執行期在 `src/render/stage2/`：`atlas.ts` 載入圖集、`stage.ts` 決定畫什麼、`action.ts` 處理火光與煙塵、`compositor.ts` 與 `shaders.ts` 負責打光、`terrainMaps.ts` 由地形高度推出法線與陰影。
+- 指令列圖示、選單肖像與單位圖鑑仍是 2D 圖。
+
+## 互動教學
+
+封面的「互動教學」共三章：採集與水位、斷層與網格、王牌施放。以解析解派對數值解派進行，每章是獨立場面，可重來、跳過或離開。
+
+- 為了縮短等待，左側井群的初始水位預設為 60（正式對局為 100）；第 2 章的敵方攻城車已停火；第 3 章的聖殿與算力已備妥。這些簡化都寫在教學面板上。
+- 場面、步驟與過關條件在 `src/ui/tutorial.ts`，面板在 `TutorialPanel.tsx`。教學只讀取對戰狀態，操作一律走正常命令。
+
+## 戰役
+
+封面按「劇情戰役」進入，或用網址 `?campaign`（選單）、`?campaign=ideal`（直接進某一關簡報）。共六關，過關後解鎖下一關；選擇會影響後面的關卡。
+
+- 簡報與戰後對話：空白鍵、Enter 或點擊，先補完整句，再到下一句；也可以跳過。
+- 劇情鏡頭期間戰鬥暫停；空白鍵下一句，Esc 跳過。
+- 第 1 關井群水位低於 40 累計 15 秒即失敗。反轉之後可以「從反轉處重來」。
+- 進度與選擇存在瀏覽器的 `localStorage`（鍵 `aquifer-wars/campaign/1`）。
+- 第 4 關的泵、第 5 關的延遲脈衝、第 6 關的喊話，按任務面板上的按鈕或 `V`。
+- 第 5 關雙方同派：我方腳下是青色圓環，敵方是橘色角框加頂上箭頭。
+- 劇本在 `src/campaign/missions/*.script.ts`。改完後執行 `AW_WRITE=1 npx vitest run tests/campaign.test.ts tests/missions.test.ts`，讓 `docs/NARRATIVE_BIBLE.md` 第 7–12 章同步。
+- 設計與技術邊界：`docs/NARRATIVE_BIBLE.md`、`docs/CAMPAIGN_FEASIBILITY.md`。
+
+## 聲音
+
+音效以 Web Audio 即時合成。單位死亡與建築崩塌的聲音依派系與大小區分，配方與同時發聲上限在 `src/audio/wreck.ts`。`assets/audio/` 可另放環境音、開場、勝利、戰敗四個 MP3，檔名、提示詞與登記方式見該資料夾的 `SOURCES.md`。
+
+- 只有 `src/audio/clips.ts`（基礎音檔，合計上限 600 KB）、`src/audio/voices.ts`（角色語音，合計上限 3 MB）、`src/audio/music.ts`（配樂，合計上限 5 MB）可以引用音檔，且限本地 MP3；圖片與遠端網址仍然禁止（`tests/rules.test.ts`、`tests/audio.test.ts`、`tests/voices.test.ts`、`tests/music.test.ts` 會檢查）。
+- 角色語音放在 `assets/voice/<派系>/`，字幕（`src/comms/lines.ts`）與唸詞（`src/comms/speech.ts`）分開；沒有錄音的台詞只播合成通訊音。新增與轉檔方式見該資料夾的 `SOURCES.md`。
+- 語音只載入玩家自己的派系，右上角可單獨關閉；封測單檔版不含語音，也不顯示這個按鈕。
+- 配樂放在 `assets/music/`：主選單播放一次主題曲；對戰循環玩家派系的曲目，每播兩遍休息 40 秒。角色說話時降 6 dB，基地警報時降 10 dB，可單獨關閉。封測單檔版不含配樂。
+- 建置時才列出現有檔案：缺檔不會發出請求。讀取或解碼失敗時，結算改用合成音，環境音與開場則不播放。
+- 封測版把音檔內嵌在單一 HTML 內，因為從磁碟開啟的頁面不能讀取旁邊的檔案。
+
+## 數值解派操作
+
+`R` 修復機械單位與建築（每 4 點結構 1 數據）、`E` 網格步兵隱式穩定模式、`D` 攻城車架設／機動、`V` 停火散熱。
+混合選取時 `D`、`E` 只作用於該兵種。選取中沒有攻城車時，`D` 捲動畫面。
+
+鏡頭：滾輪以游標為中心縮放，按住滑鼠中鍵拖曳平移，游標靠近視窗邊緣、WASD 與方向鍵捲動。命令與 WASD 同鍵時命令優先；暫停選單的「WASD 專用捲動」開啟後，攻擊移動改用 `Q`、停止 `X`、架設 `Z`（互動教學中不適用）。程式在 `src/ui/camera.ts`。
+
+## 序率隨機派操作
+
+- 建築由隨機種子體突變而成：工兵本身會被消耗，施工中取消則歸還工兵與 75% 費用。
+- 主堡與變異圖節點展開空間相關場；節點、孵化池與同化核心必須建在場內（採樣井不受限），孵化池另需先有節點。單位在場內移速 +15%，有 15% 機率完全閃避遠程單體攻擊；近戰與濺射無法閃避。
+- 蒙地卡羅湧群一次孵化 2 隻。戰鬥單位每次攻擊的傷害乘上 0.65–1.35 的隨機係數。湧群命中會附帶雜訊霧：目標攻速 -15%，2 秒，不疊加。
+- 湧群受到的濺射傷害 ×0.7，EnKF 期間再乘 1.3；對解析派護盾的傷害 ×0.65，打到結構則為全額。
+- `B` 讓潛伏者潛地／出土。與種子體混選時 `B` 是潛地，單獨選取種子體時才是建造。潛地後不能移動，地刺直線貫穿、會被地形擋住。
+- 潛地單位對敵方不可見、不可點選，開火也不會現形。三派的 T2 單位（召喚師、攻城車、守恆守衛）與主堡可偵測 6 格，其餘完工建築 4 格。
+- `U` 立即施放 EnKF，不需指定落點。條件不足時只說明原因，不扣資源。
+
+## 通訊頭像
+
+主控台左側的頭像顯示發言者的狀態，優先權由高到低：王牌施放、警告、不耐煩、攻擊／移動、選取、待機。
+
+- 剛點選的單位負責發言；框選與編隊則依戰術兵種、主力、工兵的順序。沒有選取時由指揮端待機。
+- 兩秒內接連點同一單位，第 4 下會惹惱牠。換單位、停頓或下令都會重新計算。
+- 受創警告每次 1.2 秒，至少隔 3 秒才再觸發。CFL 或幻覺超過 60、解析派在斷層上失去護盾、潛伏者被偵測時，警告會持續到狀況解除。警告中下令仍有字幕與確認音。
+- 台詞分頁顯示，滑鼠停在頭像上可看全句。台詞在 `src/comms/lines.ts`，每頁上限 9 個全形字。
+- 頭像只讀取對戰狀態，不影響模擬。系統設定「減少動態效果」時，取消震動與閃爍。
+- 敵方目標潛地或進入迷霧後會自動取消選取。
+- 狀態機在 `src/comms/machine.ts`，造型在 `heads.ts`，`/gallery.html?portraits` 可看全部頭像。
+
+### 3D 頭像
+
+四派各四尊（工兵、主力、戰術、總部），由 `scripts/busts/` 的程式雕塑，執行時以 three.js 即時繪製。主控台、戰役簡報室與局內電台都使用；`CAST` 在 `src/comms/bust/cast.ts`。
+
+- 狀態完全來自 `src/comms/machine.ts`；`performer.ts` 只負責把狀態轉成動作。嘴型由語音的低頻與高頻兩段音量驅動，沒有錄音時依字幕節奏開合。
+- three.js 與頭像檔都在需要時才下載：對戰開始時載入自己的四尊，點到敵方才載入那一尊。單檔封測版不含這兩者。
+- 顯示卡上平時最多留 4 尊，最久沒顯示的先釋放；正在畫面上的不釋放，總數以 6 尊為限（`shelf.ts`）。不再使用的畫面尺寸也會釋放。
+- 無法使用 WebGL2、檔案載入失敗或繪圖環境中斷時，自動改用原頭像。頭像與戰場使用各自的繪圖環境，互不影響。
+- 參考圖中數值派總部的正確名稱是 `RIG COMMANDER`。
+
+## 含水層
+
+- 每口數據井有水位 0–100，每 tick 補注並扣除 6 格內所有「正在抽水」工兵的疊加洩降，敵我都算。單趟載量在水位 50 以上為全額，往下線性減到一半。儲量與水位分開計算；算力節點不受影響。
+- `river` 近河 4 格內的井補注 2.5 倍。河道不可通行、不可建造，視線與射擊可越過；兩座橋可通行但不可建造。
+- 緊鄰黏土的井水位跌破 30 會局部下陷：半徑 3 格、8 秒、地面單位移速 ×0.6。水位回到 35 以上才會再次觸發。
+- 視野外的井只顯示最後看到的水位。
+- 數值集中在 `src/data/aquifer.ts`，計算在 `src/engine/aquifer.ts`，三張地圖在 `src/map/layouts/`。
+
+## 終極建築與必殺
+
+兵營完成後，工兵可用 `B`、`C` 建造終極建築（250 數據、200 算力，施工 45 秒，每位玩家同時限一座）。指令卡左側的王牌欄顯示目前缺什麼、施工進度、冷卻或充能；可施放時按 `U`，再以左鍵（序率隨機派除外）點戰場或小地圖上任何已探索的位置，`Esc` 或右鍵取消。冷卻屬於玩家，重建不會重置。
+
+| 陣營 | 建築 | 必殺 | 冷卻 | 代價 |
+| --- | --- | --- | --- | --- |
+| 解析解派 | 記憶核聖殿 | 延遲達西共鳴核：半徑 5.5 格、5 秒，我方單位只先承受 30% 傷害（斷層上 60%），其餘延後；結束時結算 35%，並以延後總量的 50% 放出波前（每個敵方單位上限 120，不傷建築） | 75 秒 | 75 算力 |
+| 數值解派 | 耦合多物理重工 | 全隱式耦合壓密：半徑 5 格、8 秒，全體攻城車 CFL 歸零且免疫；範圍內敵方建築每秒 22、敵方單位移速 ×0.55；結束後開過火的攻城車重組 4 秒不能開火 | 80 秒 | 100 算力 |
+| AI / SciML 派 | 多代理編排中樞 | 神經算子零樣本編排：1.2 秒前兆後空投 3 台蒸餾體與 1 台核心，存在 12 秒；核心被毀則其餘立即失控 | 65 秒 | 充能 100（每次蒸餾命中 +4） |
+| 序率隨機派 | 貝氏同化核心 | EnKF 全域資料同化：全圖、9 秒，傷害鎖定 1.5 倍、移速 +20%，照亮已探明且仍有水的井群周圍 7 格；期間受濺射傷害 +30%，結束後湧群移速 ×0.75、2.5 秒 | 75 秒 | 85 算力 |
+
+- 結算不致死；聖殿在力場期間被毀則緩衝立即全額結算、可以致死，且沒有波前。
+- 壓密傷害先扣護盾。分隊的蒸餾回饋加倍但不充能，解散不計損失與擊殺。
+- 敵方施放時雙方都聽得到並看到名稱，落點只有在視野內才會顯示。
+- 數值在 `src/data/ultimates.ts`，規則在 `src/engine/ultimates.ts`，特效在 `src/render/ultimateFx.ts`。
+
+## 規格沒有寫明、由實作決定的部分
+
+- 移動速度沒有單位，採 1 點 = 1.5 格/秒（`SPEED_TILES_PER_POINT`），這樣才能在 500 ticks 內走完對角。
+- 抽水強度每秒 1.4：單一工兵不會讓水位下降，井群密集開採才會。
+- `fault` 的雙高地只是外觀，沒有高低差戰鬥規則。
+- 依平衡統計調整、與規格書不同的數值：斷層上解析派護盾上限為 70%（規格為減半）、黑盒代理機結構 60（規格 55）、湧群的濺射與護盾係數。空投的蒸餾體是黑盒代理機的 65%，因此由 36 變為 39。
+- 開局 150 數據、5 名工兵；建造與生產時間、採集時間、能量值、力場牆血量 240 均為自訂。
+- CFL 熱度：停止射擊 3 秒後每秒降 16，下達停火（`V`）則立即開始降；癱瘓結束後留 40；未架設時每發 +6；超過 60 熱度條閃爍。
+- AI / SciML 派的四條補充規則寫在 `src/data/agents.ts` 開頭。
+- 主堡與邊界條件塔不受力場限制，否則無法開局；擷取塔與兵營需要力場。
+- 濺射不傷友軍；中央高產井群每趟 12 數據。
+- 序率隨機派的五條補充規則寫在 `src/data/stochastics.ts` 開頭。偵測距離由邊緣量到邊緣。
+- 閒置與攻擊移動中的戰鬥單位至少會注意 6 格內的敵人（`NOTICE`），近戰單位才不會站著挨打；原三派的射程都夠長，不受影響。
+- 四派電腦共用 `src/ai/ai.ts`，各派差異在 `numerics.ts`、`analyticals.ts`、`agents.ts`、`stochastics.ts`；強度調整見 `STANDARD_AI`。
+- 電腦不會無限對峙：固定地點都搜過後，改去最久沒看到的地方；出兵時間過了 150 秒仍湊不滿人數也會出發。

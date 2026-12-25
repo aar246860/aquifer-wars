@@ -1,0 +1,249 @@
+import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { AQUIFER, ARMOR_MATRIX, BUILDINGS, CFL, ENKF, FACTION_NAME, NOISE, OOD, SUBSIDENCE, UNITS, VARIANCE, buildingFor, type BuildingType, type UnitType } from '../data';
+import { onSunkenGround } from '../engine/aquifer';
+import type { Building, Unit } from '../engine/types';
+import { clock } from './report';
+import { portrait } from '../render/sprites';
+import type { CardButton } from './commandCard';
+import type { Game, HudState } from './game';
+import { BandwidthMark, ComputeMark, DataMark, Icon } from './icons';
+
+export function TopBar({ game, hud }: { game: Game; hud: HudState }): ReactElement {
+  const full = hud.used >= hud.cap;
+  return (
+    <header className="topbar">
+      <div className="resources">
+        <span className="res" title="現地數據"><DataMark /><b data-testid="data">{hud.data}</b><i>數據</i></span>
+        <span className="res" title="算力經費"><ComputeMark /><b data-testid="compute">{hud.compute}</b><i>算力</i></span>
+        <span className={full ? 'res warn' : 'res'} title="研究頻寬"><BandwidthMark /><b data-testid="bandwidth">{Math.ceil(hud.used)}/{hud.cap}</b><i>頻寬</i></span>
+      </div>
+      <div className="clock" data-testid="clock">{clock(hud.seconds)}</div>
+      <div className="tools">
+        {hud.idle > 0 && <button className="tool idle" onClick={() => game.nextIdleWorker()} data-testid="idle">閒置工兵 <b>{hud.idle}</b><kbd>F1</kbd></button>}
+        <button className="tool" onClick={() => game.toggleMute()} aria-pressed={hud.muted}>{hud.muted ? '開啟音效' : '靜音'}</button>
+        {hud.music !== null && <button className="tool" onClick={() => game.toggleMusic()} aria-pressed={!hud.music} data-testid="music">{hud.music ? '關閉音樂' : '開啟音樂'}</button>}
+        {hud.voice !== null && <button className="tool" onClick={() => game.toggleVoice()} aria-pressed={!hud.voice} data-testid="voice">{hud.voice ? '關閉語音' : '開啟語音'}</button>}
+        <button className="tool" onClick={() => game.togglePause()} data-testid="pause">暫停<kbd>F10</kbd></button>
+      </div>
+    </header>
+  );
+}
+
+export function Minimap({ game }: { game: Game }): ReactElement {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const held = useRef(false);
+  useEffect(() => {
+    game.attachMinimap(ref.current);
+    const up = (): void => { held.current = false; };
+    window.addEventListener('mouseup', up);
+    return () => { game.attachMinimap(null); window.removeEventListener('mouseup', up); };
+  }, [game]);
+  const send = (e: React.MouseEvent, first: boolean): void => {
+    const r = ref.current!.getBoundingClientRect();
+    game.minimapPointer((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.button === 2 ? 2 : 0, first, e.shiftKey);
+  };
+  return (
+    <section className="panel mini" aria-label="小地圖">
+      <canvas
+        ref={ref} width={212} height={159} data-testid="minimap"
+        onContextMenu={(e) => e.preventDefault()}
+        onMouseDown={(e) => { held.current = e.button === 0; send(e, true); }}
+        onMouseMove={(e) => { if (held.current) send(e, false); }}
+      />
+    </section>
+  );
+}
+
+function Bar({ kind, value, max, label }: { kind: string; value: number; max: number; label: string }): ReactElement {
+  return (
+    <div className={`bar ${kind}`}>
+      <span className="bar-label">{label}</span>
+      <span className="track"><span className="fill" style={{ width: `${Math.max(0, Math.min(100, (value / max) * 100))}%` }} /></span>
+      <span className="bar-value">{Math.ceil(value)}/{max}</span>
+    </div>
+  );
+}
+
+const ORDER_TEXT: Record<string, string> = {
+  move: '移動中', amove: '攻擊移動', patrol: '巡邏中', attack: '攻擊中', hold: '原地警戒', gather: '採集中',
+  build: '前往工地', construct: '施工中', repair: '修復中', cast: '施放力場牆',
+};
+
+function unitStatus(u: Unit, tick: number): string {
+  if (u.mode === 'burrowing') return '潛地中';
+  if (u.mode === 'surfacing') return '出土中';
+  if (u.mode === 'burrowed') return u.exposed ? '潛地，已被敵方偵測' : u.target ? '潛地隱形，攻擊中' : '潛地隱形';
+  if (tick < u.resetUntil) return `先驗重置，移速 -${Math.round((1 - ENKF.resetSpeed) * 100)}%`;
+  if (u.stun > 0) return `數值發散，癱瘓 ${(u.stun / 24).toFixed(1)} 秒`;
+  if (u.recompile > 0) return `雅可比矩陣重組，${(u.recompile / 24).toFixed(1)} 秒後可開火`;
+  if (u.runaway > 0) return `幻覺失控，${(u.runaway / 24).toFixed(1)} 秒後恢復`;
+  if (u.mode === 'deploying') return '架設中';
+  if (u.mode === 'undeploying') return '收架中';
+  if (u.holdFire) return '停火散熱';
+  if (u.mode === 'siege') return '已架設';
+  const o = u.orders[0]?.t;
+  if (o) return ORDER_TEXT[o];
+  return u.target ? '交戰中' : '待命';
+}
+
+const ARMOR_TEXT = { light: '輕甲', heavy: '重甲', building: '建築' } as const;
+
+/** What the story calls somebody or something, where it does not go by the name of its type. */
+type Alias = { name: string; text?: string } | undefined;
+
+function UnitInfo({ u, mine, sunken, tick, alias }: { u: Unit; mine: boolean; sunken: boolean; tick: number; alias: Alias }): ReactElement {
+  const d = UNITS[u.type];
+  const w = u.mode === 'siege' && d.siege ? d.siege.weapon : d.weapon;
+  const siege = ARMOR_MATRIX.siege;
+  return (
+    <>
+      <div className="facts">
+        <h2>{alias?.name ?? d.name}<small>{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
+        {d.shield > 0 && <Bar kind="shield" label="護盾" value={u.shield} max={u.maxShield} />}
+        {d.siege && <Bar kind={u.heat > CFL.warn || u.stun > 0 ? 'heat hot' : 'heat'} label="CFL" value={u.heat} max={CFL.max} />}
+        <Bar kind={u.hp / u.maxHp > 0.3 ? 'hp' : 'hp low'} label="結構" value={u.hp} max={u.maxHp} />
+        {d.wall && mine && <Bar kind="energy" label="能量" value={Math.floor(u.energy)} max={d.wall.maxEnergy} />}
+        {d.ood && <Bar kind={u.ood > OOD.warn || u.runaway > 0 ? 'ood hot' : 'ood'} label="幻覺" value={u.runaway > 0 ? OOD.max : u.ood} max={OOD.max} />}
+        <p className="status">{mine ? unitStatus(u, tick) : '敵方單位'}{tick < u.noisyUntil ? `；雜訊霧，攻速 -${Math.round((1 - NOISE.rate) * 100)}%` : ''}{sunken ? '；地層下陷，移速 -40%' : ''}</p>
+      </div>
+      <dl className="stats">
+        <div><dt>攻擊</dt><dd>{w.damage}{d.variance ? ` ±${Math.round((VARIANCE.max - 1) * 100)}%` : ''}{w.type === 'siege' ? ' 穿甲' : ' 普通'}{w.splash ? '・濺射' : ''}</dd></div>
+        <div><dt>射程</dt><dd>{w.range.toFixed(1)} 格</dd></div>
+        <div><dt>冷卻</dt><dd>{w.cooldown.toFixed(2).replace(/0$/, '')} 秒</dd></div>
+        <div><dt>護甲</dt><dd>{ARMOR_TEXT[d.armor]}</dd></div>
+        <div className="wide"><dt>相剋</dt><dd>{w.type === 'siege' && !w.shieldBonus ? `輕甲 ${siege.light * 100}%、重甲與建築 ${siege.heavy * 100}%` : d.counter}</dd></div>
+      </dl>
+    </>
+  );
+}
+
+function BuildingInfo({ b, mine, game, alias }: { b: Building; mine: boolean; game: Game; alias: Alias }): ReactElement {
+  const d = BUILDINGS[b.type];
+  const q = b.queue[0];
+  return (
+    <>
+      <div className="facts">
+        <h2>{alias?.name ?? d.name}<small>{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
+        {d.shield > 0 && <Bar kind="shield" label="護盾" value={b.shield} max={b.maxShield} />}
+        <Bar kind={b.hp / b.maxHp > 0.3 ? 'hp' : 'hp low'} label="結構" value={b.hp} max={b.maxHp} />
+        {!b.done && <Bar kind="energy" label="施工" value={Math.floor(b.progress * 100)} max={100} />}
+        {b.done && <p className="status">{alias?.text ?? (mine ? d.blurb : '敵方建築')}</p>}
+      </div>
+      {mine && b.done && d.produces.length > 0 && (
+        <div className="queue">
+          <div className="queue-head">{q ? `${UNITS[q.type].name}　${Math.ceil(q.left / 24)} 秒` : '生產佇列'}</div>
+          <div className="queue-track"><span style={{ width: q ? `${(1 - q.left / q.total) * 100}%` : '0%' }} /></div>
+          <div className="queue-slots">
+            {Array.from({ length: 5 }, (_, i) => {
+              const it = b.queue[i];
+              return it
+                ? <button key={i} className="slot" title={`取消 ${UNITS[it.type].name}`} onClick={() => game.cancelQueued(b.id, i)}><img src={portrait(it.type, 40)} alt={UNITS[it.type].name} width={40} height={40} /></button>
+                : <span key={i} className="slot empty">{i + 1}</span>;
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function wellText({ head, load, full, river, clay }: NonNullable<NonNullable<HudState['resource']>['well']>): string {
+  const now = head < AQUIFER.fullYield ? `水位不足，每趟帶回 ${load} 數據（滿載 ${full}）。` : `每趟帶回 ${load} 數據，水位低於 ${AQUIFER.fullYield} 會減少。`;
+  return `${now}${river ? '河川補注 2.5 倍。' : ''}${clay ? `緊鄰黏土，水位低於 ${SUBSIDENCE.below} 會下陷。` : ''}`;
+}
+
+/** Three rows of eleven; the last place is taken by the number of those left out. */
+const SHOWN = 32;
+
+export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): ReactElement {
+  const { selected, resource } = hud;
+  const one = selected.length === 1 ? selected[0] : null;
+  const alias = one ? hud.campaign?.names.get(one.id) : undefined;
+  let body: ReactElement;
+  if (one) {
+    body = one.kind === 'unit' ? <UnitInfo u={one} mine={one.owner === 0} sunken={onSunkenGround(game.sim, one.x, one.y)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={one.owner === 0} game={game} alias={alias} />;
+  } else if (selected.length > 1) {
+    const counts = new Map<UnitType | BuildingType, number>();
+    for (const e of selected) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
+    body = (
+      <div className="multi">
+        <div className="multi-head">
+          <b>{selected.length} 個單位</b>
+          {[...counts].map(([t, n]) => <span key={t}>{(UNITS[t as UnitType] ?? BUILDINGS[t as BuildingType]).name} {n}</span>)}
+        </div>
+        <div className="grid" data-testid="multi">
+          {selected.slice(0, SHOWN).map((e) => (
+            <button key={e.id} className="thumb" title={(UNITS[e.type as UnitType] ?? BUILDINGS[e.type as BuildingType]).name} onClick={() => game.select([e.id])}>
+              <img src={portrait(e.type, 36)} alt="" width={36} height={36} />
+              {e.kind === 'unit' && UNITS[e.type].siege && <span className="thumb-heat"><span className={e.heat > CFL.warn || e.stun > 0 ? 'hot' : ''} style={{ width: `${(e.heat / CFL.max) * 100}%` }} /></span>}
+              <span className="thumb-hp"><span className={e.hp / e.maxHp > 0.3 ? '' : 'low'} style={{ width: `${(e.hp / e.maxHp) * 100}%` }} /></span>
+            </button>
+          ))}
+          {selected.length > SHOWN && <span className="more" data-testid="more">+{selected.length - SHOWN}</span>}
+        </div>
+      </div>
+    );
+  } else if (resource) {
+    body = (
+      <div className="facts">
+        <h2>{resource.name}<small>中立資源</small></h2>
+        {resource.well && <Bar kind={resource.well.head < AQUIFER.fullYield ? 'head low' : 'head'} label="水位" value={resource.well.head} max={AQUIFER.full} />}
+        <Bar kind="energy" label="儲量" value={resource.amount} max={resource.max} />
+        <p className="status">{resource.well ? wellText(resource.well) : `在此建造${buildingFor(hud.factions[0], 'extractor').name}後，工兵即可開採算力經費。`}</p>
+      </div>
+    );
+  } else {
+    body = <p className="nothing">拖曳框選單位，右鍵下達命令。</p>;
+  }
+  return (
+    <section className="panel info" aria-label="選取資訊">
+      <div className="info-body">{body}</div>
+      <nav className="groups" aria-label="編隊">
+        {hud.groups.map((n, i) => (
+          <button key={i} disabled={n === 0} onClick={() => game.recallGroup(i)} title={`編隊 ${i + 1}（Ctrl+${i + 1} 設定）`}>{i + 1}<b>{n > 0 ? n : ''}</b></button>
+        ))}
+      </nav>
+    </section>
+  );
+}
+
+function Tooltip({ b }: { b: CardButton }): ReactElement {
+  return (
+    <div className="tooltip" role="tooltip" data-testid="tooltip">
+      <div className="tip-head"><b>{b.name}</b><kbd>{b.hotkey}</kbd></div>
+      {b.cost && (
+        <div className="tip-cost">
+          <span className="res"><DataMark /><b>{b.cost.data}</b></span>
+          {b.cost.compute > 0 && <span className="res"><ComputeMark /><b>{b.cost.compute}</b></span>}
+          {b.cost.bandwidth > 0 && <span className="res"><BandwidthMark /><b>{b.cost.bandwidth}</b></span>}
+        </div>
+      )}
+      <p>{b.text}</p>
+      {b.extra && <p className="tip-extra">{b.extra}</p>}
+      {b.locked && <p className="tip-lock">{b.locked}</p>}
+    </div>
+  );
+}
+
+export function CommandCard({ game, hud }: { game: Game; hud: HudState }): ReactElement {
+  const [tip, setTip] = useState<number | null>(null);
+  const shown = tip === null ? null : hud.card[tip];
+  return (
+    <section className="panel card" aria-label="指令" onMouseLeave={() => setTip(null)}>
+      {shown && <Tooltip b={shown} />}
+      <div className="card-grid">
+        {hud.card.map((b, i) => (b ? (
+          <button
+            key={i} data-testid={`cmd-${b.id}`} aria-label={b.name} aria-disabled={!!b.locked}
+            className={['cmd', b.active ? 'active' : '', b.locked ? 'locked' : '', b.poor ? 'poor' : ''].join(' ')}
+            onMouseEnter={() => setTip(i)} onFocus={() => setTip(i)} onBlur={() => setTip(null)}
+            onClick={(e) => { e.currentTarget.blur(); game.act(b.locked ? { a: 'locked', why: b.locked } : b.action); }}
+          >
+            {'glyph' in b.icon ? <Icon name={b.icon.glyph} /> : <img src={portrait(b.icon.sprite, 44)} alt="" width={44} height={44} />}
+            <kbd>{b.hotkey}</kbd>
+          </button>
+        ) : <span key={i} className="cmd blank" onMouseEnter={() => setTip(null)} />))}
+      </div>
+    </section>
+  );
+}

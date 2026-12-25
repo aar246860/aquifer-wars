@@ -1,0 +1,1189 @@
+import { STYLES, createAi, type AiPlayer } from '../ai';
+import { GameAudio } from '../audio/audio';
+import { Comms, type CommsView, type Spoken } from '../comms/machine';
+import { BUST_OF } from '../comms/bust/cast';
+import { LivePortrait } from '../comms/bust/live';
+import { shelf } from '../comms/bust/shelf';
+import { PortraitRenderer } from '../comms/portraitRenderer';
+import { AQUIFER, BUILDINGS, ECONOMY, FIELD_NAME, ULTIMATES, UNITS, buildingFor, orderBandwidth, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
+import { DT, MAP_H, MAP_W, TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import { wallTiles } from '../engine/behavior';
+import { Sim } from '../engine/sim';
+import { repairable } from '../engine/commands';
+import { ultimateProblem } from '../engine/ultimates';
+import type { AnyEntity, Building, Notice, PlayerId, Resource, Stats, Unit } from '../engine/types';
+import { Fog } from '../map/fog';
+import { cased } from '../render/groundFx';
+import { Effects, type MarkerKind } from '../render/effects';
+import { WorldRenderer, type Placement, type View } from '../render/worldRenderer';
+import type { Stage } from '../render/stage2/stage';
+import { matchReport } from './report';
+import { aceFor, type AceState } from './ace';
+import { Camera, NOTCH, edgePush } from './camera';
+import { cardFor, freeScrollKeys, withStance, type CardButton, type CardAction } from './commandCard';
+import { SCENARIOS, type ScenarioId } from './scenarios';
+import { Hydro, type HydroView } from './hydro';
+import { DEFAULT_SETUP, choose, type MatchSetup } from './setup';
+import { answer } from './shell/faces';
+import { Lesson, type LessonView } from './tutorial';
+import type { Line } from '../campaign/cast';
+import { drawMarks, markMinimap } from '../campaign/marks';
+import { Campaign, type CampaignView } from '../campaign/session';
+
+export type Phase = 'menu' | 'playing' | 'over';
+export type CursorMode =
+  | { m: 'none' }
+  | { m: 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast' | 'ultimate' }
+  | { m: 'build'; type: BuildingType };
+
+/** The cover, or the choice of sides behind it. */
+export type Page = 'title' | 'versus';
+
+export interface HudState {
+  page: Page;
+  phase: Phase; paused: boolean; muted: boolean; 
+  /** null: this build carries none, so there is no button. */
+  voice: boolean | null; music: boolean | null;
+  scrollKeys: boolean;
+  data: number; compute: number; used: number; cap: number; seconds: number; idle: number;
+  selected: (Unit | Building)[];
+  resource: { name: string; amount: number; max: number; well: { head: number; load: number; full: number; river: boolean; clay: boolean } | null } | null;
+  card: (CardButton | null)[];
+  /** The ultimate, and whether the next click launches it. */
+  ace: AceState; /** Some missions do without. */ hasAce: boolean; aiming: boolean;
+  hint: string; notice: string; alert: string;
+  /** Announcement of an ultimate, of either side. */
+  cast: { text: string; faction: FactionId } | null;
+  groups: number[];
+  comms: CommsView;
+  factions: [FactionId, FactionId];
+  setup: MatchSetup; setupNote: string;
+  winner: Sim['winner']; stats: [Stats, Stats]; hydro: HydroView;
+  lesson: LessonView | null; campaign: CampaignView | null;
+  revision: number;
+}
+
+const ME: PlayerId = 0;
+/** Width of the zone along the edges of the window that scrolls, and the narrower one over panels and buttons. */
+const EDGE = 24, EDGE_PANEL = 8;
+/** ms the view goes on scrolling once the pointer has left the window. */
+const LEFT_FOR = 1500;
+/** Time constant in seconds of the camera on its way to a place that the story shows. */
+const PAN_EASE = 0.22;
+/** Screen px the pointer may move in a click. */
+const STILL = 8;
+/** Global freeze when a hall goes down. */
+const HALL_HITSTOP = 0.12;
+/** ms between two pictures of the comms portrait */
+const PORTRAIT_MS = 30;
+/** Shorter freeze at the launch of an ultimate on screen. Only picture and clock hold; the simulation just waits. */
+const CAST_HITSTOP = 0.06;
+/** The lit picture is asked for (`on`), kept away for comparison, or accepted even from a card made of software. */
+export type StageMode = 'on' | 'off' | 'force';
+
+const NOTICE_TEXT: Record<Notice, string> = {
+  noData: '現地數據不足', noCompute: '算力經費不足', noBandwidth: '研究頻寬不足，需要更多',
+  queueFull: '生產佇列已滿', badSite: '此處無法建造', needField: '必須建於',
+  needNode: '必須建於超算節點上', enemyOnSite: '敵軍佔據建地', tooCloseToWells: '主堡離資源太近',
+  needTech: '尚未滿足科技前置', noEnergy: '能量不足', onCooldown: '技能冷卻中',
+  runaway: '代理幻覺失控，暫時不聽指令', deployed: '攻城車架設中，無法移動', unexplored: '尚未探勘此區域',
+  burrowed: '潛伏者潛地中，需先出土才能移動', noSeed: '選取的種子體都已有突變任務',
+  onlyOne: '終極建築同時限建一座', needUltimate: '需要先建成終極建築', noCharge: '蒸餾充能不足',
+};
+/** What the player reads when a command is refused. */
+const explain = (code: Notice, faction: FactionId): string =>
+  NOTICE_TEXT[code] + (code === 'noBandwidth' ? buildingFor(faction, 'supply').name : code === 'needField' ? `${FIELD_NAME[faction]}內` : '');
+const HINT: Record<string, string> = {
+  move: '移動：左鍵指定目的地', amove: '攻擊移動：左鍵指定目的地或敵人', patrol: '巡邏：左鍵指定折返點',
+  gather: '採集：左鍵指定資源', repair: '修復：左鍵指定機械單位或建築', rally: '集結點：左鍵指定位置',
+  cast: '邊界力場牆：左鍵指定位置', ultimate: '王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消', build: '建造：左鍵放置，右鍵或 Esc 取消',
+};
+
+export class Game {
+  sim: Sim;
+  readonly audio = new GameAudio();
+  fx = new Effects();
+  phase: Phase = 'menu';
+  page: Page = 'title';
+  paused = false;
+  mode: CursorMode = { m: 'none' };
+  buildPage = false;
+  readonly selection = new Set<number>();
+  readonly camera = new Camera();
+  /** W, A, S and D always scroll; the commands on A, S and D move to other keys. */
+  scrollKeys = false;
+  /** Set from the address, before anything starts. */
+  stageMode: StageMode = 'on';
+
+  private ai: AiPlayer | null;
+  private lesson: Lesson | null = null;
+  /** Open from its menu to the way back; its missions run in the same shell as a match. */
+  campaign: Campaign | null = null;
+  seed: number;
+  /** Seed of the match that waits behind the lesson or the campaign. */
+  private seedBefore = 0;
+  private setup: MatchSetup;
+  private setupNote = '';
+  private renderer: WorldRenderer;
+  /** Lit picture under the canvas: in every match, wherever the machine can draw it. */
+  private stage: Stage | null = null;
+  private canvas: HTMLCanvasElement | null = null;
+  private g: CanvasRenderingContext2D | null = null;
+  private minimap: HTMLCanvasElement | null = null;
+  private portrait: CanvasRenderingContext2D | null = null;
+  private lastPortrait = 0;
+  private comms: Comms;
+  private readonly face = new LivePortrait(new PortraitRenderer());
+  private readonly calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  private miniTerrain: HTMLCanvasElement | null = null;
+  private raf = 0;
+  private ratio = 1;
+  private last = 0;
+  private acc = 0;
+  private freeze = 0;
+  private overIn = -1;
+  private frame = 0;
+  private readonly keys = new Set<string>();
+  private readonly groups: number[][] = [[], [], [], [], []];
+  private lastGroup = { n: -1, at: 0 };
+  private mouse = { x: 0, y: 0, clientX: -1, clientY: -1, over: false, inside: false, zone: EDGE, left: -Infinity };
+  /** Selection box: from this place in the world to the pointer. `sx`, `sy` is where it began on the screen. */
+  private drag: { x: number; y: number; sx: number; sy: number } | null = null;
+  /** The middle button holds the ground: where the pointer was last. */
+  private grab: { x: number; y: number } | null = null;
+  private lastClick = { at: 0, x: 0, y: 0 };
+  private hover = 0;
+  private resourceId = 0;
+  private notice = { text: '', until: 0 };
+  private alert = { text: '', until: 0, x: 0, y: 0, last: -Infinity };
+  private cast: { text: string; faction: FactionId; until: number } = { text: '', faction: 'analyticals', until: 0 };
+  private readonly listeners = new Set<() => void>();
+  private hydro = new Hydro();
+  /** What somebody says who has just been chosen in the menu. */
+  private hello: Spoken | null = null;
+  private snap: HudState;
+  private lastPublish = 0;
+  private revision = 0;
+
+  constructor(seed = 0, setup: MatchSetup = DEFAULT_SETUP) {
+    // Nine digits at most, so that a seed from a report fits into the address.
+    this.seed = seed || Date.now() % 1e9 || 1;
+    this.setup = setup;
+    this.sim = this.newMatch();
+    this.ai = this.newAi();
+    this.comms = new Comms(setup.faction, ME, this.audio.voiceBook(setup.faction));
+    this.renderer = new WorldRenderer(this.sim);
+    this.centerOnBase();
+    this.snap = this.capture();
+  }
+
+  // ---- lifecycle ---------------------------------------------------------------------------
+
+  private newMatch(): Sim { return new Sim({ seed: this.seed, factions: [this.setup.faction, this.setup.opponent], map: this.setup.map }); }
+
+  private newAi(): AiPlayer { return createAi(this.setup.opponent, 1, this.seed, STYLES[this.setup.difficulty]); }
+
+  /** Starts the match that was set up in the menu. */
+  start(): void {
+    this.audio.unlock();
+    this.audio.click();
+    this.audio.opening();
+    this.begin();
+  }
+
+  private begin(): void {
+    const { players, tick } = this.sim;
+    if (tick > 0 || players[0].faction !== this.setup.faction || this.sim.layout.id !== this.setup.map || players[1].faction !== this.setup.opponent) {
+      this.reset(this.newMatch(), this.seed);
+      this.centerOnBase();
+    }
+    this.ai = this.newAi();
+    this.phase = 'playing';
+    this.publish();
+    void this.openStage();
+  }
+
+  /** Straight into a match from the address bar. The browser allows sound only after the first click or key. */
+  startDirect(notes: readonly string[]): void {
+    this.begin();
+    if (notes.length > 0) { this.notice = { text: notes.join('；'), until: performance.now() + 6000 }; this.publish(); }
+  }
+
+  /** A new match with the same factions from a clean state: nothing of the old one survives except the mute setting. */
+  restart(): void {
+    if (this.lesson) { this.audio.click(); this.startLesson(this.lesson.chapter); return; }
+    const mission = this.campaign?.director;
+    if (mission) { this.openMission(mission.mission.id, mission.fromTurn); this.launchMission(); return; }
+    this.seed++;
+    this.start();
+  }
+
+  setSetup(setup: MatchSetup): void { this.setup = setup; this.setupNote = ''; this.publish(); }
+  /** What the address asked for and could not have is told where it can be chosen. */
+  noteInMenu(notes: readonly string[]): void { this.setupNote = notes.join('；'); if (notes.length > 0) this.page = 'versus'; this.publish(); }
+
+  private turnTo(page: Page): void { this.audio.unlock(); this.audio.click(); this.page = page; this.hello = null; this.publish(); }
+  openTitle(): void { this.turnTo('title'); }
+  openVersus(): void { this.turnTo('versus'); }
+
+  /** A side is chosen on the stage, and answers. */
+  pickFaction(faction: FactionId): void {
+    this.audio.unlock();
+    this.audio.click();
+    this.setSetup(choose(this.setup, { faction }));
+    const line = this.hello = { id: answer(faction).id };
+    void this.audio.fetchLine(faction, line.id).then((ok) => { if (this.hello === line) this.hello = ok ? { ...line } : null; });
+  }
+
+  /** Back to the menu, with the last choice still selected. */
+  changeSetup(): void {
+    this.audio.click();
+    this.seed++;
+    this.phase = 'menu';
+    this.page = 'versus';
+    // The battle is over: the card gets room for the stage.
+    this.closeStage();
+    shelf.rest();
+    this.publish();
+  }
+
+  loadScenario(id: ScenarioId, faction: FactionId): void {
+    const sim = SCENARIOS[id](faction);
+    this.reset(sim, 1);
+    this.ai = null;
+    this.centerOn((id === 'stage2-slice' ? 18 : 21) * TILE, (id === 'agents' ? 29.3 : id === 'stage2-slice' ? 25 : 26) * TILE);
+    this.phase = 'playing';
+    this.publish();
+    void this.openStage();
+  }
+
+  /** Puts the lit picture under the canvas. Without WebGL2, or without its files, everything stays as it was. */
+  private async openStage(): Promise<void> {
+    // The four of our own side are fetched right away; whoever else is looked at comes when it is looked at.
+    for (const id of Object.values(BUST_OF[this.sim.players[ME].faction])) void shelf.want(id);
+    if (import.meta.env.MODE === 'beta' || this.stageMode === 'off' || this.stage) return;
+    const { sim } = this, stage = await import('../render/stage2/stage').then(({ Stage }) => Stage.open(sim, () => this.calm?.matches ?? false, this.stageMode === 'force')).catch(() => null);
+    if (!stage) return;
+    if (this.sim !== sim || this.stage || !this.canvas) { stage.close(); return; }
+    this.canvas.before(stage.canvas);
+    this.stage = this.renderer.stage = stage;
+  }
+
+  private closeStage(): void {
+    const { stage } = this;
+    this.stage = this.renderer.stage = null;
+    stage?.close();
+  }
+
+  /** Opens a chapter of the lesson, or the same one again from its beginning. */
+  startLesson(chapter = 0): void {
+    if (!this.lesson) this.seedBefore = this.seed;
+    this.lesson = new Lesson(chapter);
+    this.reset(this.lesson.sim, 1);
+    this.ai = null;
+    this.centerOn(this.lesson.focus.x, this.lesson.focus.y);
+    this.phase = 'playing';
+    this.publish();
+    void this.openStage();
+  }
+
+  /** The same from a click, which is also what allows sound. */
+  openLesson(chapter: number): void { this.audio.unlock(); this.audio.click(); this.startLesson(chapter); }
+
+  /** Back to the menu, as if the lesson had never been opened. */
+  leaveLesson(): void {
+    this.audio.click();
+    this.lesson = null;
+    this.seed = this.seedBefore;
+    this.reset(this.newMatch(), this.seed);
+    this.ai = this.newAi();
+    this.centerOnBase();
+    this.phase = 'menu';
+    this.page = 'title';
+    this.publish();
+  }
+
+  // ---- campaign ----------------------------------------------------------------------------
+
+  /** Its menu, from the main menu or out of a mission. */
+  openCampaign(): void {
+    if (!this.campaign) { this.seedBefore = this.seed; this.campaign = new Campaign(); }
+    this.audio.unlock();
+    this.audio.click();
+    this.campaign.toMenu();
+    this.phase = 'menu';
+    this.paused = false;
+    this.publish();
+  }
+
+  /** Sets a mission up. It begins with its briefing, or at once where it turned the last time. */
+  openMission(id: string, fromTurn = false): void {
+    if (!this.campaign) this.openCampaign(); else this.audio.click();
+    const d = this.campaign!.prepare(id, fromTurn);
+    if (!d) return;
+    this.reset(d.sim, 1);
+    this.ai = null;
+    this.centerOn(d.play.view.x, d.play.view.y);
+    this.phase = 'menu';
+    if (fromTurn) this.launchMission(); else this.publish();
+  }
+
+  launchMission(): void {
+    if (!this.campaign?.director) return;
+    this.audio.click();
+    this.campaign.screen = 'field';
+    this.phase = 'playing';
+    this.publish();
+    void this.openStage();
+  }
+
+  leaveCampaign(): void {
+    this.audio.click();
+    this.campaign = null;
+    this.seed = this.seedBefore;
+    this.reset(this.newMatch(), this.seed);
+    this.ai = this.newAi();
+    this.centerOnBase();
+    this.phase = 'menu';
+    this.page = 'title';
+    this.publish();
+  }
+
+  setCampaignLevel(level: MatchSetup['difficulty']): void { this.campaign?.book.setLevel(level); this.publish(); }
+  answerSpeaker(id: string): void { this.audio.click(); this.campaign?.choose(id); this.publish(); }
+  /** What only this mission lets one do; without a name the first one. */
+  pullLever(id?: string): void { if (this.phase === 'playing' && !this.paused && this.campaign?.pull(id)) { this.audio.click(); this.publish(); } }
+  /** A line of the radio room begins, or it falls silent. */
+  broadcast(line: Line | null): void { this.campaign?.voice(line, this.audio); }
+  /** The ground of the match that is set up, without anything on it. */
+  paintTerrain(c: HTMLCanvasElement): void { c.getContext('2d')!.drawImage(this.renderer.terrain, 0, 0, c.width, c.height); }
+
+  /** The battle stands still: the story shows a place, or has come to its end. */
+  private get held(): boolean { const d = this.campaign?.director; return !!d && (!!d.shot || d.outcome !== 'running'); }
+
+  /** Time of the story, every picture of a mission. */
+  private tell(dt: number): void {
+    const { campaign } = this, d = campaign?.director;
+    if (!campaign || !d) return;
+    d.update(dt);
+    campaign.listen(this.audio);
+    const { shot } = d;
+    if (shot) {
+      const x = this.camX + this.camera.w / 2, y = this.camY + this.camera.h / 2, k = this.calm?.matches ? 1 : 1 - Math.exp(-dt / PAN_EASE);
+      this.centerOn(x + (shot.x - x) * k, y + (shot.y - y) * k);
+    } else if (d.outcome !== 'running' && this.overIn < 0 && !d.radio.busy) this.overIn = 0.8;
+  }
+
+  private reset(sim: Sim, seed: number): void {
+    this.closeStage();
+    this.seed = seed;
+    this.sim = sim;
+    this.hydro = new Hydro();
+    this.comms = new Comms(sim.players[ME].faction, ME, this.audio.voiceBook(sim.players[ME].faction));
+    this.renderer = new WorldRenderer(sim);
+    this.miniTerrain = null;
+    this.fx = new Effects();
+    this.selection.clear();
+    this.resourceId = 0;
+    this.groups.forEach((g) => { g.length = 0; });
+    this.mode = { m: 'none' };
+    this.buildPage = false;
+    this.paused = false;
+    this.acc = this.freeze = 0;
+    this.overIn = -1;
+    this.drag = null;
+    this.notice.until = this.alert.until = this.cast.until = 0;
+    this.alert.last = -Infinity;
+  }
+
+  report(): string { return matchReport(this.sim, this.seed, this.ai === null, this.setup.difficulty); }
+
+  resign(): void {
+    this.paused = false;
+    this.sim.issue({ c: 'resign', player: ME });
+  }
+
+  get camX(): number { return this.camera.left; }
+  get camY(): number { return this.camera.top; }
+
+  /** The canvas has the pixels of the display, so the picture stays sharp whatever the zoom of the browser. */
+  private readonly fit = (): void => {
+    const c = this.canvas;
+    if (!c) return;
+    this.ratio = devicePixelRatio;
+    const dense = Math.min(2, this.ratio);
+    c.width = Math.max(1, Math.round(c.clientWidth * dense));
+    c.height = Math.max(1, Math.round(c.clientHeight * dense));
+    this.camera.resize(c.clientWidth, c.clientHeight, this.ratio);
+  };
+
+  attach(canvas: HTMLCanvasElement): () => void {
+    this.canvas = canvas;
+    this.g = canvas.getContext('2d')!;
+    this.fit();
+    const ro = new ResizeObserver(this.fit);
+    ro.observe(canvas);
+    const off = this.bindInput(canvas);
+    this.last = performance.now();
+    const loop = (now: number): void => {
+      this.raf = requestAnimationFrame(loop);
+      this.tickFrame(now);
+    };
+    this.raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(this.raf); ro.disconnect(); off(); };
+  }
+
+  attachMinimap(c: HTMLCanvasElement | null): void { this.minimap = c; }
+  attachPortrait(c: HTMLCanvasElement | null): void {
+    this.portrait = c?.getContext('2d') ?? null;
+    this.lastPortrait = 0;
+    if (!c) shelf.rest();
+  }
+
+  private tickFrame(now: number): void {
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    // A move to another display changes the density, not always the size.
+    if (devicePixelRatio !== this.ratio) this.fit();
+    const running = this.phase === 'playing' && !this.paused;
+    // Behind the cover and the choice of sides nobody sees the ground.
+    const covered = this.phase === 'menu' && !this.campaign;
+    if (!covered) this.hello = null;
+    this.audio.ambience(running);
+    if (running || this.campaign) this.audio.cast(this.campaign ? 'analyticals' : this.sim.players[ME].faction);
+    this.audio.music(this.phase === 'menu' ? 'theme' : this.phase === 'playing' ? this.sim.players[ME].faction : null, !this.paused);
+    let fxDt = this.paused ? 0 : dt;
+    if (running) {
+      if (this.freeze > 0) {
+        this.freeze -= dt;
+        fxDt = 0;
+      } else if (!this.held) {
+        this.acc += dt;
+        while (this.acc >= DT && this.freeze <= 0 && !this.held) {
+          this.acc -= DT;
+          this.step(true);
+        }
+      }
+      if (!this.held) this.scrollCamera(dt);
+      this.tell(dt);
+      if (this.overIn > 0) {
+        this.overIn -= dt;
+        if (this.overIn <= 0) this.finish();
+      }
+    }
+    this.fx.update(fxDt);
+    if (this.stage?.lost) this.closeStage();
+    this.stage?.update(fxDt);
+    // Whoever asks for less motion gets a camera that stands still.
+    if (this.calm?.matches) this.fx.shake = 0;
+    this.comms.update(fxDt);
+    this.audio.speak(covered ? this.hello : this.campaign?.spoken ?? this.comms.spoken, covered ? this.setup.faction : this.sim.players[ME].faction);
+    this.audio.listenerX = this.camX + this.camera.w / 2;
+    this.audio.listenerY = this.camY + this.camera.h / 2;
+    if (now - this.lastPublish > 90) this.publish();
+    if (covered) return;
+    if (this.g && this.canvas) {
+      this.updateHover();
+      this.renderer.render(this.g, this.sim, this.view(), this.fx, this.phase === 'playing' ? Math.min(1, this.acc / DT) : 1, fxDt);
+      this.drawLessonMark(this.g, now);
+      if (this.phase === 'playing' && this.campaign?.director) drawMarks(this.g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
+    }
+    if (this.frame++ % 3 === 0) this.drawMinimap(now);
+    if (this.portrait && now - this.lastPortrait >= PORTRAIT_MS) { this.lastPortrait = now; this.face.draw(this.portrait, this.comms.view(), this.campaign?.spoken ? null : this.audio.hear(), this.calm?.matches ?? false); }
+  }
+
+  /** One simulation tick plus everything that listens to it. */
+  private step(present: boolean): void {
+    this.ai?.update(this.sim);
+    this.sim.step();
+    this.hydro.observe(this.sim);
+    // The story goes first: what it lets happen is seen and heard like everything else of this tick.
+    this.campaign?.observe();
+    for (const ev of this.sim.events) {
+      if (ev.e === 'notice' && ev.owner === ME) this.showNotice(explain(ev.code, this.sim.players[ME].faction));
+      else if (ev.e === 'attacked' && ev.owner === ME) this.raiseAlert(ev.x, ev.y, ev.building);
+      else if (ev.e === 'subside') this.warnOfSubsidence(ev.x, ev.y);
+      else if (ev.e === 'placed' && ev.owner === ME && present) this.audio.place();
+      else if (ev.e === 'death' && ev.building && BUILDINGS[ev.building].role === 'hall' && present) this.freeze = HALL_HITSTOP;
+      else if (ev.e === 'ultimate') this.announce(ev.owner, ev.faction, ev.x, ev.y, present);
+    }
+    if (present) {
+      this.fx.consume(this.sim, ME);
+      this.stage?.consume(this.sim, ME);
+      this.audio.consume(this.sim, ME);
+    }
+    // Whoever is gone leaves the panel, and so does an enemy that burrowed or walked into the fog.
+    for (const id of this.selection) { const e = this.sim.entity(id); if (!e || !this.sim.canSee(ME, e)) this.selection.delete(id); }
+    this.comms.observe(this.sim, this.selected(), this.sim.events);
+    this.radio(present);
+    this.lesson?.observe({ selection: this.selection, aiming: this.mode.m === 'ultimate' });
+    if (this.sim.winner !== null && this.overIn < 0) this.overIn = present ? 1.4 : 0.01;
+  }
+
+  /** Four corners around the place the lesson talks about. */
+  private drawLessonMark(g: CanvasRenderingContext2D, now: number): void {
+    const m = this.phase === 'playing' ? this.lesson?.mark() : null;
+    if (!m) return;
+    const r = m.r + (this.calm?.matches ? 0 : 4 * Math.sin(now / 180)), arm = r * 0.4, p = new Path2D();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.moveTo(sx * (r - arm), sy * r); p.lineTo(sx * r, sy * r); p.lineTo(sx * r, sy * (r - arm)); }
+    g.save();
+    const { camX, camY, scale } = this.view();
+    g.setTransform(scale, 0, 0, scale, (m.x - camX) * scale, (m.y - camY) * scale);
+    cased(g, p, '#FFE27A', 3, 1);
+    g.restore();
+  }
+
+  /** Both sides hear of a launch; where it lands is told only when the spot is in sight. */
+  private announce(owner: PlayerId, faction: FactionId, x: number, y: number, present: boolean): void {
+    const { name, radius } = ULTIMATES[faction], global = radius === 0, seen = this.sim.fog[ME].visibleAt(x, y);
+    this.cast = { text: owner === ME ? `我方施放「${name}」` : `敵方施放「${name}」${seen || global ? '' : '，落點不明'}`, faction, until: performance.now() + 3200 };
+    const { camX, camY, w, h } = this.view();
+    const onScreen = x > camX && x < camX + w && y > camY && y < camY + h;
+    // One that covers the whole map happens wherever its owner looks.
+    if (present && (owner === ME ? global || onScreen : seen && onScreen)) this.freeze = Math.max(this.freeze, CAST_HITSTOP);
+    this.publish();
+  }
+
+  private finish(): void {
+    this.phase = 'over';
+    this.mode = { m: 'none' };
+    this.campaign?.close();
+    this.audio.result(this.campaign ? this.campaign.director?.outcome === 'won' : this.sim.winner === ME);
+    this.publish();
+  }
+
+  /** Test hook: run the match ahead without drawing. Same code path as normal play. */
+  fastForward(ticks: number): void {
+    const d = this.campaign?.director;
+    for (let i = 0; i < ticks && this.sim.winner === null && (d?.outcome ?? 'running') === 'running'; i++) {
+      this.step(false);
+      d?.skipShots();
+      d?.update(DT);
+    }
+    this.acc = 0;
+    this.publish();
+  }
+
+  /** Plays what the comms have asked for since the last time, in the frame of the click. */
+  private radio(audible = true): void {
+    const { faction } = this.comms.view(), { spoken } = this.comms;
+    for (const cue of this.comms.cues.splice(0)) if (audible) this.audio.comms(cue, faction, spoken !== null);
+    if (audible) this.audio.speak(this.campaign?.spoken ?? spoken, this.sim.players[ME].faction);
+  }
+
+  // ---- HUD store ---------------------------------------------------------------------------
+
+  subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => this.listeners.delete(fn); };
+  getSnapshot = (): HudState => this.snap;
+
+  private publish(): void {
+    this.lastPublish = performance.now();
+    this.snap = this.capture();
+    for (const fn of this.listeners) fn();
+  }
+
+  private wellFacts(r: Resource): NonNullable<NonNullable<HudState['resource']>['well']> {
+    const head = this.sim.knownHead(ME, r), full = r.rich ? ECONOMY.richCarry : ECONOMY.carry;
+    return { head, full, load: Math.round(full * yieldAt(head)), river: r.recharge > AQUIFER.recharge, clay: r.clay };
+  }
+
+  private capture(): HudState {
+    const { sim } = this;
+    const now = performance.now();
+    const p = sim.players[ME];
+    const selected = this.selected();
+    const r = this.resourceId ? sim.resources.get(this.resourceId) : undefined;
+    return {
+      page: this.page, phase: this.phase, paused: this.paused, muted: this.audio.muted, voice: this.audio.voiceOn, music: this.audio.musicOn, scrollKeys: this.scrollKeys,
+      data: p.data, compute: p.compute, used: sim.bandwidthUsed(ME), cap: sim.bandwidthCap(ME),
+      seconds: Math.floor(sim.tick * DT), idle: this.idleWorkers().length,
+      selected,
+      resource: r ? { name: r.res === 'compute' ? '超算節點' : r.rich ? '高產觀測井群' : '觀測井群', amount: r.amount, max: r.max, well: r.res === 'data' ? this.wellFacts(r) : null } : null,
+      card: this.phase === 'playing' ? this.commands() : new Array<null>(9).fill(null),
+      ace: aceFor(sim, ME), hasAce: !this.campaign?.director?.mission.without.some((t) => t in BUILDINGS && BUILDINGS[t as BuildingType].role === 'ultimate'), aiming: this.mode.m === 'ultimate',
+      cast: this.cast.until > now ? { text: this.cast.text, faction: this.cast.faction } : null,
+      hint: this.mode.m === 'none' ? '' : HINT[this.mode.m],
+      notice: this.notice.until > now ? this.notice.text : '',
+      alert: this.alert.until > now ? this.alert.text : '',
+      comms: this.comms.view(),
+      groups: this.groups.map((g) => g.filter((id) => sim.entity(id)).length),
+      factions: [sim.players[0].faction, sim.players[1].faction],
+      setup: this.setup, setupNote: this.setupNote,
+      lesson: this.lesson?.view() ?? null, campaign: this.campaign?.view() ?? null,
+      winner: sim.winner, stats: [{ ...sim.players[0].stats }, { ...sim.players[1].stats }], hydro: this.hydro.view,
+      revision: ++this.revision,
+    };
+  }
+
+  /** Tells the player only when own workers pump in that field. */
+  private warnOfSubsidence(x: number, y: number): void {
+    for (const u of this.sim.units.values()) {
+      if (u.owner !== ME || u.orders[0]?.t !== 'gather' || Math.hypot(u.x - x, u.y - y) > AQUIFER.influence * TILE) continue;
+      this.showNotice('過度抽水，井區地層下陷');
+      return;
+    }
+  }
+
+  private showNotice(text: string): void {
+    this.notice = { text, until: performance.now() + 2200 };
+    this.audio.error();
+    this.publish();
+  }
+
+  private raiseAlert(x: number, y: number, building: boolean): void {
+    const now = performance.now();
+    if (now - this.alert.last < 9000) { this.alert.x = x; this.alert.y = y; return; }
+    this.alert = { text: building ? '基地遇襲' : '工兵遇襲', until: now + 4200, x, y, last: now };
+  }
+
+  togglePause(): void { if (this.phase === 'playing') { this.paused = !this.paused; this.audio.click(); this.publish(); } }
+  toggleVoice(): void { this.audio.unlock(); this.audio.setVoice(!this.audio.voiceOn); this.publish(); }
+  toggleMusic(): void { this.audio.unlock(); this.audio.setMusic(!this.audio.musicOn); this.publish(); }
+  toggleMute(): void { this.audio.unlock(); this.audio.setMuted(!this.audio.muted); this.publish(); }
+
+  // ---- selection ---------------------------------------------------------------------------
+
+  private selected(): (Unit | Building)[] {
+    const out: (Unit | Building)[] = [];
+    for (const id of this.selection) { const e = this.sim.entity(id); if (e) out.push(e); }
+    return out;
+  }
+
+  private ownUnits(): Unit[] { return this.selected().filter((e): e is Unit => e.kind === 'unit' && e.owner === ME); }
+  private ids(): number[] { return this.ownUnits().map((u) => u.id); }
+
+  /** `pointed`: the one that was clicked, who then speaks for the others. */
+  select(ids: Iterable<number>, add = false, pointed = 0): void {
+    if (!add) this.selection.clear();
+    for (const id of ids) this.selection.add(id);
+    this.resourceId = 0;
+    this.buildPage = false;
+    this.mode = { m: 'none' };
+    this.comms.open(this.sim, this.selected(), pointed);
+    this.radio();
+    this.publish();
+  }
+
+  private idleWorkers(): Unit[] {
+    return [...this.sim.units.values()].filter((u) => u.owner === ME && UNITS[u.type].role === 'worker' && u.orders.length === 0);
+  }
+
+  nextIdleWorker(): void {
+    const idle = this.idleWorkers();
+    if (idle.length === 0) return;
+    const i = idle.findIndex((u) => this.selection.has(u.id));
+    const u = idle[(i + 1) % idle.length];
+    this.select([u.id]);
+    this.centerOn(u.x, u.y);
+  }
+
+  private pick(x: number, y: number): AnyEntity | null {
+    let best: AnyEntity | null = null, bestD = Infinity;
+    for (const u of this.sim.units.values()) {
+      if (!this.sim.canSee(ME, u)) continue;
+      const d = Math.hypot(u.x - x, (u.y - 6) - y);
+      if (d < u.r + 9 && d < bestD) { best = u; bestD = d; }
+    }
+    if (best) return best;
+    const inside = (e: { tx: number; ty: number; w: number; h: number }, up: number): boolean =>
+      x >= e.tx * TILE && x < (e.tx + e.w) * TILE && y >= e.ty * TILE - up && y < (e.ty + e.h) * TILE;
+    for (const b of this.sim.buildings.values()) if (this.sim.canSee(ME, b) && inside(b, 12)) return b;
+    for (const r of this.sim.resources.values()) {
+      if (this.sim.fog[ME].at(r.tx, r.ty) !== Fog.UNEXPLORED && inside(r, 10)) return r;
+    }
+    return null;
+  }
+
+  private clickSelect(x: number, y: number, shift: boolean, sameType: boolean): void {
+    const e = this.pick(x, y);
+    if (!e) { if (!shift) this.select([]); return; }
+    if (e.kind === 'resource') { this.select([]); this.resourceId = e.id; this.publish(); return; }
+    if (e.owner !== ME) this.audio.tick();
+    if (sameType && e.owner === ME) {
+      const view = this.view();
+      const same = e.kind === 'unit'
+        ? [...this.sim.units.values()].filter((u) => u.owner === ME && u.type === e.type && u.x > view.camX && u.x < view.camX + view.w && u.y > view.camY && u.y < view.camY + view.h)
+        : [e];
+      this.select(same.map((u) => u.id), shift, e.id);
+      return;
+    }
+    if (shift && e.owner === ME && this.ownUnits().length > 0 && e.kind === 'unit') {
+      if (this.selection.has(e.id)) { this.selection.delete(e.id); this.comms.sync(this.sim, this.selected()); this.radio(); this.publish(); } else this.select([e.id], true, e.id);
+      return;
+    }
+    this.select([e.id], false, e.id);
+  }
+
+  private boxSelect(d: { x0: number; y0: number; x1: number; y1: number }, shift: boolean): void {
+    const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
+    const units = [...this.sim.units.values()].filter((u) =>
+      u.owner === ME && u.x + u.r > x0 && u.x - u.r < x1 && u.y + u.r > y0 && u.y - u.r - 8 < y1);
+    if (units.length > 0) { this.select(units.map((u) => u.id), shift); return; }
+    const b = [...this.sim.buildings.values()].find((k) =>
+      k.owner === ME && (k.tx + k.w) * TILE > x0 && k.tx * TILE < x1 && (k.ty + k.h) * TILE > y0 && k.ty * TILE < y1);
+    if (b) this.select([b.id]); else if (!shift) this.select([]);
+  }
+
+  // ---- orders ------------------------------------------------------------------------------
+
+  /** Marker and sound come first, in the same frame as the click; the simulation follows on its next tick. */
+  private feedback(x: number, y: number, kind: MarkerKind): void {
+    this.fx.marker(x, y, kind);
+    this.comms.order(kind === 'attack' ? 'ATTACK' : 'MOVE', kind === 'rally' ? 'move' : kind);
+    this.radio();
+  }
+
+  private smartOrder(x: number, y: number, queued: boolean): void {
+    const { sim } = this;
+    const own = this.ownUnits();
+    const e = this.pick(x, y);
+    if (own.length === 0) {
+      const b = this.selected().find((k): k is Building => k.kind === 'building' && k.owner === ME && BUILDINGS[k.type].produces.length > 0);
+      if (b) this.setRally(b, x, y, e);
+      return;
+    }
+    const units = own.map((u) => u.id);
+    const workers = own.filter((u) => UNITS[u.type].role === 'worker').map((u) => u.id);
+    const rest = own.filter((u) => UNITS[u.type].role !== 'worker').map((u) => u.id);
+
+    if (e && e.kind !== 'resource' && e.owner !== ME) {
+      this.feedback(e.x, e.y, 'attack');
+      sim.issue({ c: 'attack', player: ME, units, target: e.id, queued });
+      return;
+    }
+    const source = e?.kind === 'resource' ? e.id : e?.kind === 'building' && e.owner === ME && e.done ? e.node : 0;
+    if (source && workers.length > 0) {
+      this.feedback(x, y, 'gather');
+      sim.issue({ c: 'gather', player: ME, units: workers, target: source, queued });
+      if (rest.length > 0) sim.issue({ c: 'move', player: ME, units: rest, x, y, queued });
+      return;
+    }
+    if (e?.kind === 'building' && e.owner === ME && workers.length > 0) {
+      if (!e.done && !BUILDINGS[e.type].selfBuild) { this.feedback(x, y, 'gather'); sim.issue({ c: 'construct', player: ME, units: workers, target: e.id, queued }); return; }
+      if (BUILDINGS[e.type].role === 'hall' && own.some((u) => u.cargo)) { this.feedback(x, y, 'gather'); sim.issue({ c: 'return', player: ME, units: workers, queued }); return; }
+    }
+    if (this.repairOrder(e, x, y, queued)) return;
+    this.feedback(x, y, 'move');
+    sim.issue({ c: 'move', player: ME, units, x, y, queued });
+  }
+
+  /** Sends the selected welders to a damaged machine or building of ours. */
+  private repairOrder(e: AnyEntity | null, x: number, y: number, queued: boolean): boolean {
+    const units = this.ownUnits().filter((u) => UNITS[u.type].role === 'worker' && UNITS[u.type].mechanical).map((u) => u.id);
+    if (units.length === 0 || !e || e.kind === 'resource' || e.owner !== ME || e.hp >= e.maxHp || !repairable(e)) return false;
+    this.feedback(x, y, 'gather');
+    this.sim.issue({ c: 'repair', player: ME, units, target: e.id, queued });
+    return true;
+  }
+
+  private setRally(b: Building, x: number, y: number, e: AnyEntity | null): void {
+    this.feedback(x, y, 'rally');
+    const resource = e?.kind === 'resource' ? e.id : e?.kind === 'building' ? e.node : 0;
+    this.sim.issue({ c: 'rally', player: ME, building: b.id, x, y, resource });
+  }
+
+  /** Left click while a command is armed. */
+  private aimedOrder(x: number, y: number, queued: boolean): void {
+    const mode = this.mode;
+    const units = this.ids();
+    const e = this.pick(x, y);
+    const { sim } = this;
+    switch (mode.m) {
+      case 'none': return;
+      case 'move': this.feedback(x, y, 'move'); sim.issue({ c: 'move', player: ME, units, x, y, queued }); break;
+      case 'patrol': this.feedback(x, y, 'move'); sim.issue({ c: 'patrol', player: ME, units, x, y, queued }); break;
+      case 'amove':
+        this.feedback(x, y, 'attack');
+        if (e && e.kind !== 'resource' && e.owner !== ME) sim.issue({ c: 'attack', player: ME, units, target: e.id, queued });
+        else sim.issue({ c: 'amove', player: ME, units, x, y, queued });
+        break;
+      case 'gather':
+        this.smartOrder(x, y, queued);
+        break;
+      case 'repair':
+        if (!this.repairOrder(e, x, y, queued)) { this.showNotice('此目標無法修復，或結構完好'); return; }
+        break;
+      case 'rally': {
+        const b = this.selected().find((k): k is Building => k.kind === 'building');
+        if (b) this.setRally(b, x, y, e);
+        break;
+      }
+      case 'cast': this.feedback(x, y, 'gather'); sim.issue({ c: 'cast', player: ME, units, x, y, queued }); break;
+      case 'ultimate': {
+        const problem = ultimateProblem(sim, ME) ?? (sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED ? 'unexplored' : null);
+        if (problem) { this.showNotice(NOTICE_TEXT[problem]); return; }
+        this.fx.marker(x, y, 'attack');
+        sim.issue({ c: 'ultimate', player: ME, x, y });
+        this.mode = { m: 'none' };
+        this.publish();
+        return;
+      }
+      case 'build': {
+        const p = this.placementAt(mode.type, x, y);
+        if (p.problem) { this.showNotice(explain(p.problem, sim.players[ME].faction)); return; }
+        if (sim.players[ME].data < BUILDINGS[mode.type].data) { this.showNotice(NOTICE_TEXT.noData); return; }
+        if (sim.players[ME].compute < BUILDINGS[mode.type].compute) { this.showNotice(NOTICE_TEXT.noCompute); return; }
+        this.audio.place();
+        this.comms.order('MOVE', null);
+        sim.issue({ c: 'build', player: ME, units, type: mode.type, tx: p.tx, ty: p.ty, queued });
+        break;
+      }
+    }
+    if (!queued) { this.mode = { m: 'none' }; this.buildPage = false; }
+    this.publish();
+  }
+
+  private placementAt(type: BuildingType, x: number, y: number): Placement {
+    const d = BUILDINGS[type];
+    let tx = Math.round(x / TILE - d.w / 2), ty = Math.round(y / TILE - d.h / 2);
+    if (d.role === 'extractor') {
+      // Snap to a node when the cursor is close.
+      for (const r of this.sim.resources.values()) {
+        if (r.res === 'compute' && Math.hypot(r.x - x, r.y - y) < 60) { tx = r.tx; ty = r.ty; }
+      }
+    }
+    tx = Math.max(0, Math.min(MAP_W - d.w, tx));
+    ty = Math.max(0, Math.min(MAP_H - d.h, ty));
+    return { type, tx, ty, problem: this.sim.siteProblem(ME, type, tx, ty) };
+  }
+
+  /** The command card with the keys that are in force. The lesson names its keys, so there they stay as they are. */
+  private commands(): (CardButton | null)[] {
+    const without: readonly string[] = this.campaign?.director?.mission.without ?? [];
+    const card = cardFor(this.sim, ME, this.selected(), this.buildPage, this.mode).map((b) => (b && without.some((t) => b.id === `build-${t}` || b.id === `train-${t}`) ? null : b));
+    return this.scrollKeys && !this.lesson ? freeScrollKeys(card) : card;
+  }
+
+  toggleScrollKeys(): void { this.audio.click(); this.scrollKeys = !this.scrollKeys; this.publish(); }
+
+  /** Command card click or hotkey. */
+  act(a: CardAction): void {
+    const { sim } = this;
+    const units = this.ids();
+    if (a.a !== 'cancel') this.audio.click();
+    switch (a.a) {
+      case 'aim': this.mode = { m: a.mode }; break;
+      case 'order':
+        this.comms.order('MOVE', null);
+        sim.issue({ c: a.c, player: ME, units });
+        break;
+      case 'toggle':
+        this.comms.order('MOVE', null);
+        sim.issue({ c: 'toggleMode', player: ME, units: withStance(this.ownUnits(), a.stance) });
+        break;
+      case 'holdFire': this.comms.order('MOVE', null); sim.issue({ c: 'holdFire', player: ME, units, on: a.on }); break;
+      case 'buildPage': this.buildPage = true; break;
+      case 'place': this.mode = { m: 'build', type: a.type }; break;
+      case 'train': this.train(a.type); break;
+      case 'locked': this.showNotice(a.why); break;
+      case 'cancel': this.cancel(); break;
+    }
+    this.publish();
+  }
+
+  /** Hotkey U or the ace slot: arms the ultimate, disarms it again, or says what is missing. One that covers the whole map goes off at once. */
+  aimUltimate(): void {
+    if (this.phase !== 'playing' || this.paused || this.held || !this.snap.hasAce) return;
+    const { why, global } = aceFor(this.sim, ME);
+    if (why) { this.showNotice(why); return; }
+    this.audio.click();
+    if (global) { this.sim.issue({ c: 'ultimate', player: ME, x: 0, y: 0 }); return; }
+    this.mode = this.mode.m === 'ultimate' ? { m: 'none' } : { m: 'ultimate' };
+    this.publish();
+  }
+
+  private train(type: UnitType): void {
+    // Several production buildings share the load: the shortest queue takes the order.
+    const b = this.selected()
+      .filter((k): k is Building => k.kind === 'building' && k.owner === ME && k.done && BUILDINGS[k.type].produces.includes(type))
+      .sort((p, q) => p.queue.length - q.queue.length)[0];
+    if (!b) return;
+    // The commander confirms only what can really be paid for and queued.
+    const button = this.commands().find((k) => k?.action.a === 'train' && k.action.type === type);
+    const room = this.sim.bandwidthUsed(ME) + orderBandwidth(UNITS[type]) <= this.sim.bandwidthCap(ME);
+    if (button && !button.poor && !button.locked && room && b.queue.length < ECONOMY.queueLimit) this.comms.order('MOVE', null);
+    this.sim.issue({ c: 'train', player: ME, building: b.id, type });
+  }
+
+  cancelQueued(building: number, index: number): void {
+    this.audio.click();
+    this.sim.issue({ c: 'cancelTrain', player: ME, building, index });
+  }
+
+  private cancel(): void {
+    this.audio.click();
+    if (this.mode.m !== 'none') { this.mode = { m: 'none' }; return; }
+    if (this.buildPage) { this.buildPage = false; return; }
+    const b = this.selected()[0];
+    if (b?.kind !== 'building' || b.owner !== ME) return;
+    if (!b.done) this.sim.issue({ c: 'cancelBuild', player: ME, building: b.id });
+    else if (b.queue.length > 0) this.sim.issue({ c: 'cancelTrain', player: ME, building: b.id, index: b.queue.length - 1 });
+  }
+
+  // ---- camera ------------------------------------------------------------------------------
+
+  private centerOnBase(): void {
+    const s = this.sim.layout.starts[ME];
+    this.centerOn((s.tx + 2) * TILE, (s.ty + 1.5) * TILE);
+  }
+
+  centerOn(x: number, y: number): void {
+    this.camera.centerOn(x, y);
+  }
+
+  /** The pointer in the world. */
+  private under(): { x: number; y: number } { return this.camera.toWorld(this.mouse.x, this.mouse.y); }
+  private box(): { x0: number; y0: number; x1: number; y1: number } | null {
+    if (!this.drag) return null;
+    const { x, y } = this.under();
+    return { x0: this.drag.x, y0: this.drag.y, x1: x, y1: y };
+  }
+
+  private scrollCamera(dt: number): void {
+    const k = this.keys;
+    let dx = 0, dy = 0;
+    if (k.has('ArrowLeft') || k.has('KeyA')) dx--;
+    if (k.has('ArrowRight') || k.has('KeyD')) dx++;
+    if (k.has('ArrowUp') || k.has('KeyW')) dy--;
+    if (k.has('ArrowDown') || k.has('KeyS')) dy++;
+    // A quick move towards an edge ends outside the window; the view follows it for a while.
+    if ((this.mouse.inside || performance.now() - this.mouse.left < LEFT_FOR) && !this.drag && !this.grab) {
+      dx += edgePush(this.mouse.clientX, window.innerWidth, this.mouse.zone);
+      dy += edgePush(this.mouse.clientY, window.innerHeight, this.mouse.zone);
+    }
+    this.camera.update(dt, Math.max(-1, Math.min(1, dx)), Math.max(-1, Math.min(1, dy)), this.calm?.matches ?? false);
+  }
+
+  private view(): View {
+    const { left, top, w, h, zoom, width } = this.camera, { x, y } = this.under();
+    let placing: Placement | null = null, casting: View['casting'] = null;
+    if (this.mouse.over && this.mode.m === 'build') placing = this.placementAt(this.mode.type, x, y);
+    if (this.mouse.over && this.mode.m === 'cast') {
+      const c = this.ownUnits().find((u) => UNITS[u.type].wall);
+      const wall = c && UNITS[c.type].wall;
+      if (c && wall) casting = { x, y, tiles: wallTiles(c.x, c.y, x, y, wall.tiles), inRange: Math.hypot(c.x - x, c.y - y) <= wall.castRange * TILE };
+    }
+    const striking = this.mouse.over && this.mode.m === 'ultimate' ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
+    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, selection: this.selection, hover: this.hover, drag: this.box(), placing, casting, striking };
+  }
+
+  private updateHover(): void {
+    const at = this.under(), e = this.mouse.over && !this.drag && !this.grab && this.mode.m !== 'build' ? this.pick(at.x, at.y) : null;
+    this.hover = e && e.kind !== 'resource' ? e.id : 0;
+    if (!this.canvas) return;
+    const attack = this.mode.m === 'amove' || this.mode.m === 'ultimate' || (e && e.kind !== 'resource' && e.owner !== ME && this.ownUnits().length > 0);
+    const cursor = this.grab ? 'grabbing' : this.mode.m === 'build' ? 'none' : attack ? 'crosshair' : this.mode.m !== 'none' ? 'cell' : 'default';
+    if (this.canvas.style.cursor !== cursor) this.canvas.style.cursor = cursor;
+  }
+
+  // ---- input -------------------------------------------------------------------------------
+
+  private bindInput(canvas: HTMLCanvasElement): () => void {
+    const ac = new AbortController();
+    const on = <K extends keyof WindowEventMap>(t: Window, k: K, f: (e: WindowEventMap[K]) => void): void =>
+      t.addEventListener(k, f, { signal: ac.signal });
+    const active = (): boolean => this.phase === 'playing' && !this.paused && !this.held;
+
+    // Sound needs a user gesture, and a match opened by address has had none yet.
+    const wake = new AbortController();
+    const unlock = (): void => { this.audio.unlock(); wake.abort(); };
+    for (const k of ['pointerdown', 'keydown'] as const) window.addEventListener(k, unlock, { signal: AbortSignal.any([ac.signal, wake.signal]) });
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal: ac.signal });
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 0 && this.phase === 'playing' && !this.paused) this.campaign?.director?.hurry();
+      if (!active()) return;
+      this.trackMouse(e);
+      const { x, y } = this.under();
+      if (e.button === 1) {
+        e.preventDefault(); // or the browser starts its own scrolling
+        this.grab = { x: e.clientX, y: e.clientY };
+      } else if (e.button === 2) {
+        if (this.mode.m !== 'none') { this.mode = { m: 'none' }; this.publish(); } else this.smartOrder(x, y, e.shiftKey);
+      } else if (e.button === 0) {
+        if (this.mode.m !== 'none') this.aimedOrder(x, y, e.shiftKey);
+        else this.drag = { x, y, sx: this.mouse.x, sy: this.mouse.y };
+      }
+    }, { signal: ac.signal });
+    canvas.addEventListener('mouseenter', () => { this.mouse.over = true; }, { signal: ac.signal });
+    canvas.addEventListener('mouseleave', () => { this.mouse.over = false; }, { signal: ac.signal });
+    on(window, 'mousemove', (e) => {
+      this.trackMouse(e);
+      // The button may have been let go outside the window.
+      if (this.grab && !(e.buttons & 4)) this.grab = null;
+      if (!this.grab) return;
+      if (active()) this.camera.moveBy(this.grab.x - e.clientX, this.grab.y - e.clientY);
+      this.grab = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (!active()) return;
+      this.trackMouse(e);
+      // A wheel reports about 100 px per notch or a few lines, a pinch on a touchpad small steps with Ctrl.
+      const steps = e.ctrlKey ? e.deltaY / 14 : e.deltaY * (e.deltaMode === 0 ? 1 : 33) / 100;
+      this.camera.zoomBy(NOTCH ** -Math.max(-1, Math.min(1, steps)), this.mouse.x, this.mouse.y);
+    }, { signal: ac.signal, passive: false });
+    // A pinch over a panel would enlarge the page and leave the player looking at a corner of it.
+    window.addEventListener('wheel', (e) => { if (e.ctrlKey && this.phase === 'playing') e.preventDefault(); }, { signal: ac.signal, passive: false });
+    on(window, 'mouseup', (e) => {
+      if (e.button === 1) this.grab = null;
+      if (e.button !== 0 || !this.drag) return;
+      this.trackMouse(e);
+      const d = this.drag, box = this.box()!;
+      this.drag = null;
+      if (!active()) return;
+      if (Math.abs(this.mouse.x - d.sx) + Math.abs(this.mouse.y - d.sy) > STILL) { this.boxSelect(box, e.shiftKey); return; }
+      const now = performance.now();
+      const twice = now - this.lastClick.at < 320 && Math.hypot(d.sx - this.lastClick.x, d.sy - this.lastClick.y) < 10;
+      this.lastClick = { at: now, x: d.sx, y: d.sy };
+      this.clickSelect(box.x1, box.y1, e.shiftKey, twice || e.ctrlKey);
+    });
+    document.addEventListener('mouseleave', (e) => {
+      // Between the last move and this event the pointer may have crossed the whole zone.
+      Object.assign(this.mouse, { inside: false, left: performance.now(), clientX: e.clientX, clientY: e.clientY });
+    }, { signal: ac.signal });
+    on(window, 'blur', () => { this.keys.clear(); this.grab = null; this.mouse.inside = false; this.mouse.left = -Infinity; });
+    on(window, 'keydown', (e) => this.keyDown(e));
+    on(window, 'keyup', (e) => { this.keys.delete(e.code); });
+    return () => ac.abort();
+  }
+
+  private trackMouse(e: MouseEvent): void {
+    const r = this.canvas!.getBoundingClientRect();
+    this.mouse.x = Math.max(0, Math.min(r.width, e.clientX - r.left));
+    this.mouse.y = Math.max(0, Math.min(r.height, e.clientY - r.top));
+    this.mouse.clientX = e.clientX;
+    this.mouse.clientY = e.clientY;
+    this.mouse.inside = true;
+    this.mouse.zone = e.target === this.canvas || (e.target instanceof Element && e.target.closest('.topbar') && !e.target.closest('button')) ? EDGE : EDGE_PANEL;
+  }
+
+  /** Uses `code`, so hotkeys work with any keyboard layout and with a Chinese input method switched on. */
+  private keyDown(e: KeyboardEvent): void {
+    if (this.phase !== 'playing') return;
+    if (e.code === 'F10' || e.code === 'Pause') { e.preventDefault(); this.togglePause(); return; }
+    if (this.paused) { if (e.code === 'Escape') this.togglePause(); return; }
+    if (this.held) {
+      if (e.code === 'Escape') this.campaign?.director?.skipShots();
+      else if (e.code === 'Space' && !e.repeat) this.campaign?.director?.hurry();
+      if (e.code === 'Escape' || e.code === 'Space') e.preventDefault();
+      return;
+    }
+    const digit = /^Digit([1-5])$/.exec(e.code);
+    if (digit) {
+      e.preventDefault();
+      this.controlGroup(Number(digit[1]) - 1, e.ctrlKey || e.metaKey, e.shiftKey);
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'F1') { e.preventDefault(); this.nextIdleWorker(); return; }
+    if (e.code === 'Space') { e.preventDefault(); if (this.alert.last > 0) this.centerOn(this.alert.x, this.alert.y); else this.centerOnBase(); return; }
+    if (e.code === 'Escape') { this.cancel(); this.publish(); return; }
+    if (e.code === 'KeyV' && this.campaign) { e.preventDefault(); if (!e.repeat) this.pullLever(); return; }
+    if (e.code === 'KeyU') { e.preventDefault(); if (!e.repeat) this.aimUltimate(); return; }
+    // A hotkey on the current command card wins; otherwise WASD and the arrows scroll.
+    const key = e.code.startsWith('Key') ? e.code.slice(3) : '';
+    const button = key ? this.commands().find((b) => b?.hotkey === key) : undefined;
+    if (button) {
+      e.preventDefault();
+      if (!e.repeat || button.action.a === 'train') this.act(button.locked ? { a: 'locked', why: button.locked } : button.action);
+      return;
+    }
+    if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) { e.preventDefault(); this.keys.add(e.code); }
+  }
+
+  private controlGroup(n: number, assign: boolean, add: boolean): void {
+    if (assign) {
+      this.groups[n] = [...this.selection].filter((id) => this.sim.entity(id)?.owner === ME);
+      this.audio.click();
+      this.publish();
+      return;
+    }
+    const alive = this.groups[n].filter((id) => this.sim.entity(id));
+    if (alive.length === 0) return;
+    const now = performance.now();
+    if (this.lastGroup.n === n && now - this.lastGroup.at < 400) {
+      const e = this.sim.entity(alive[0])!;
+      this.centerOn(e.x, e.y);
+    }
+    this.lastGroup = { n, at: now };
+    this.select(alive, add);
+  }
+
+  recallGroup(n: number): void { this.controlGroup(n, false, false); }
+
+  // ---- minimap -----------------------------------------------------------------------------
+
+  /** Left button moves the camera (or aims an armed command), right button sends the selection. */
+  minimapPointer(fx: number, fy: number, button: 0 | 2, first: boolean, queued: boolean): void {
+    if (this.phase !== 'playing' || this.paused || this.held) return;
+    const x = Math.max(0, Math.min(1, fx)) * WORLD_W, y = Math.max(0, Math.min(1, fy)) * WORLD_H;
+    if (button === 2) {
+      const units = this.ids();
+      if (!first || units.length === 0) return;
+      this.feedback(x, y, 'move');
+      this.sim.issue({ c: 'move', player: ME, units, x, y, queued });
+      return;
+    }
+    if (first && (this.mode.m === 'amove' || this.mode.m === 'move' || this.mode.m === 'patrol' || this.mode.m === 'ultimate')) { this.aimedOrder(x, y, queued); return; }
+    this.centerOn(x, y);
+  }
+
+  private drawMinimap(now: number): void {
+    const c = this.minimap;
+    if (!c) return;
+    const g = c.getContext('2d')!;
+    const { width: w, height: h } = c;
+    if (!this.miniTerrain) {
+      this.miniTerrain = document.createElement('canvas');
+      this.miniTerrain.width = w;
+      this.miniTerrain.height = h;
+      const mg = this.miniTerrain.getContext('2d')!;
+      mg.imageSmoothingQuality = 'high';
+      mg.drawImage(this.renderer.terrain, 0, 0, w, h);
+      mg.fillStyle = 'rgba(27,31,35,0.42)';
+      mg.fillRect(0, 0, w, h);
+    }
+    const sx = w / WORLD_W, sy = h / WORLD_H;
+    const { sim } = this;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(this.miniTerrain, 0, 0);
+    const fog = sim.fog[ME];
+    for (const r of sim.resources.values()) {
+      g.fillStyle = r.res === 'data' ? (r.rich ? '#F1D27A' : '#7FC4EE') : '#A6DB5E';
+      g.fillRect(Math.round(r.tx * TILE * sx), Math.round(r.ty * TILE * sy), Math.ceil(r.w * TILE * sx) - 1, Math.max(2, Math.ceil(r.h * TILE * sy) - 1));
+    }
+    this.renderer.fog.drawTo(g, w, h);
+    const own = '#5BF0E2', foe = '#FF6A3D';
+    for (const gh of fog.ghosts.values()) {
+      g.fillStyle = foe;
+      g.fillRect(Math.round(gh.tx * TILE * sx), Math.round(gh.ty * TILE * sy), Math.ceil(gh.w * TILE * sx), Math.ceil(gh.h * TILE * sy));
+    }
+    for (const b of sim.buildings.values()) {
+      if (b.owner !== ME) continue;
+      g.fillStyle = own;
+      g.fillRect(Math.round(b.tx * TILE * sx), Math.round(b.ty * TILE * sy), Math.ceil(b.w * TILE * sx), Math.ceil(b.h * TILE * sy));
+    }
+    for (const u of sim.units.values()) {
+      if (!sim.canSee(ME, u)) continue;
+      g.fillStyle = this.selection.has(u.id) ? '#FFFFFF' : u.owner === ME ? own : foe;
+      g.fillRect(Math.round(u.x * sx) - 1, Math.round(u.y * sy) - 1, 3, 3);
+    }
+    for (const f of sim.ultimates) {
+      if (f.k === 'enkf' || (f.owner !== ME && !fog.visibleAt(f.x, f.y))) continue;
+      g.strokeStyle = { darcy: '#2EC4B6', wave: '#FFC93C', thm: '#FF5A2A', drop: '#C6F26A' }[f.k];
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(f.x * sx, f.y * sy, 6 + Math.floor((now / 200) % 3) * 2, 0, Math.PI * 2); g.stroke();
+    }
+    if (this.phase === 'playing' && this.campaign?.director && !this.held) markMinimap(g, this.campaign.director.play.beacons(), w, h, now);
+    if (this.alert.until > now) {
+      const k = ((now / 500) % 1);
+      g.strokeStyle = '#FF5A47';
+      g.lineWidth = 2;
+      g.strokeRect(this.alert.x * sx - 14 * (1 - k), this.alert.y * sy - 14 * (1 - k), 28 * (1 - k), 28 * (1 - k));
+    }
+    g.strokeStyle = '#F2EFE9';
+    g.lineWidth = 1;
+    g.strokeRect(Math.round(this.camX * sx) + 0.5, Math.round(this.camY * sy) + 0.5, Math.round(this.camera.w * sx) - 1, Math.round(this.camera.h * sy) - 1);
+  }
+}

@@ -1,0 +1,220 @@
+import { AQUIFER, DARCY, ECONOMY, SHIELD, UNITS, yieldAt, type UnitType } from '../data';
+import { influence } from '../engine/aquifer';
+import { TILE } from '../engine/constants';
+import { Sim } from '../engine/sim';
+import type { Resource, Unit } from '../engine/types';
+
+/**
+ * The lesson: three short chapters, the analyticals against the numerics, opened from the menu or with `?tutorial`.
+ * Every chapter is a staged match of its own on the real simulation, like the ones in scenarios.ts. The lesson only
+ * watches; whatever it wants to happen goes through the same commands as everything else.
+ */
+export interface Mark { x: number; y: number; r: number }
+/** What the lesson has to know of the interface. */
+export interface Hands { selection: ReadonlySet<number>; aiming: boolean }
+
+interface Step {
+  text: string;
+  why: string;
+  /** A figure that moves while the player waits. */
+  live?: () => string;
+  mark?: () => Mark | null;
+  enter?: () => void;
+  done: (h: Hands) => boolean;
+}
+interface Chapter {
+  title: string;
+  /** What has been arranged and would be different in a real match. */
+  note: string;
+  sim: Sim;
+  view: { x: number; y: number };
+  steps: Step[];
+  /** What went wrong, once the chapter cannot be passed any more. */
+  lost?: () => string | null;
+}
+
+export type LessonState = 'running' | 'passed' | 'failed' | 'finished';
+export interface LessonView {
+  chapter: number; chapters: number; title: string; note: string; state: LessonState;
+  steps: { text: string; state: 'done' | 'now' | 'next' }[];
+  why: string; live: string;
+}
+
+const at = (t: number): number => t * TILE;
+const percent = (share: number): string => `${Math.round(share * 100)}%`;
+const line = (sim: Sim, owner: 0 | 1, type: UnitType, n: number, x: number, y: number, dy: number): Unit[] =>
+  Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x), at(y) + i * dy));
+/** The workers at home are not part of the scene; at work they do not show up as idle. */
+function busy(sim: Sim): void {
+  const units = [...sim.units.values()].filter((u) => u.owner === 0 && UNITS[u.type].role === 'worker').map((u) => u.id);
+  sim.issue({ c: 'gather', player: 0, units, target: sim.wells[0].id });
+}
+const loadAt = (head: number): number => Math.round(ECONOMY.carry * yieldAt(head));
+
+/** Head of the western wells at the start. From full it would take more than a minute and a half to see an effect. */
+export const LOW_HEAD = 60;
+
+function wells(): Chapter {
+  const sim = new Sim({ seed: 1 });
+  const workers = [...sim.units.values()].filter((u) => u.owner === 0);
+  const home = sim.wells.filter((w) => w.tx < 14 && w.ty < 14), west = home.filter((w) => w.tx <= 3);
+  for (const w of west) w.head = LOW_HEAD;
+  // The well in the corner has too few neighbours to run low; sending everybody there does not count.
+  const crowded = west.filter((w) => w.ty > 4);
+  const first = west.find((w) => w.ty === 8)!, other = home.find((w) => w.tx === 12)!;
+  const mining = (u: Unit): Resource | undefined => { const o = u.orders[0]; return !u.dead && o?.t === 'gather' ? sim.resources.get(o.target) : undefined; };
+  const lowest = (): Resource => west.reduce((a, b) => (b.head < a.head ? b : a));
+  let dry = first;
+  const gauge = (w: Resource): string => `水位 ${Math.floor(w.head)}，每趟 ${loadAt(w.head)} 數據`;
+  const ring = (w: Resource): Mark => ({ x: w.x, y: w.y, r: 40 });
+  return {
+    title: '採集與水位', sim, view: { x: at(10), y: at(9) },
+    note: `教學簡化：左側井群的初始水位預先調為 ${LOW_HEAD}，正式對局從 ${AQUIFER.full} 開始。`,
+    steps: [
+      {
+        text: '按住左鍵拖曳，框選 5 名工兵', why: '工兵採回的數據用來建造與生產。',
+        mark: () => ({ x: workers.reduce((s, u) => s + u.x, 0) / workers.length, y: workers.reduce((s, u) => s + u.y, 0) / workers.length, r: 84 }),
+        done: (h) => workers.filter((u) => h.selection.has(u.id)).length === workers.length,
+      },
+      {
+        text: '在標記的觀測井上按右鍵', why: '工兵會自動往返採集。', mark: () => ring(first),
+        done: () => workers.filter((u) => crowded.some((w) => w === mining(u))).length >= 4,
+      },
+      {
+        text: '等水位下降，看每趟收成變少',
+        why: `擠在同一處抽水，洩降會互相疊加。水位低於 ${AQUIFER.fullYield} 之後，每趟收成開始減少。`,
+        live: () => gauge(lowest()), mark: () => ring(lowest()),
+        done: () => loadAt(lowest().head) < ECONOMY.carry,
+      },
+      {
+        text: '框選 2 到 3 名工兵，右鍵點另一處標記的井', why: `分散抽水，原本的井就會回升到 ${AQUIFER.fullYield} 以上。`,
+        enter: () => { dry = lowest(); }, live: () => gauge(dry), mark: () => ring(other),
+        done: () => dry.head >= AQUIFER.fullYield && workers.filter((u) => { const w = mining(u); return w && influence(w, dry) === 0; }).length >= 2,
+      },
+    ],
+  };
+}
+
+function ground(): Chapter {
+  const sim = new Sim({ seed: 2 });
+  busy(sim);
+  const squad = line(sim, 0, 'theis', 4, 16.5, 22.9, 40);
+  const [dug, loose] = [sim.spawnUnit(1, 'mesh', at(24.6), at(32.4)), sim.spawnUnit(1, 'mesh', at(29.4), at(32.4))];
+  // Eyes on both rams, from further away than the squad opens fire by itself.
+  sim.spawnBuilding(0, 'boundary', 22, 28, true);
+  const rams = [dug, loose].map((u) => u.id);
+  for (const u of [dug, loose]) u.facing = u.turret = -Math.PI / 2;
+  sim.issue({ c: 'toggleMode', player: 1, units: [dug.id] });
+  sim.issue({ c: 'hold', player: 1, units: rams });
+  sim.issue({ c: 'holdFire', player: 1, units: rams, on: true });
+  sim.fog[0].reveal(at(20), at(25), 13);
+  for (let i = 0; i < 40; i++) sim.step();
+  const alive = (): Unit[] => squad.filter((u) => !u.dead), full = UNITS.theis.shield, siege = UNITS.mesh.siege!;
+  const shields = (): string => { const u = alive()[0]; return u ? `護盾 ${Math.floor(u.shield)}，上限 ${Math.round(sim.shieldCap(u))}` : ''; };
+  return {
+    title: '斷層與網格', sim, view: { x: at(21), y: at(25) }, note: '教學簡化：敵方攻城車已下令停火。',
+    steps: [
+      {
+        text: '框選 4 名尖兵，右鍵走進標記的深色斷層帶', why: '解析解要求地層均質，斷層會破壞這個前提。',
+        live: shields, mark: () => ({ x: at(24.6), y: at(22.6), r: 60 }), done: () => alive().length > 0 && alive().every((u) => sim.onFault(u)),
+      },
+      {
+        text: '退回斷層外的標記', why: `在斷層上，解析派護盾上限只剩 ${percent(SHIELD.faultFactor)}：由 ${full} 降為 ${Math.round(full * SHIELD.faultFactor)}。離開後會慢慢回充。`,
+        live: shields, mark: () => ({ x: at(16.5), y: at(23.5), r: 60 }), done: () => alive().every((u) => !sim.onFault(u)),
+      },
+      {
+        text: '左鍵點選地面有加密網格的那輛攻城車', why: '有網格表示它已經架設，網格也會延伸到它瞄準的目標。另一輛還能移動。',
+        done: (h) => h.selection.has(dug.id),
+      },
+      {
+        text: '框選尖兵，按 A 再左鍵點那輛攻城車', why: `架設後射程 ${siege.weapon.range} 格，但不能移動。趁它落單時近身攻擊。`,
+        mark: () => (dug.dead ? null : { x: dug.x, y: dug.y, r: 40 }), done: () => dug.dead,
+      },
+    ],
+    lost: () => (alive().length === 0 ? '尖兵全數損失。' : null),
+  };
+}
+
+/** Attackers in the last chapter: too many for the squad alone, few enough with the ultimate. */
+const RAID = [9, 8] as const;
+
+function ace(): Chapter {
+  const sim = new Sim({ seed: 31 });
+  busy(sim);
+  // Bandwidth for the squad, back at the base.
+  for (const ty of [8, 11]) sim.spawnBuilding(0, 'boundary', 14, ty, true);
+  sim.spawnBuilding(0, 'sanctum', 8, 24, true);
+  const squad = [...line(sim, 0, 'theis', 4, 17, 23.2, 46), ...line(sim, 0, 'theis', 4, 15.4, 23.4, 46)];
+  const raid = [...line(sim, 1, 'upwind', RAID[0], 25.6, 21, 34), ...line(sim, 1, 'upwind', RAID[1], 26.8, 21.4, 34)];
+  for (const u of raid) u.facing = u.turret = Math.PI;
+  Object.assign(sim.players[0], { data: 400, compute: 300 });
+  sim.issue({ c: 'hold', player: 0, units: squad.map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: raid.map((u) => u.id) });
+  sim.fog[0].reveal(at(21), at(24), 13);
+  for (let i = 0; i < 20; i++) sim.step();
+  const alive = (): Unit[] => squad.filter((u) => !u.dead), foes = (): number => raid.filter((u) => !u.dead).length;
+  const middle = (): Mark | null => {
+    const s = alive();
+    return s.length > 0 ? { x: s.reduce((a, u) => a + u.x, 0) / s.length, y: s.reduce((a, u) => a + u.y, 0) / s.length, r: 84 } : null;
+  };
+  const count = (): string => `我方 ${alive().length} 名，敵軍 ${foes()} 名`;
+  return {
+    title: '王牌施放', sim, view: { x: at(21), y: at(25) }, note: '教學簡化：記憶核聖殿與算力已經備妥。',
+    steps: [
+      {
+        text: '按 U 準備王牌', why: `敵軍 ${raid.length} 名，我方只有 ${squad.length} 名，硬守會全滅。按下後敵軍就會進攻。`,
+        live: count, done: (h) => h.aiming || sim.players[0].stats.ultimates > 0,
+      },
+      {
+        text: '左鍵點自己部隊的中央', why: `${DARCY.duration} 秒內，場中我方受到的傷害有 ${percent(DARCY.stored)} 延後結算；站在斷層上只有 ${percent(DARCY.storedOnFault)}。`,
+        enter: () => sim.issue({ c: 'amove', player: 1, units: raid.filter((u) => !u.dead).map((u) => u.id), x: at(16), y: at(24.4) }),
+        live: count, mark: middle, done: () => sim.players[0].stats.ultimates > 0,
+      },
+      { text: '守住陣地，擊退敵軍', why: `時間到時，延後的傷害有 ${percent(DARCY.released)} 化為波前，反震周圍敵軍。`, live: count, done: () => foes() === 0 },
+    ],
+    lost: () => (alive().length === 0 && foes() > 0 ? '陣地失守。敵軍靠近後再放王牌，並瞄準自己的部隊。' : null),
+  };
+}
+
+const CHAPTERS: readonly (() => Chapter)[] = [wells, ground, ace];
+export const CHAPTER_COUNT = CHAPTERS.length;
+
+export class Lesson {
+  private readonly now: Chapter;
+  private step = 0;
+  private state: LessonState = 'running';
+  private reason = '';
+
+  /** Starting a chapter again is the same as starting it: the scene is built anew. */
+  constructor(readonly chapter = 0) {
+    this.now = CHAPTERS[chapter]();
+    this.now.steps[0].enter?.();
+  }
+
+  get sim(): Sim { return this.now.sim; }
+  get focus(): { x: number; y: number } { return this.now.view; }
+
+  /** Call after every tick. At most one step passes per tick, so each of them shows. */
+  observe(hands: Hands): void {
+    if (this.state !== 'running') return;
+    const { steps, lost } = this.now;
+    if (steps[this.step].done(hands)) {
+      if (++this.step === steps.length) this.state = this.chapter + 1 === CHAPTER_COUNT ? 'finished' : 'passed';
+      else steps[this.step].enter?.();
+      return;
+    }
+    const reason = lost?.();
+    if (reason) { this.state = 'failed'; this.reason = reason; }
+  }
+
+  mark(): Mark | null { return this.state === 'running' ? this.now.steps[this.step].mark?.() ?? null : null; }
+
+  view(): LessonView {
+    const { title, note, steps } = this.now, now = this.state === 'running' ? steps[this.step] : undefined;
+    return {
+      chapter: this.chapter, chapters: CHAPTER_COUNT, title, note, state: this.state,
+      steps: steps.map((s, i) => ({ text: s.text, state: i < this.step ? 'done' : i === this.step ? 'now' : 'next' })),
+      why: this.state === 'failed' ? this.reason : now?.why ?? '', live: now?.live?.() ?? '',
+    };
+  }
+}

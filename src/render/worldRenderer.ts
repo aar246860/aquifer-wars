@@ -1,0 +1,707 @@
+import { AQUIFER, BUILDINGS, CFL, DARCY, OOD, SQUAD, THM, ULTIMATES, UNITS, type BuildingType, type FactionId } from '../data';
+import { TILE } from '../engine/constants';
+import { wrapAngle } from '../engine/movement';
+import type { Sim } from '../engine/sim';
+import { rooted, type Building, type Entity, type Notice, type PlayerId, type Projectile, type Unit, type Wall } from '../engine/types';
+import type { Effects } from './effects';
+import { FogLayer } from './fogLayer';
+import { boundingBox, calibrationRing, calibrationZone, glitch, oodBox, oodBoxRect, oodTag } from './agentFx';
+import { buildingFrame, isMined, isRunning } from './activity';
+import { FieldLayer } from './fieldLayer';
+import { pulseNodes, type Pt } from './fields';
+import { cellBlock, concentricRings, drawFlowNet, drawdownRipples, imageWellOutline, placeNet, projectionAreas, sawtooth, siegeMesh, type Ram, type WallNet } from './groundFx';
+import type { Sprite } from './mesh';
+import type { Stage } from './stage2/stage';
+import { GUARD_FRAMES } from './agentModels';
+import { AUGER_DOWN, PROBE_COMPUTE, PROBE_LOADED } from './models';
+import { buildingSprite, buildingParts, imageWellSprite, resourceSprite, silhouette, unitSprite, wallSprite } from './sprites';
+import type { MapId } from '../map/mapData';
+import { drawCurrent } from './river';
+import { TAG, layoutTags, type Rect } from './statusTags';
+import { drawSink } from './subsidence';
+import { renderTerrain } from './terrain';
+import { assimilating, hotspots } from '../engine/stochastics';
+import { solverRuns } from '../engine/ultimates';
+import { CorrelationLayer, contourRing, drawAssimilation, drawHotspots, noiseFog, outline } from './stochasticFx';
+import { clipToSight, drawUltimate, isLocal, landingSpots, solverMark, ultimateArea } from './ultimateFx';
+
+export interface Placement { type: BuildingType; tx: number; ty: number; problem: Notice | null }
+
+/** What the player is doing right now. The renderer reads it and never writes to it. */
+export interface View {
+  /** Upper left corner and size of the view in the world, and screen pixels per px of the world. */
+  camX: number; camY: number; w: number; h: number; scale: number;
+  player: PlayerId;
+  selection: ReadonlySet<number>;
+  hover: number;
+  /** Selection box, in the world. */
+  drag: { x0: number; y0: number; x1: number; y1: number } | null;
+  placing: Placement | null;
+  /** Wall preview: tiles to outline. */
+  casting: { x: number; y: number; tiles: { tx: number; ty: number }[]; inRange: boolean } | null;
+  /** Aim of the ultimate; `known` is false over unexplored ground. */
+  striking: { x: number; y: number; known: boolean } | null;
+}
+
+const ACCENT: Record<FactionId, string> = { analyticals: '#2EC4B6', numerics: '#E07A22', agents: '#84CC16', stochastics: '#A873D6' };
+/** Construction site: ground, hologram and its opacity, light. */
+const SITE: Record<FactionId, { ground: string; holo: string; alpha: number; light: string }> = {
+  analyticals: { ground: 'rgba(46,196,182,0.16)', holo: '#2EC4B6', alpha: 0.35, light: '#9FF5EC' },
+  numerics: { ground: 'rgba(224,122,34,0.14)', holo: '#6C757D', alpha: 0.22, light: '#FFB45C' },
+  agents: { ground: 'rgba(132,204,22,0.14)', holo: '#84CC16', alpha: 0.28, light: '#C6F26A' },
+  stochastics: { ground: 'rgba(168,115,214,0.16)', holo: '#A873D6', alpha: 0.32, light: '#6EE7B7' },
+};
+const INK = '#0D1013';
+
+const terrainCache = new Map<MapId, HTMLCanvasElement>();
+
+export class WorldRenderer {
+  readonly terrain: HTMLCanvasElement;
+  readonly fog = new FogLayer();
+  readonly fields = new FieldLayer();
+  private readonly correlation = new CorrelationLayer();
+  /** Ground projections on or off; the browser tests compare a frame with and without them. */
+  showFields = true;
+  /** The lit picture below this one, where there is one: takes ground marks and the sprites it knows. */
+  stage: Stage | null = null;
+  private time = 0;
+  /** Flow nets by wall id, placed when the wall is first seen. */
+  private readonly nets = new Map<number, WallNet>();
+
+  constructor(sim: Sim) {
+    const { id } = sim.layout;
+    if (!terrainCache.has(id)) terrainCache.set(id, renderTerrain(sim.layout));
+    this.terrain = terrainCache.get(id)!;
+  }
+
+  render(g: CanvasRenderingContext2D, sim: Sim, view: View, fx: Effects, alpha: number, dt: number): void {
+    this.time += dt;
+    const { w, h, player, scale } = view, whole = (v: number): number => Math.round(v * scale) / scale;
+    const { stage } = this, shake = fx.shake > 0.3 ? fx.shake : 0, [sx, sy] = stage ? stage.offset : [(Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake];
+    const camX = whole(view.camX + sx);
+    const camY = whole(view.camY + sy);
+    // Between whole scales, unsmoothed pixels would come out unevenly wide.
+    g.imageSmoothingEnabled = !Number.isInteger(scale);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (stage) g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    else { g.fillStyle = '#090B0D'; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
+    g.setTransform(scale, 0, 0, scale, -camX * scale, -camY * scale);
+    /** Everything that lies on the ground goes here. */
+    const ground = stage?.begin(camX, camY, g.canvas.width / scale, g.canvas.height / scale, scale, g.canvas.width, g.canvas.height) ?? g;
+    if (!stage) g.drawImage(this.terrain, 0, 0);
+    if (sim.layout.id === 'river') drawCurrent(ground, sim.layout, this.time, camY, h);
+    for (const s of sim.sinks) if (sim.fog[player].visibleAt(s.x, s.y)) drawSink(ground, s, sim.tick);
+    if (this.showFields) this.correlation.draw(ground, sim, player, camX, camY, w, h, scale);
+    if (!stage) fx.drawGround(g);
+
+    const onScreen = (x: number, y: number, m: number): boolean => x > camX - m && x < camX + w + m && y > camY - m && y < camY + h + m;
+    const fog = sim.fog[player];
+    const px = (u: Unit): number => u.px + (u.x - u.px) * alpha;
+    const py = (u: Unit): number => u.py + (u.y - u.py) * alpha;
+
+    const units: Unit[] = [];
+    for (const u of sim.units.values()) if (onScreen(u.x, u.y, 60) && sim.canSee(player, u)) units.push(u);
+    const buildings: Building[] = [];
+    for (const b of sim.buildings.values()) if (onScreen(b.x, b.y, 120) && sim.canSee(player, b)) buildings.push(b);
+
+    const walls = sim.walls.filter((k) => k.owner === player || k.tiles.some((t) => fog.at(t.tx, t.ty) === 2));
+    for (const id of this.nets.keys()) if (!sim.walls.some((k) => k.id === id)) this.nets.delete(id);
+    for (const k of walls) if (!this.nets.has(k.id)) this.nets.set(k.id, placeNet(sim, k, this.time));
+    if (this.showFields) {
+      const occupants = units.map((u) => ({ x: px(u), y: py(u), r: u.r }));
+      const DEPLOY = 36;
+      const rams = units.filter((u) => UNITS[u.type].siege && (u.mode === 'siege' || u.modeTimer > 0)).map((u) => ({
+        u, x: px(u), y: py(u), k: u.mode === 'siege' ? 1 : u.mode === 'deploying' ? 1 - u.modeTimer / DEPLOY : u.modeTimer / DEPLOY,
+      }));
+      const guards = units.filter((u) => UNITS[u.type].calibration).map((u) => ({ x: px(u), y: py(u), r: UNITS[u.type].calibration! * TILE }));
+      // Its lines run across the whole map. Only the caster sees them: they would give away every well it knows.
+      const looking = sim.ultimates.find((f) => f.k === 'enkf' && f.owner === player);
+      const effects = sim.ultimates.filter(isLocal).filter((f) => { const a = ultimateArea(f); return a.x1 > camX && a.x0 < camX + w && a.y1 > camY && a.y0 < camY + h; });
+      const solving = units.filter((u) => UNITS[u.type].siege && solverRuns(sim, u.owner));
+      const areas = [
+        ...(looking ? [{ x0: camX, y0: camY, x1: camX + w, y1: camY + h }] : []),
+        ...effects.map(ultimateArea),
+        ...solving.map((u) => ({ x0: px(u) - 40, y0: py(u) - 40, x1: px(u) + 40, y1: py(u) + 40 })),
+        ...projectionAreas(sim, rams, walls.map((k) => this.nets.get(k.id)!)),
+        ...guards.map(({ x, y, r }) => ({ x0: x - r - 4, y0: y - r - 4, x1: x + r + 4, y1: y + r + 4 })),
+      ];
+      this.fields.draw(ground, camX, camY, w, h, scale, areas, occupants, (f) => {
+        if (looking?.k === 'enkf') drawAssimilation(f, sim, looking, sim.tick - 1 + alpha, this.time, camX, camY, w, h);
+        for (const e of effects) {
+          // The stage has a wave of its own, with water in it.
+          if (stage && e.k === 'wave') continue;
+          f.save();
+          if (e.owner !== player) clipToSight(f, e, fog);
+          drawUltimate(f, e, sim.tick - 1 + alpha, this.time);
+          f.restore();
+        }
+        for (const u of solving) solverMark(f, px(u), py(u), u.r, this.time);
+        for (const { x, y, r } of guards) calibrationRing(f, x, y, r, this.time);
+        this.projections(f, sim, rams, walls);
+      });
+      if (!stage) fx.drawImpacts(g);
+      for (const p of sim.projectiles) if (p.kind === 'arty' && fog.visibleAt(p.x, p.y)) this.pulse(ground, p, (p.age - 1 + alpha) / p.life, false);
+    }
+    this.groundMarks(ground, sim, view, units, buildings, px, py);
+
+    // Y-sorted sprites
+    const items: { y: number; draw: () => void }[] = [];
+    for (const r of sim.resources.values()) {
+      if (!onScreen(r.x, r.y, 60) || (r.res === 'compute' && r.extractor && sim.buildings.has(r.extractor) && sim.canSee(player, sim.buildings.get(r.extractor)!))) continue;
+      items.push({ y: r.y, draw: () => { if (!stage?.resource(r, sim.knownHead(player, r))) stamp(g, resourceSprite(r.res, sim.knownHead(player, r) / AQUIFER.full, r.rich), r.x, r.y); } });
+    }
+    for (const b of buildings) items.push({ y: b.y, draw: () => this.building(g, sim, b, fx) });
+    for (const ghost of fog.ghosts.values()) {
+      if (fog.rectVisible(ghost.tx, ghost.ty, ghost.w, ghost.h)) continue;
+      const x = (ghost.tx + ghost.w / 2) * TILE, y = (ghost.ty + ghost.h / 2) * TILE;
+      if (onScreen(x, y, 120)) items.push({ y, draw: () => { if (!stage?.memory(ghost.type, x, y)) stamp(g, buildingSprite(ghost.type), x, y); } });
+    }
+    for (const u of units) items.push({ y: py(u), draw: () => this.unit(g, sim, u, px(u), py(u), alpha, fx) });
+    for (const wall of walls) {
+      const left = (wall.until - sim.tick) / 24, image = this.nets.get(wall.id)?.image;
+      if (stage && image && this.showFields) items.push({ y: image[1], draw: () => stage.image(image[0], image[1]) });
+      for (const t of wall.tiles) {
+        const x = (t.tx + 0.5) * TILE, y = (t.ty + 0.5) * TILE;
+        if (wall.owner !== player && !fog.visibleAt(x, y)) continue;
+        items.push({ y, draw: () => {
+          if (stage?.wall(x, y, wall.hp / wall.maxHp, left < 1.5 && Math.floor(this.time * 10) % 2 ? 0.45 : 1)) return;
+          g.globalAlpha = left < 1.5 && Math.floor(this.time * 10) % 2 ? 0.45 : 1;
+          stamp(g, wallSprite(wall.hp / wall.maxHp), x, y);
+          g.globalAlpha = 1;
+        } });
+      }
+    }
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.draw();
+
+    const { placing } = view, planned = !!placing && !!stage?.plan(placing.type, placing.tx * TILE + BUILDINGS[placing.type].w * 16, placing.ty * TILE + BUILDINGS[placing.type].h * 16, placing.problem === null);
+    if (stage) stage.end(sim, player, alpha);
+    else { this.projectiles(g, sim, view, alpha); fx.drawAir(g); }
+    const bars = this.bars(g, sim, view, units, buildings, px, py);
+
+    this.fog.update(fog, performance.now());
+    this.fog.draw(g, 0, 0);
+
+    const tags = this.statusTags(g, units, bars, px, py);
+    const taken = [...bars, ...tags];
+    if (sim.players[player].faction === 'stochastics') drawHotspots(g, hotspots(sim, player).filter((s) => onScreen(s.tx * TILE, s.ty * TILE, 40)), taken, this.time);
+    fx.drawOverlay(g, taken, [
+      ...units.map((u) => ({ x: px(u) - u.r - 8, y: py(u) - u.r - 10, w: u.r * 2 + 16, h: u.r * 2 + 18 })),
+      ...buildings.map((b) => ({ x: b.tx * TILE, y: b.ty * TILE - 34, w: b.w * TILE, h: b.h * TILE + 40 })),
+    ]);
+    if (placing) this.placement(g, sim, view, placing, planned);
+    if (view.casting) this.castPreview(g, view.casting);
+    if (view.striking) this.strikePreview(g, sim.players[player].faction, view.striking);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (view.drag) {
+      const x0 = (view.drag.x0 - camX) * scale, y0 = (view.drag.y0 - camY) * scale, x1 = (view.drag.x1 - camX) * scale, y1 = (view.drag.y1 - camY) * scale;
+      const x = Math.min(x0, x1), y = Math.min(y0, y1), dw = Math.abs(x1 - x0), dh = Math.abs(y1 - y0);
+      g.fillStyle = 'rgba(123,224,160,0.10)';
+      g.fillRect(x, y, dw, dh);
+      g.strokeStyle = '#7BE0A0';
+      g.lineWidth = 1;
+      g.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(dw), Math.round(dh));
+    }
+  }
+
+  // ---- ground layer ------------------------------------------------------------------------
+
+  /** What the two theories draw on the ground: siege meshes, flow nets and image wells. */
+  private projections(g: CanvasRenderingContext2D, sim: Sim, rams: readonly Ram[], walls: Wall[]): void {
+    siegeMesh(g, sim, rams, this.time);
+    for (const k of walls) drawFlowNet(g, this.nets.get(k.id)!, this.time, (k.until - sim.tick) / 24);
+    for (const k of walls) {
+      const [x, y] = this.nets.get(k.id)!.image, s = imageWellSprite();
+      if (!this.stage) {
+        g.globalAlpha = 0.85;
+        g.drawImage(s.image, Math.round(x) - s.half, Math.round(y) - s.half);
+        g.globalAlpha = 1;
+      }
+      imageWellOutline(g, x, y);
+    }
+  }
+
+  private groundMarks(g: CanvasRenderingContext2D, sim: Sim, view: View, units: Unit[], buildings: Building[], px: (u: Unit) => number, py: (u: Unit) => number): void {
+    for (const r of sim.resources.values()) {
+      if (r.res === 'data' && isMined(sim, r) && sim.fog[view.player].rectVisible(r.tx, r.ty, r.w, r.h)) drawdownRipples(g, r, this.time);
+    }
+    for (const u of units) if (u.mode === 'implicit') cellBlock(g, px(u), py(u));
+    if ([...view.selection].some((id) => { const e = sim.units.get(id); return e?.owner === view.player && UNITS[e.type].ood; })) this.calibrationZones(g, sim, view.player);
+    for (const id of view.selection) {
+      const e = sim.entity(id);
+      if (!e || !sim.canSee(view.player, e)) continue;
+      const own = e.owner === view.player;
+      const x = e.kind === 'unit' ? px(e) : e.x, y = e.kind === 'unit' ? py(e) : e.y;
+      if (e.kind === 'unit' && UNITS[e.type].role === 'siege') {
+        const siege = e.mode === 'siege';
+        rangeCircle(g, x, y, sim.weapon(e).range * TILE + e.r, siege ? '#D9483B' : '#E07A22', siege ? 0.1 : 0.04);
+        if (!siege) rangeCircle(g, x, y, UNITS[e.type].siege!.weapon.range * TILE + e.r, '#D9483B', 0);
+      }
+      if (e.kind === 'unit' && UNITS[e.type].burrow) rangeCircle(g, x, y, sim.weapon(e).range * TILE + e.r, e.mode === 'burrowed' ? '#6EE7B7' : '#A873D6', e.mode === 'burrowed' ? 0.08 : 0);
+      const field = e.kind === 'building' ? BUILDINGS[e.type].field : undefined;
+      if (field && e.kind === 'building') rangeCircle(g, x, y, field * TILE, ACCENT[BUILDINGS[e.type].faction], 0.12);
+      const zone = e.kind === 'building' ? BUILDINGS[e.type].calibration : undefined;
+      if (zone) calibrationZone(g, x, y, zone);
+      if (own && e.kind === 'unit') this.orderLines(g, sim, e, x, y);
+      if (own && e.kind === 'building' && e.rally) {
+        dashed(g, '#2EC4B6', () => { g.moveTo(e.x, e.y); g.lineTo(e.rally!.x, e.rally!.y); });
+        flag(g, e.rally.x, e.rally.y, '#2EC4B6');
+      }
+    }
+    const ring = (e: Entity, a: number): void => {
+      const color = e.owner === view.player ? '#7BE0A0' : '#FF5A47';
+      if (e.kind === 'unit' && UNITS[e.type].faction === 'agents') {
+        boundingBox(g, px(e) - e.r - 9, py(e) - e.r - 9, e.r * 2 + 18, e.r * 2 + 18, color, a);
+        return;
+      }
+      if (e.kind === 'unit' && UNITS[e.type].faction === 'stochastics') { contourRing(g, px(e), py(e) + 2, e.r + 7, color, a, e.id); return; }
+      g.globalAlpha = a;
+      g.strokeStyle = INK;
+      g.lineWidth = 4;
+      const path = (): void => {
+        g.beginPath();
+        if (e.kind === 'unit') corners(g, px(e) - e.r - 5, py(e) - e.r - 3, e.r * 2 + 10, e.r * 2 + 10, 8);
+        else corners(g, e.tx * TILE - 4, e.ty * TILE - 4, e.w * TILE + 8, e.h * TILE + 8, 14);
+      };
+      path(); g.stroke();
+      g.strokeStyle = color;
+      g.lineWidth = 2;
+      path(); g.stroke();
+      g.globalAlpha = 1;
+    };
+    for (const e of [...buildings, ...units]) {
+      if (e.kind === 'unit' && UNITS[e.type].faction === 'analyticals') {
+        const picked = view.selection.has(e.id) ? 1 : view.hover === e.id ? 0.55 : 0;
+        concentricRings(g, e, px(e), py(e), sim.onFault(e), picked ? { color: e.owner === view.player ? '#7BE0A0' : '#FF5A47', alpha: picked } : null, this.time);
+      } else if (view.selection.has(e.id)) ring(e, 1);
+      else if (view.hover === e.id) ring(e, 0.55);
+    }
+  }
+
+  /** Everywhere the player's black boxes stay in distribution. */
+  private calibrationZones(g: CanvasRenderingContext2D, sim: Sim, player: PlayerId): void {
+    for (const b of sim.buildings.values()) {
+      const r = BUILDINGS[b.type].calibration;
+      if (r && b.owner === player && b.done) calibrationZone(g, b.x, b.y, r);
+    }
+  }
+
+  private orderLines(g: CanvasRenderingContext2D, sim: Sim, u: Unit, x: number, y: number): void {
+    // One order needs no line; a Shift queue does.
+    if (u.orders.length < 2 && u.orders[0]?.t !== 'patrol') return;
+    const pts: [number, number][] = [];
+    for (const o of u.orders) {
+      if (o.t === 'move' || o.t === 'amove' || o.t === 'cast') pts.push([o.x, o.y]);
+      else if (o.t === 'patrol') for (const p of o.pts) pts.push([p.x, p.y]);
+      else if (o.t === 'build') pts.push([(o.tx + BUILDINGS[o.type].w / 2) * TILE, (o.ty + BUILDINGS[o.type].h / 2) * TILE]);
+      else if (o.t !== 'hold') {
+        const e = sim.entity(o.target) ?? sim.resources.get(o.target);
+        if (e) pts.push([e.x, e.y]);
+      }
+    }
+    dashed(g, '#7BE0A0', () => { g.moveTo(x, y); for (const [a, b] of pts) g.lineTo(a, b); });
+    g.fillStyle = '#7BE0A0';
+    for (const [a, b] of pts) g.fillRect(Math.round(a) - 2, Math.round(b) - 2, 5, 5);
+  }
+
+  // ---- entities ----------------------------------------------------------------------------
+
+  private building(g: CanvasRenderingContext2D, sim: Sim, b: Building, fx: Effects): void {
+    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)))) return;
+    const s = buildingSprite(b.type);
+    if (fx.whiteout.has(b.id)) { g.drawImage(silhouette(s.image), Math.round(b.x) - s.half, Math.round(b.y) - s.half); return; }
+    if (b.done) {
+      // Both shadows first, so a moving part never shades the building it belongs to.
+      const parts = buildingParts(b.type, buildingFrame(b.type, this.time, isRunning(sim, b)));
+      for (const p of parts) g.drawImage(p.shadow, Math.round(b.x) - p.half, Math.round(b.y) - p.half);
+      for (const p of parts) g.drawImage(p.image, Math.round(b.x) - p.half, Math.round(b.y) - p.half);
+      if (b.queue.length > 0) this.workLight(g, b);
+      if (b.hp < b.maxHp * 0.4) this.fire(g, b);
+      return;
+    }
+    // Under construction: the finished part rises out of a blueprint.
+    const { faction } = BUILDINGS[b.type], site = SITE[faction];
+    const x = Math.round(b.x) - s.half, y = Math.round(b.y) - s.half, size = s.half * 2;
+    const top = Math.min(b.ty * TILE - 34, b.y - s.half + 8), bottom = (b.ty + b.h) * TILE + 6;
+    const cut = Math.round(bottom - (bottom - top) * b.progress);
+    g.fillStyle = site.ground;
+    g.fillRect(b.tx * TILE, b.ty * TILE, b.w * TILE, b.h * TILE);
+    g.strokeStyle = ACCENT[faction];
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 0; i <= b.w * 2; i++) { g.moveTo(b.tx * TILE + i * 16 + 0.5, b.ty * TILE); g.lineTo(b.tx * TILE + i * 16 + 0.5, (b.ty + b.h) * TILE); }
+    for (let i = 0; i <= b.h * 2; i++) { g.moveTo(b.tx * TILE, b.ty * TILE + i * 16 + 0.5); g.lineTo((b.tx + b.w) * TILE, b.ty * TILE + i * 16 + 0.5); }
+    g.globalAlpha = 0.45;
+    g.stroke();
+    g.globalAlpha = site.alpha + (faction === 'numerics' ? 0 : 0.08 * Math.sin(this.time * 7));
+    g.drawImage(silhouette(s.image, site.holo), x, y);
+    g.globalAlpha = 1;
+    g.save();
+    g.beginPath();
+    g.rect(x, cut, size, size);
+    g.clip();
+    stamp(g, s, b.x, b.y);
+    g.restore();
+    g.fillStyle = site.light;
+    g.fillRect(b.tx * TILE, cut, b.w * TILE, 2);
+  }
+
+  private workLight(g: CanvasRenderingContext2D, b: Building): void {
+    if (Math.floor(this.time * 3) % 2) return;
+    g.fillStyle = SITE[BUILDINGS[b.type].faction].light;
+    g.fillRect(b.tx * TILE + 6, (b.ty + b.h) * TILE - 8, 4, 4);
+    g.fillRect((b.tx + b.w) * TILE - 10, (b.ty + b.h) * TILE - 8, 4, 4);
+  }
+
+  private fire(g: CanvasRenderingContext2D, b: Building): void {
+    for (let i = 0; i < 3; i++) {
+      const fx = b.x + ((i * 37) % (b.w * 20)) - b.w * 9, fy = b.y - 8 + i * 9;
+      for (let k = 0; k < 6; k++) {
+        const t = (this.time * 1.6 + k / 6 + i * 0.3) % 1;
+        const s = Math.round(8 * (1 - t));
+        g.fillStyle = t < 0.3 ? '#FFC36B' : t < 0.6 ? '#D9483B' : '#3A3F44';
+        g.fillRect(Math.round(fx + Math.sin(k * 5 + this.time * 4) * 4 - s / 2), Math.round(fy - t * 30), s, s);
+      }
+    }
+  }
+
+  private unit(g: CanvasRenderingContext2D, sim: Sim, u: Unit, x: number, y: number, alpha: number, fx: Effects): void {
+    const facing = u.pfacing + wrapAngle(u.facing - u.pfacing) * alpha;
+    const turret = u.pturret + wrapAngle(u.turret - u.pturret) * alpha;
+    const alt = rooted(u) || (u.mode === 'burrowing' && u.modeTimer < 12) || (u.mode === 'surfacing' && u.modeTimer > 12) || u.mode === 'implicit' || (u.mode === 'deploying' && u.modeTimer < 18) || (u.mode === 'undeploying' && u.modeTimer > 18);
+    const frames = this.frames(u, fx), leaving = u.squad ? (u.squad.until - sim.tick) / 24 : 0, unsure = !!u.squad && u.runaway === 0 && (leaving < SQUAD.dissolve || leaving > SQUAD.lifetime - 0.35), lost = u.ood > OOD.warn || u.runaway > 0;
+    if (this.stage) {
+      const d = UNITS[u.type], certain = d.faction === 'stochastics' && assimilating(sim, u.owner), shiver = u.runaway > 0 ? Math.sin(this.time * 47 + u.id) * 2 : 0;
+      const float = u.type === 'theis' || u.type === 'blackbox' ? Math.sin(this.time * 2.6 + u.id) * 1.6 + 2.5 : u.type === 'upwind' && u.moving ? Math.abs(Math.sin((sim.tick + alpha) * 0.5 + u.id)) * 2 : 0;
+      const tear = unsure ? 0.25 + 0.75 * (leaving < SQUAD.dissolve ? 1 - leaving / SQUAD.dissolve : 0.7) : lost ? (u.runaway > 0 ? 1 : Math.max(0.05, (u.ood - OOD.warn) / (OOD.max - OOD.warn))) : 0;
+      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, body: frames.body, top: frames.turret, tear, certain, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
+        if (sim.tick < u.noisyUntil) noiseFog(g, u, x, y, this.time);
+        if (u.exposed) this.exposure(g, u, x, y);
+        if (lost && !unsure) oodBox(g, u, x, y, this.time, u.runaway > 0);
+        this.heat(g, u, x, y);
+        return;
+      }
+    }
+    const body = unitSprite(u.type, 'body', alt, facing, frames.body), top = unitSprite(u.type, 'turret', alt, turret, frames.turret);
+    const kick = fx.recoil.get(u.id) ?? 0;
+    const back = kick > 0 && u.type !== 'mesh' ? 3 * Math.min(1, kick * 5) : 0;
+    // Dividers and black boxes float; everything else walks or rolls.
+    const float = u.type === 'theis' || u.type === 'blackbox' ? Math.round(Math.sin(this.time * 2.6 + u.id) * 1.6) + 2 : 0;
+    const tx = x - Math.cos(turret) * back, ty = y - Math.sin(turret) * back;
+    const bob = float ? float : u.moving && UNITS[u.type].armor === 'light' ? Math.round(Math.sin((sim.tick + alpha) * 0.9 + u.id)) : 0;
+    if (fx.whiteout.has(u.id)) {
+      g.drawImage(silhouette(body.image), Math.round(x) - body.half, Math.round(y) - body.half);
+      g.drawImage(silhouette(top.image), Math.round(tx) - top.half, Math.round(ty) - top.half);
+      return;
+    }
+    if (sim.tick < u.noisyUntil) noiseFog(g, u, x, y, this.time);
+    if (UNITS[u.type].faction === 'stochastics') this.ensemble(g, sim, u, body, top, x, y, tx, ty - bob);
+    g.drawImage(top.shadow, Math.round(tx) - top.half, Math.round(ty) - top.half);
+    g.drawImage(body.shadow, Math.round(x) - body.half, Math.round(y) - body.half);
+    if (unsure) {
+      // Not quite there yet, or no longer: the prediction flickers and comes apart.
+      const k = leaving < SQUAD.dissolve ? 1 - leaving / SQUAD.dissolve : 0.7;
+      glitch(g, [body, top], x, y - bob, this.time + u.id, 0.25 + k * 0.75);
+      if (Math.floor(this.time * (8 + k * 14) + u.id) % 3 === 0) {
+        g.globalAlpha = 0.35 + k * 0.35;
+        for (const s of [body, top]) g.drawImage(silhouette(s.image, '#C6F26A'), Math.round(x) - s.half, Math.round(y - bob) - s.half);
+        g.globalAlpha = 1;
+      }
+      return;
+    }
+    if (lost) {
+      const wild = u.runaway > 0, shiver = wild ? Math.round(Math.sin(this.time * 47 + u.id) * 2) : 0;
+      glitch(g, [body, top], x + shiver, y - bob, this.time + u.id, wild ? 1 : (u.ood - OOD.warn) / (OOD.max - OOD.warn));
+      oodBox(g, u, x, y, this.time, wild);
+      return;
+    }
+    g.drawImage(body.image, Math.round(x) - body.half, Math.round(y - (u.type === 'blackbox' ? 0 : float)) - body.half);
+    if (u.cargo && u.type !== 'probe') {
+      const cx = Math.round(x - Math.cos(facing) * 9), cy = Math.round(y - Math.sin(facing) * 9) - 6;
+      g.fillStyle = INK;
+      g.fillRect(cx - 5, cy - 5, 10, 9);
+      g.fillStyle = u.cargo.res === 'data' ? '#6FB4DE' : '#A6DB5E';
+      g.fillRect(cx - 4, cy - 4, 8, 4);
+      g.fillStyle = u.cargo.res === 'data' ? '#3E7295' : '#5F8D2C';
+      g.fillRect(cx - 4, cy, 8, 3);
+    }
+    g.drawImage(top.image, Math.round(tx) - top.half, Math.round(ty - bob) - top.half);
+
+    const order = u.orders[0]?.t;
+    if ((order === 'construct' && !u.moving) && Math.floor(this.time * 14 + u.id) % 3 === 0) {
+      g.fillStyle = '#FFE9A8';
+      const a = turret, d = u.r + 8;
+      g.fillRect(Math.round(x + Math.cos(a) * d + (Math.random() - 0.5) * 6), Math.round(y - 8 + Math.sin(a) * d + (Math.random() - 0.5) * 6), 3, 3);
+    }
+    this.heat(g, u, x, y);
+  }
+
+  private heat(g: CanvasRenderingContext2D, u: Unit, x: number, y: number): void {
+    if (u.stun > 0) sawtooth(g, u, x, y, this.time, 1);
+    else if (u.heat > CFL.warn) sawtooth(g, u, x, y, this.time, (u.heat - CFL.warn) / 90);
+  }
+
+  /** Found by a detector: its owner has to know. */
+  private exposure(g: CanvasRenderingContext2D, u: Unit, x: number, y: number): void {
+    contourRing(g, x, y + 2, u.r + 5, Math.floor(this.time * 6) % 2 ? '#FFC93C' : '#FF5A47', 0.95, u.id);
+  }
+
+  /** Loose doubles while its fate is uncertain; one sharp contour while the filter holds everybody together. */
+  private ensemble(g: CanvasRenderingContext2D, sim: Sim, u: Unit, body: Sprite, top: Sprite, x: number, y: number, tx: number, ty: number): void {
+    if (u.exposed) this.exposure(g, u, x, y);
+    if (assimilating(sim, u.owner)) {
+      for (const [s, a, b] of [[body, x, y], [top, tx, ty]] as const) g.drawImage(outline(s.image), Math.round(a) - s.half, Math.round(b) - s.half);
+      return;
+    }
+    if (!UNITS[u.type].variance || u.mode === 'burrowed') return;
+    const beat = Math.floor(this.time * 9 + u.id * 0.61), a = beat * 2.4, d = sim.tick < u.resetUntil ? 5 : 3;
+    g.globalAlpha = 0.3;
+    g.drawImage(top.image, Math.round(tx + Math.cos(a) * d) - top.half, Math.round(ty + Math.sin(a) * d) - top.half);
+    g.globalAlpha = 1;
+  }
+
+  private frames(u: Unit, fx: Effects): { body: number; turret: number } {
+    const o = u.orders[0];
+    if (u.type === 'probe') {
+      if (u.cargo) return { body: u.cargo.res === 'compute' ? PROBE_COMPUTE : PROBE_LOADED, turret: 0 };
+      return { body: o?.t === 'gather' && o.phase === 'mine' ? 1 + (Math.floor(this.time * 8 + u.id) % 4) : 0, turret: 0 };
+    }
+    if (u.type === 'rover') {
+      const boring = !u.moving && ((o?.t === 'gather' && o.phase === 'mine') || o?.t === 'construct' || o?.t === 'repair');
+      return { body: 0, turret: boring ? AUGER_DOWN + (Math.floor(this.time * 14) % 4) : 0 };
+    }
+    if (u.type === 'swarm') return { body: Math.floor(this.time * 6 + u.id) % 4, turret: 0 };
+    if (u.type === 'crawler' || u.type === 'seed') return { body: u.moving ? 1 + (Math.floor(this.time * 12 + u.id) % 4) : 0, turret: 0 };
+    if (u.type === 'pinn') return { body: Math.floor(this.time * 7) % GUARD_FRAMES, turret: 0 };
+    if (u.type === 'blackbox') return { body: 0, turret: u.ood > OOD.warn || u.runaway > 0 ? 1 : 0 };
+    return { body: 0, turret: u.type === 'mesh' && fx.recoil.has(u.id) ? 1 : 0 };
+  }
+
+  private projectiles(g: CanvasRenderingContext2D, sim: Sim, view: View, alpha: number): void {
+    const fog = sim.fog[view.player];
+    for (const p of sim.projectiles) {
+      if (!fog.visibleAt(p.x, p.y)) continue;
+      const x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha;
+      if (p.kind === 'arty') this.pulse(g, p, (p.age - 1 + alpha) / p.life, true);
+      else {
+        // Numerical transport: the value only ever sits in a cell, with upwind smearing behind it.
+        const s = p.kind === 'shell' ? 8 : 5;
+        const l = Math.hypot(p.x - p.px, p.y - p.py) || 1, dx = (p.x - p.px) / l, dy = (p.y - p.py) / l;
+        for (let i = 3; i >= 0; i--) {
+          const cx = Math.round((x - dx * i * s * 1.3) / s) * s, cy = Math.round((y - 9 - dy * i * s * 1.3) / s) * s;
+          const k = s - i * (s / 5);
+          g.fillStyle = INK;
+          g.fillRect(cx - k / 2 - 1, cy - k / 2 - 1, k + 2, k + 2);
+          g.fillStyle = ['#FFF0CF', '#FFB04A', '#EE7A1E', '#A8480F'][i];
+          g.fillRect(cx - k / 2, cy - k / 2, k, k);
+        }
+      }
+    }
+  }
+
+  /** Siege fire: a value handed from grid node to grid node. The trail lies on the ground, only the head flies over units. */
+  private pulse(g: CanvasRenderingContext2D, p: Projectile, t: number, head: boolean): void {
+    const nodes = pulseNodes(p.sx, p.sy, p.tx, p.ty);
+    const at = Math.min(nodes.length - 1, Math.floor(Math.max(0, t) * nodes.length));
+    const square = ([x, y]: Pt, s: number, color: string): void => {
+      g.fillStyle = INK;
+      g.fillRect(Math.round(x - s / 2) - 1, Math.round(y - s / 2) - 1, s + 2, s + 2);
+      g.fillStyle = color;
+      g.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+    };
+    if (head) { square(nodes[at], 11, '#FFE9C4'); return; }
+    const line = (from: number, color: string, width: number): void => {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.beginPath();
+      for (let i = Math.max(0, from); i <= at; i++) g.lineTo(nodes[i][0], nodes[i][1]);
+      g.stroke();
+    };
+    line(0, 'rgba(20,24,27,0.5)', 4);
+    line(0, 'rgba(255,138,43,0.6)', 1.5);
+    line(at - 2, '#FFC070', 3.5);
+    nodes.forEach((n, i) => { if (i !== at) square(n, i < at ? Math.max(5, 9 - (at - i) * 2) : 3, i < at ? '#FF9A3D' : '#C2560F'); });
+  }
+
+  // ---- bars --------------------------------------------------------------------------------
+
+  private bars(g: CanvasRenderingContext2D, sim: Sim, view: View, units: Unit[], buildings: Building[], px: (u: Unit) => number, py: (u: Unit) => number): Rect[] {
+    const drawn: Rect[] = [];
+    for (const e of [...buildings, ...units] as Entity[]) {
+      const hurt = e.hp < e.maxHp || (e.maxShield > 0 && e.shield < e.maxShield && sim.tick - e.lastCombat < 24 * 8);
+      // A healthy squad shows rings only; bars would hide the units themselves.
+      const picked = view.hover === e.id || (view.selection.size === 1 && view.selection.has(e.id));
+      const heat = e.kind === 'unit' && (e.heat > 0 || e.stun > 0);
+      const drift = e.kind === 'unit' && (e.ood > 0 || e.runaway > 0);
+      const special = e.kind === 'unit' && (e.recompile > 0 || e.delayed > 0 || e.squad !== null);
+      if (!hurt && !picked && !heat && !drift && !special) continue;
+      // Units that come in crowds carry a smaller bar, so that the crowd stays visible.
+      const small = e.kind === 'unit' && UNITS[e.type].bandwidth < 1;
+      const w = e.kind === 'unit' ? (small ? 18 : Math.max(24, e.r * 2 + 6)) : e.w * TILE - 16;
+      const x = Math.round((e.kind === 'unit' ? px(e) : e.x) - w / 2);
+      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : e.r + 24) : e.ty * TILE - 22);
+      const top = y - 1;
+      const bar = (k: number, color: string, height: number): void => {
+        g.fillStyle = INK;
+        g.fillRect(x - 1, y - 1, w + 2, height + 2);
+        g.fillStyle = color;
+        g.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, k))), height);
+        y += height + 1;
+      };
+      if (e.maxShield > 0) bar(e.shield / e.maxShield, '#2EC4B6', 2);
+      const k = e.hp / e.maxHp;
+      bar(k, k > 0.6 ? '#7BC96F' : k > 0.3 ? '#F1C14B' : '#D9483B', small ? 2 : 3);
+      if (e.kind === 'unit') {
+        const d = UNITS[e.type];
+        if (heat) bar(e.stun > 0 ? 1 : e.heat / CFL.max, e.stun > 0 && Math.floor(this.time * 8) % 2 ? '#FFFFFF' : e.heat > CFL.warn && Math.floor(this.time * 5) % 2 ? '#FF5A47' : '#E07A22', 3);
+        if (drift || (d.ood && picked)) bar(e.runaway > 0 ? 1 : e.ood / OOD.max, e.runaway > 0 && Math.floor(this.time * 8) % 2 ? '#FFFFFF' : e.ood > OOD.warn || e.runaway > 0 ? '#F59E0B' : '#84CC16', 3);
+        if (d.wall && picked && e.owner === view.player) bar(e.energy / d.wall.maxEnergy, '#C59B27', 3);
+        if (e.recompile > 0) {
+          bar(e.recompile / (THM.recompile * 24), '#FF5A2A', 3);
+          // Entry by entry, like the matrix that is being put together again.
+          g.fillStyle = INK;
+          for (let i = 4; i < w; i += 6) g.fillRect(x + i, y - 4, 2, 3);
+        }
+        if (e.squad) bar((e.squad.until - sim.tick) / (SQUAD.lifetime * 24), '#C6F26A', 2);
+      }
+      drawn.push({ x: x - 1, y: top, w: w + 2, h: y - top });
+      if (e.kind === 'unit' && e.delayed > 0) drawn.push(this.delayGauge(g, x + w + 2, y, (2 * e.delayed) / (e.maxHp + e.maxShield)));
+    }
+    return drawn;
+  }
+
+  /** Damage still to come, standing upright beside the bars: full at half of the unit's life, gold from a quarter on. */
+  private delayGauge(g: CanvasRenderingContext2D, x: number, bottom: number, share: number): Rect {
+    const h = 16, w = 5, fill = Math.max(3, Math.round(h * Math.min(1, share))), y = bottom - h - 1;
+    g.fillStyle = INK;
+    g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle = '#2EC4B6';
+    g.fillRect(x, y + h - Math.min(fill, h / 2), w, Math.min(fill, h / 2));
+    g.fillStyle = '#FFC93C';
+    if (fill > h / 2) g.fillRect(x, y + h - fill, w, fill - h / 2);
+    return { x: x - 1, y: y - 1, w: w + 2, h: h + 2 };
+  }
+
+  /** `OOD` labels, above every unit and bar. */
+  private statusTags(g: CanvasRenderingContext2D, units: Unit[], bars: Rect[], px: (u: Unit) => number, py: (u: Unit) => number): Rect[] {
+    const lost = units.filter((u) => u.ood > OOD.warn || u.runaway > 0);
+    if (lost.length === 0) return [];
+    const bodies = units.map((u) => ({ x: px(u) - u.r, y: py(u) - u.r - 6, w: u.r * 2, h: u.r * 2 + 6 }));
+    const wanted = lost.map((u) => ({ id: u.id, box: oodBoxRect(u, px(u), py(u)), severity: u.runaway > 0 ? OOD.max + u.runaway : u.ood, wild: u.runaway > 0 }));
+    const tags = layoutTags(wanted, bars, bodies);
+    for (const t of tags) oodTag(g, t);
+    return tags.map((t) => ({ x: t.x, y: t.y, ...TAG }));
+  }
+
+  // ---- previews ----------------------------------------------------------------------------
+
+  /** `planned`: the building itself is in the lit picture already. */
+  private placement(g: CanvasRenderingContext2D, sim: Sim, view: View, p: Placement, planned: boolean): void {
+    const d = BUILDINGS[p.type];
+    const accent = ACCENT[d.faction];
+    if (d.faction === 'agents') this.calibrationZones(g, sim, view.player);
+    if (d.calibration) calibrationZone(g, (p.tx + d.w / 2) * TILE, (p.ty + d.h / 2) * TILE, d.calibration);
+    if (d.needsField || d.field) {
+      for (const b of sim.buildings.values()) {
+        const f = BUILDINGS[b.type].field;
+        if (b.owner === view.player && b.done && f) rangeCircle(g, b.x, b.y, f * TILE, accent, 0.12);
+      }
+    }
+    const x = p.tx * TILE, y = p.ty * TILE;
+    const ok = p.problem === null;
+    if (d.field) rangeCircle(g, x + d.w * 16, y + d.h * 16, d.field * TILE, '#F2EFE9', 0.05);
+    const s = buildingSprite(p.type);
+    g.globalAlpha = 0.72;
+    if (!planned) g.drawImage(ok ? s.image : silhouette(s.image, '#D9483B'), x + d.w * 16 - s.half, y + d.h * 16 - s.half);
+    for (let j = 0; j < d.h; j++) {
+      for (let i = 0; i < d.w; i++) {
+        const free = ok || (d.role !== 'extractor' && p.problem === 'badSite' && !sim.nav.isBlocked(p.tx + i, p.ty + j));
+        g.globalAlpha = 0.3;
+        g.fillStyle = free ? '#7BE0A0' : '#D9483B';
+        g.fillRect(x + i * TILE + 1, y + j * TILE + 1, TILE - 2, TILE - 2);
+      }
+    }
+    g.globalAlpha = 1;
+    g.strokeStyle = ok ? accent : '#FF5A47';
+    g.lineWidth = 2;
+    g.strokeRect(x, y, d.w * TILE, d.h * TILE);
+    if (d.role === 'extractor') {
+      for (const r of sim.resources.values()) {
+        if (r.res === 'compute' && !r.extractor && sim.fog[view.player].at(r.tx, r.ty) > 0) {
+          g.strokeStyle = '#8FC24A';
+          g.beginPath(); corners(g, r.tx * TILE - 6, r.ty * TILE - 6, r.w * TILE + 12, r.h * TILE + 12, 16); g.stroke();
+        }
+      }
+    }
+  }
+
+  private strikePreview(g: CanvasRenderingContext2D, faction: FactionId, { x, y, known }: NonNullable<View['striking']>): void {
+    const color = known ? ACCENT[faction] : '#FF5A47';
+    if (faction === 'agents') for (const [sx, sy] of landingSpots(x, y)) boundingBox(g, sx - 15, sy - 15, 30, 30, color, 1);
+    rangeCircle(g, x, y, ULTIMATES[faction].radius * TILE, color, 0.14);
+    if (faction === 'analyticals') rangeCircle(g, x, y, DARCY.waveRadius * TILE, known ? '#FFC93C' : color, 0);
+  }
+
+  private castPreview(g: CanvasRenderingContext2D, c: NonNullable<View['casting']>): void {
+    g.strokeStyle = c.inRange ? '#2EC4B6' : '#F1D27A';
+    g.fillStyle = 'rgba(46,196,182,0.28)';
+    g.lineWidth = 2;
+    for (const t of c.tiles) {
+      g.fillRect(t.tx * TILE + 2, t.ty * TILE + 2, TILE - 4, TILE - 4);
+      g.strokeRect(t.tx * TILE + 2, t.ty * TILE + 2, TILE - 4, TILE - 4);
+    }
+  }
+}
+
+function stamp(g: CanvasRenderingContext2D, s: Sprite, x: number, y: number): void {
+  const dx = Math.round(x) - s.half, dy = Math.round(y) - s.half;
+  g.drawImage(s.shadow, dx, dy);
+  g.drawImage(s.image, dx, dy);
+}
+
+function rangeCircle(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, fill: number): void {
+  g.beginPath();
+  g.arc(x, y, r, 0, Math.PI * 2);
+  if (fill > 0) { g.globalAlpha = fill; g.fillStyle = color; g.fill(); }
+  g.globalAlpha = 0.5;
+  g.strokeStyle = INK;
+  g.lineWidth = 4;
+  g.stroke();
+  g.globalAlpha = 0.95;
+  g.strokeStyle = color;
+  g.lineWidth = 2;
+  g.setLineDash(fill > 0 ? [] : [6, 6]);
+  g.stroke();
+  g.setLineDash([]);
+  g.globalAlpha = 1;
+}
+
+function dashed(g: CanvasRenderingContext2D, color: string, path: () => void): void {
+  g.strokeStyle = color;
+  g.lineWidth = 1;
+  g.setLineDash([5, 5]);
+  g.globalAlpha = 0.8;
+  g.beginPath();
+  path();
+  g.stroke();
+  g.setLineDash([]);
+  g.globalAlpha = 1;
+}
+
+function flag(g: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  const fx = Math.round(x), fy = Math.round(y);
+  g.fillStyle = INK;
+  g.fillRect(fx - 2, fy - 21, 4, 22);
+  g.fillRect(fx, fy - 21, 15, 11);
+  g.fillStyle = color;
+  g.fillRect(fx + 2, fy - 19, 11, 7);
+}
+
+function corners(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, l: number): void {
+  for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+    g.moveTo(cx + sx * l, cy);
+    g.lineTo(cx, cy);
+    g.lineTo(cx, cy + sy * l);
+  }
+}
+

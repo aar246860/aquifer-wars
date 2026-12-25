@@ -1,0 +1,159 @@
+import { BUILDINGS, ULTIMATES, type BuildingType, type FactionId } from '../data';
+import { TILE } from '../engine/constants';
+import { Sim } from '../engine/sim';
+import type { Unit } from '../engine/types';
+
+/**
+ * A staged clash on open ground beside the fault zone, opened with `?scenario=skirmish`.
+ * It runs on the real simulation; only the starting positions are arranged,
+ * and the midfield counts as scouted (explored, not visible).
+ */
+function buildSkirmish(): Sim {
+  const sim = new Sim({ seed: 11 });
+  const at = (t: number): number => t * TILE;
+  const mine: Unit[] = [], foes: Unit[] = [];
+  for (let i = 0; i < 8; i++) mine.push(sim.spawnUnit(0, 'theis', at(17.2) - Math.floor(i / 4) * 52, at(24.2) + (i % 4) * 44));
+  for (let i = 0; i < 2; i++) mine.push(sim.spawnUnit(0, 'mirror', at(13.8), at(25) + i * 52));
+  for (let i = 0; i < 9; i++) foes.push(sim.spawnUnit(1, 'upwind', at(21.2) + Math.floor(i / 5) * 32, at(23.8) + (i % 5) * 38));
+  const guns = [0, 1, 2].map((i) => sim.spawnUnit(1, 'mesh', at(24) - (i % 2) * 6, at(23.4) + i * 84));
+  for (const u of [...foes, ...guns]) u.facing = u.turret = Math.PI;
+  sim.issue({ c: 'toggleMode', player: 1, units: guns.map((u) => u.id) });
+  sim.issue({ c: 'toggleMode', player: 1, units: foes.slice(0, 5).map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: foes.map((u) => u.id) });
+  sim.fog[0].reveal(at(26), at(25), 18);
+  for (let i = 0; i < 40; i++) sim.step();
+  return sim;
+}
+
+/**
+ * Agents against a mixed force, opened with `?scenario=agents`. One squad of black boxes fights inside
+ * the ring of a guard, a second one raids the flank without calibration and starts to hallucinate.
+ * A match has two players, so the units of both other factions stand under one flag here.
+ */
+function buildAgents(): Sim {
+  const sim = new Sim({ seed: 23, factions: ['agents', 'numerics'] });
+  const at = (t: number): number => t * TILE;
+  const line = (owner: 0 | 1, type: Unit['type'], n: number, x: number, y: number, dx: number, dy: number): Unit[] =>
+    Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x) + i * dx, at(y) + i * dy));
+  const guard = line(0, 'pinn', 1, 16.4, 25.8, 0, 0);
+  line(0, 'blackbox', 4, 17.6, 23.6, 4, 58);
+  line(0, 'blackbox', 2, 15.6, 23.8, -44, 14);
+  line(0, 'crawler', 2, 13.6, 25.6, 0, 34);
+  // The raiders on the southern flank, out of everybody's calibration.
+  // Each of them has been away a little longer than the last, so they lose their heads one by one.
+  const raiders = line(0, 'blackbox', 3, 18.6, 33.9, 0, 46);
+  raiders.forEach((u, i) => { u.ood = i * 16; });
+  const foes = [
+    ...line(1, 'upwind', 5, 22.4, 23.8, 0, 40),
+    ...line(1, 'theis', 3, 23.6, 24.4, 0, 48),
+    ...line(1, 'upwind', 6, 23.5, 31.6, 0, 36),
+  ];
+  const rams = line(1, 'mesh', 1, 25.6, 26.4, 0, 0);
+  for (const u of [...foes, ...rams]) u.facing = u.turret = Math.PI;
+  sim.issue({ c: 'toggleMode', player: 1, units: [...rams, ...foes.filter((u) => u.type === 'upwind')].map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: foes.map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 0, units: [...guard, ...raiders].map((u) => u.id) });
+  sim.fog[0].reveal(at(21), at(28), 18);
+  for (let i = 0; i < 40; i++) sim.step();
+  return sim;
+}
+
+/**
+ * A battle with the ultimate ready to launch, opened with `?scenario=ultimates&faction=...`.
+ * Press U and click: a pitched fight for the analyticals, an enemy outpost for the numerics,
+ * a mining line with rams beside it for the agents, a swarm in contact for the stochastics.
+ */
+function buildUltimates(faction: FactionId): Sim {
+  const foe: FactionId = faction === 'numerics' ? 'analyticals' : 'numerics';
+  const sim = new Sim({ seed: 31, factions: [faction, foe] });
+  const at = (t: number): number => t * TILE;
+  const line = (owner: 0 | 1, type: Unit['type'], n: number, x: number, y: number, dy: number, dx = 0): Unit[] =>
+    Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x) + i * dx, at(y) + i * dy));
+  const put = (owner: 0 | 1, type: BuildingType, tx: number, ty: number): void => {
+    for (let y = ty; y < ty + 3; y++) for (let x = tx; x < tx + 3; x++) if (sim.nav.isBlocked(x, y)) throw new Error(`scenario: ${type} stands on something at ${x},${y}`);
+    sim.spawnBuilding(owner, type, tx, ty, true);
+  };
+  put(0, ULTIMATES[faction].building, 8, 24);
+  const foes: Unit[] = [];
+  if (faction === 'analyticals') {
+    line(0, 'theis', 4, 17, 23.6, 46); line(0, 'theis', 4, 15.4, 24.2, 46); line(0, 'mirror', 2, 13.6, 25, 54);
+    foes.push(...line(1, 'upwind', 6, 20.6, 22.8, 38), ...line(1, 'upwind', 5, 21.8, 23.4, 38), ...line(1, 'mesh', 2, 23.6, 24, 90));
+  } else if (faction === 'numerics') {
+    line(0, 'mesh', 4, 16.6, 22.8, 62); line(0, 'upwind', 5, 18.2, 23, 40);
+    put(1, 'darcy', 25, 21); put(1, 'boundary', 22, 26); put(1, 'boundary', 21, 21);
+    foes.push(...line(1, 'theis', 4, 21, 24.4, 40), ...line(1, 'mirror', 2, 24.3, 24.1, 40));
+  } else if (faction === 'stochastics') {
+    put(0, 'variogram', 11, 27);
+    line(0, 'swarm', 8, 17, 22.6, 26); line(0, 'swarm', 8, 16, 22.8, 26); line(0, 'swarm', 4, 15, 24.2, 26); line(0, 'lurker', 2, 14.6, 23, 80);
+    foes.push(...line(1, 'upwind', 7, 20.4, 22.6, 38), ...line(1, 'upwind', 5, 21.8, 23.2, 38), ...line(1, 'mesh', 2, 23.8, 24, 90));
+  } else {
+    line(0, 'blackbox', 5, 16, 23.4, 46); line(0, 'pinn', 1, 14.4, 25.4, 0);
+    put(1, 'refinery', 24, 21);
+    foes.push(...line(1, 'mesh', 2, 21.6, 23, 76), ...line(1, 'upwind', 4, 20.6, 22.8, 44));
+    line(1, 'rover', 4, 25.4, 25.2, 30, 14);
+  }
+  for (const u of foes) u.facing = u.turret = Math.PI;
+  sim.issue({ c: 'hold', player: 1, units: foes.map((u) => u.id) });
+  Object.assign(sim.players[0], { data: 400, compute: 300, charge: 100 });
+  sim.fog[0].reveal(at(21), at(26), 18);
+  if (sim.players[0].faction === 'stochastics') for (const w of sim.wells) if (sim.fog[0].at(w.tx, w.ty)) sim.fog[0].heads.set(w.id, w.head);
+  for (let i = 0; i < 20; i++) sim.step();
+  return sim;
+}
+
+/**
+ * Swarms on their own correlated ground against rams and black powder, opened with `?scenario=stochastics`.
+ * Two lurkers of the player lie in wait at the front; what they sense beyond their sight shows as hot spots.
+ */
+function buildStochastics(): Sim {
+  const sim = new Sim({ seed: 47, factions: ['stochastics', 'numerics'] });
+  const at = (t: number): number => t * TILE;
+  const line = (owner: 0 | 1, type: Unit['type'], n: number, x: number, y: number, dy: number, dx = 0): Unit[] =>
+    Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x) + i * dx, at(y) + i * dy));
+  sim.spawnBuilding(0, 'variogram', 12, 23, true);
+  sim.spawnBuilding(0, 'spawner', 9, 26, true);
+  sim.spawnBuilding(0, 'variogram', 15, 28, true);
+  const ambush = line(0, 'lurker', 2, 17.4, 24.6, 110);
+  line(0, 'lurker', 1, 12.4, 26.4, 0);
+  line(0, 'swarm', 7, 17.6, 22.2, 27); line(0, 'swarm', 6, 16.4, 25.4, 27); line(0, 'swarm', 5, 15.6, 23, 27);
+  line(0, 'seed', 2, 11, 25.6, 0, 40);
+  const foes = [...line(1, 'upwind', 6, 20.8, 22.4, 38), ...line(1, 'upwind', 5, 22, 24.2, 38)];
+  // The rams stand beyond the sight of the lurkers: hot spots only.
+  const rams = line(1, 'mesh', 3, 28.6, 23.4, 84);
+  for (const u of [...foes, ...rams]) u.facing = u.turret = Math.PI;
+  sim.issue({ c: 'toggleMode', player: 0, units: ambush.map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: [...foes, ...rams].map((u) => u.id) });
+  sim.fog[0].reveal(at(21), at(26), 18);
+  if (sim.players[0].faction === 'stochastics') for (const w of sim.wells) if (sim.fog[0].at(w.tx, w.ty)) sim.fog[0].heads.set(w.id, w.head);
+  for (let i = 0; i < 40; i++) sim.step();
+  return sim;
+}
+
+/**
+ * A clash on the fault between a well and a hall, opened with `?scenario=stage2-slice`: the place where the lit
+ * picture is tried out. Press U and click among the rams for the wave.
+ */
+function buildSlice(): Sim {
+  const sim = new Sim({ seed: 53, factions: ['analyticals', 'numerics'] });
+  const at = (t: number): number => t * TILE;
+  const put = (type: BuildingType, tx: number, ty: number): void => {
+    const { w, h } = BUILDINGS[type];
+    for (let y = ty; y < ty + h; y++) for (let x = tx; x < tx + w; x++) if (sim.nav.isBlocked(x, y)) throw new Error(`scenario: ${type} stands on something at ${x},${y}`);
+    sim.spawnBuilding(0, type, tx, ty, true);
+  };
+  put('axiom', 11, 22);
+  put(ULTIMATES.analyticals.building, 4, 30);
+  const line = (owner: 0 | 1, type: Unit['type'], n: number, x: number, y: number, dy: number): Unit[] => Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x), at(y) + i * dy));
+  line(0, 'theis', 4, 17.4, 23.2, 46); line(0, 'theis', 4, 16, 23.8, 46);
+  const rams = [...line(1, 'mesh', 3, 23.4, 22.8, 84), ...line(1, 'mesh', 2, 25.4, 23.4, 104)];
+  for (const u of rams) u.facing = u.turret = Math.PI;
+  sim.issue({ c: 'toggleMode', player: 1, units: [rams[0], rams[1], rams[4]].map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: rams.map((u) => u.id) });
+  Object.assign(sim.players[0], { data: 400, compute: 300, charge: 100 });
+  sim.fog[0].reveal(at(20), at(25), 18);
+  for (let i = 0; i < 20; i++) sim.step();
+  return sim;
+}
+
+export const SCENARIOS: Record<'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
+export type ScenarioId = keyof typeof SCENARIOS;

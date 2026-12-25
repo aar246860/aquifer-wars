@@ -1,0 +1,522 @@
+{
+  "analyticals/line-ready-1": {
+    "script": "332180a289353883",
+    "source": "audition/analyticals.wav",
+    "pieces": [
+      [
+        0.7,
+        3.55
+      ]
+    ]
+  },
+  "analyticals/launch": {
+    "script": "d462062184a74eed",
+    "source": "audition/analyticals.wav",
+    "pieces": [
+      [
+        4.7,
+        8.35
+      ]
+    ]
+  },
+  "analyticals/line-annoyed-3": {
+    "script": "a620e628d8043ace",
+    "source": "audition/analyticals.wav",
+    "pieces": [
+      [
+        9.65,
+        14.45
+      ]
+    ]
+  },
+  "analyticals/line-ready-2": {
+    "script": "41f3fe8daea0a0a3",
+    "source": "takes/analyticals/line-ready-2-v2.wav",
+    "pieces": [
+      [
+        0.85,
+        3.3
+      ]
+    ]
+  },
+  "analyticals/tactical-ready-1": {
+    "script": "d54acf236027b53e",
+    "source": "takes/analyticals/tactical-ready-1-v2.wav",
+    "pieces": [
+      [
+        0.45,
+        3.45
+      ]
+    ]
+  },
+  "analyticals/tactical-ready-2": {
+    "script": "e9513f933dbf62e1",
+    "source": "takes/analyticals/tactical-ready-2.wav",
+    "pieces": [
+      [
+        0.45,
+        3.5
+      ]
+    ]
+  },
+  "analyticals/worker-ready-2": {
+    "script": "00a39334c0953e4c",
+    "source": "takes/analyticals/worker-ready-2-v2.wav",
+    "pieces": [
+      [
+        0.45,
+        3.3
+      ]
+    ]
+  },
+  "analyticals/command-ready-2": {
+    "script": "22fbde3db438b366",
+    "source": "takes/analyticals/command-ready-2-v2.wav",
+    "pieces": [
+      [
+        0.45,
+        3.6
+      ]
+    ]
+  },
+  "analyticals/worker-annoyed-1": {
+    "script": "83e64a705262c925",
+    "source": "takes/analyticals/worker-annoyed-1-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        4.5
+      ]
+    ]
+  },
+  "analyticals/tactical-annoyed-1": {
+    "script": "0f8a38ff8e3d3eff",
+    "source": "takes/analyticals/tactical-annoyed-1.wav",
+    "pieces": [
+      [
+        0.42,
+        5.2
+      ]
+    ]
+  },
+  "analyticals/command-annoyed-3": {
+    "script": "806c5ed989d2edc9",
+    "source": "takes/analyticals/command-annoyed-3-v2.wav",
+    "pieces": [
+      [
+        0.45,
+        4.35
+      ]
+    ]
+  },
+  "analyticals/line-attack-2": {
+    "script": "0b590a3f00f58697",
+    "source": "takes/analyticals/line-attack-2.wav",
+    "pieces": [
+      [
+        0.55,
+        2.95
+      ]
+    ]
+  },
+  "analyticals/line-attack-3": {
+    "script": "8854b27e9ac71636",
+    "source": "takes/analyticals/line-attack-3.wav",
+    "pieces": [
+      [
+        0.42,
+        3.3
+      ]
+    ]
+  },
+  "analyticals/tactical-attack-1": {
+    "script": "7d36fb4ce9b9fa4e",
+    "source": "takes/analyticals/tactical-attack-1-v2.wav",
+    "pieces": [
+      [
+        0.45,
+        3.6
+      ]
+    ]
+  },
+  "numerics/tactical-annoyed-1": {
+    "script": "f117e00741e75809",
+    "source": "takes/numerics/tactical-annoyed-1.wav",
+    "pieces": [
+      [
+        0.42,
+        5.3
+      ]
+    ]
+  },
+  "numerics/worker-ready-1": {
+    "script": "82621f0220e6a7c3",
+    "source": "takes/numerics/tactical-ready-2-v2.wav",
+    "pieces": [
+      [
+        1.93,
+        3
+      ]
+    ]
+  },
+  "numerics/line-ready-1": {
+    "script": "36d2b7466262399b",
+    "source": "takes/numerics/line-ready-1-v2.wav",
+    "pieces": [
+      [
+        1.68,
+        2.85
+      ]
+    ]
+  },
+  "numerics/line-ready-2": {
+    "script": "8436514c6e941470",
+    "source": "takes/numerics/line-ready-2-v2.wav",
+    "pieces": [
+      [
+        0.55,
+        2.75
+      ]
+    ]
+  },
+  "numerics/tactical-ready-1": {
+    "script": "308558dd88e007d1",
+    "source": "takes/numerics/tactical-ready-1-v2.wav",
+    "pieces": [
+      [
+        1.67,
+        3
+      ]
+    ]
+  },
+  "numerics/command-ready-3": {
+    "script": "5f8b3ebc08d3e251",
+    "source": "takes/numerics/command-ready-3-v2.wav",
+    "pieces": [
+      [
+        1.2,
+        3.2
+      ]
+    ]
+  },
+  "numerics/worker-annoyed-1": {
+    "script": "7d9785d0e0ad4a68",
+    "source": "takes/numerics/worker-annoyed-1.wav",
+    "pieces": [
+      [
+        0.42,
+        2.15
+      ]
+    ]
+  },
+  "numerics/line-annoyed-3": {
+    "script": "6f0ca67dd9022a42",
+    "source": "takes/numerics/line-annoyed-3-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        2.15
+      ]
+    ]
+  },
+  "numerics/command-annoyed-2": {
+    "script": "1a7ad54e9831f61f",
+    "source": "takes/numerics/command-annoyed-2.wav",
+    "pieces": [
+      [
+        1.62,
+        4.35
+      ]
+    ]
+  },
+  "numerics/tactical-attack-2": {
+    "script": "89b781b68ba2db45",
+    "source": "takes/numerics/tactical-attack-2-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        2.35
+      ]
+    ]
+  },
+  "agents/line-ready-3": {
+    "script": "a7c012b0c55a58cd",
+    "source": "audition/agents-2.wav",
+    "pieces": [
+      [
+        0.45,
+        3.75
+      ]
+    ]
+  },
+  "agents/launch": {
+    "script": "a6af7f2919ffcdfc",
+    "source": "audition/agents.wav",
+    "pieces": [
+      [
+        4.7,
+        8.2
+      ]
+    ]
+  },
+  "agents/line-annoyed-1": {
+    "script": "8f90317d2421323f",
+    "source": "audition/agents.wav",
+    "pieces": [
+      [
+        9.1,
+        14.6
+      ]
+    ]
+  },
+  "agents/line-ready-2": {
+    "script": "cbebf81049eeee6a",
+    "source": "takes/agents/line-ready-2.wav",
+    "pieces": [
+      [
+        0.42,
+        1.25
+      ],
+      [
+        1.8,
+        2.55
+      ]
+    ]
+  },
+  "agents/tactical-ready-1": {
+    "script": "e6827dbf03f10d3e",
+    "source": "takes/agents/tactical-ready-1.wav",
+    "pieces": [
+      [
+        0.5,
+        2.1
+      ]
+    ]
+  },
+  "agents/tactical-ready-2": {
+    "script": "84dec600e9768c03",
+    "source": "takes/agents/tactical-ready-2.wav",
+    "pieces": [
+      [
+        0.42,
+        1.7
+      ],
+      [
+        2.6,
+        3.3
+      ]
+    ]
+  },
+  "agents/worker-annoyed-1": {
+    "script": "386b9144ee224202",
+    "source": "takes/agents/worker-annoyed-1.wav",
+    "pieces": [
+      [
+        2.85,
+        4.05
+      ]
+    ]
+  },
+  "agents/tactical-annoyed-3": {
+    "script": "14b9eb1507564a9d",
+    "source": "takes/agents/tactical-annoyed-3-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        2.5
+      ],
+      [
+        3.35,
+        4.5
+      ]
+    ]
+  },
+  "agents/command-annoyed-1": {
+    "script": "2655d0e2b1b5cea1",
+    "source": "takes/agents/command-annoyed-1-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        1.75
+      ],
+      [
+        2.85,
+        4.5
+      ]
+    ]
+  },
+  "agents/line-attack-1": {
+    "script": "81020c722da46880",
+    "source": "takes/agents/line-attack-1-v2.wav",
+    "pieces": [
+      [
+        0.55,
+        1.85
+      ]
+    ]
+  },
+  "agents/line-attack-3": {
+    "script": "15590a7edfab578b",
+    "source": "takes/agents/line-attack-3-v2.wav",
+    "pieces": [
+      [
+        0.5,
+        2
+      ]
+    ]
+  },
+  "agents/tactical-attack-1": {
+    "script": "97c8f6ef1d0dec58",
+    "source": "takes/agents/tactical-attack-1.wav",
+    "pieces": [
+      [
+        0.5,
+        1.95
+      ]
+    ]
+  },
+  "stochastics/tactical-ready-1": {
+    "script": "bf4b08a132dc9ca5",
+    "source": "audition/stochastics-2.wav",
+    "pieces": [
+      [
+        0.45,
+        3.9
+      ]
+    ]
+  },
+  "stochastics/launch": {
+    "script": "b0bc60858103543f",
+    "source": "audition/stochastics-2.wav",
+    "pieces": [
+      [
+        5.05,
+        8.9
+      ]
+    ]
+  },
+  "stochastics/tactical-annoyed-1": {
+    "script": "2d01983fa5e17920",
+    "source": "audition/stochastics-2.wav",
+    "pieces": [
+      [
+        9.7,
+        14.3
+      ]
+    ]
+  },
+  "stochastics/tactical-ready-2": {
+    "script": "d5711a72dc7bea4b",
+    "source": "takes/stochastics/tactical-ready-2.wav",
+    "pieces": [
+      [
+        0.42,
+        2.1
+      ],
+      [
+        2.6,
+        4
+      ]
+    ]
+  },
+  "stochastics/worker-annoyed-3": {
+    "script": "5aa6de53cfe1bcc9",
+    "source": "takes/stochastics/worker-annoyed-3.wav",
+    "pieces": [
+      [
+        0.42,
+        4.2
+      ]
+    ]
+  },
+  "stochastics/line-annoyed-2": {
+    "script": "f1fe1065264574c9",
+    "source": "takes/stochastics/line-annoyed-2.wav",
+    "pieces": [
+      [
+        0.5,
+        5.7
+      ]
+    ]
+  },
+  "stochastics/command-annoyed-2": {
+    "script": "532234af627755c6",
+    "source": "takes/stochastics/command-annoyed-2.wav",
+    "pieces": [
+      [
+        0.42,
+        6.1
+      ]
+    ]
+  },
+  "stochastics/line-attack-1": {
+    "script": "fe86772ad127d262",
+    "source": "takes/stochastics/line-attack-1-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        4
+      ]
+    ]
+  },
+  "stochastics/line-attack-3": {
+    "script": "e920c887eb5ad744",
+    "source": "takes/stochastics/line-attack-3.wav",
+    "pieces": [
+      [
+        0.42,
+        4.35
+      ]
+    ]
+  },
+  "stochastics/line-ready-1": {
+    "script": "f992362eaf716974",
+    "source": "takes/stochastics/line-ready-1.wav",
+    "pieces": [
+      [
+        0.42,
+        3.6
+      ]
+    ]
+  },
+  "stochastics/line-ready-3": {
+    "script": "fffd07f05f8c4e90",
+    "source": "takes/stochastics/line-ready-3-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        4
+      ]
+    ]
+  },
+  "stochastics/worker-ready-2": {
+    "script": "3382acd100339f5d",
+    "source": "takes/stochastics/worker-ready-2-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        3.1
+      ]
+    ]
+  },
+  "stochastics/command-ready-1": {
+    "script": "63c521fd71b32583",
+    "source": "takes/stochastics/command-ready-1-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        3.4
+      ]
+    ]
+  },
+  "stochastics/tactical-attack-1": {
+    "script": "653b331760e9adbb",
+    "source": "takes/stochastics/tactical-attack-1-v2.wav",
+    "pieces": [
+      [
+        0.42,
+        3.6
+      ]
+    ]
+  }
+}

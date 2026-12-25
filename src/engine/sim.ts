@@ -1,0 +1,403 @@
+import {
+  AQUIFER, BUILDINGS, ECONOMY, ENKF, SHIELD, SQUAD, SUBSIDENCE, THM, UNITS, buildingFor, orderBandwidth, unitFor,
+  type BuildingDef, type BuildingType, type FactionId, type UnitDef, type UnitType, type WeaponDef,
+} from '../data';
+import { FogMap } from '../map/fog';
+import { createLayout, type MapId, type MapLayout } from '../map/mapData';
+import { NavGrid, type TileRect } from '../map/navGrid';
+import { FlowField } from '../map/pathfinding';
+import { SpatialHash } from '../map/spatialHash';
+import { interference, onSunkenGround, rechargeOf, stepAquifer, touchesClay } from './aquifer';
+import { updateUnit } from './behavior';
+import { applyCommand } from './commands';
+import { stepProjectiles } from './combat';
+import { DT, MAP_W, TILE, Terrain, secs, speedPerTick } from './constants';
+import { updateBuilding } from './economy';
+import { stepMovement } from './movement';
+import { Prng } from './prng';
+import { stepDetection, swiftness } from './stochastics';
+import { compacted, stepUltimates } from './ultimates';
+import type {
+  Building, Command, Entity, Notice, PlayerId, PlayerState, Projectile, Resource, SimEvent, Sink, Ultimate, Unit, Wall,
+} from './types';
+import { rooted } from './types';
+
+export interface SimOptions {
+  seed: number;
+  factions?: [FactionId, FactionId];
+  map?: MapId;
+  /** Leave out bases and workers; tests and scenarios place their own. */
+  empty?: boolean;
+}
+
+const freshStats = () => ({
+  mined: 0, trained: 0, built: 0, unitsLost: 0, buildingsLost: 0, unitsKilled: 0, buildingsRazed: 0, damage: 0, distilled: 0, ultimates: 0,
+});
+
+/** The complete game state. It changes only inside `step()`, and only commands steer it. */
+export class Sim {
+  tick = 0;
+  readonly rng: Prng;
+  readonly layout: MapLayout;
+  readonly nav: NavGrid;
+  readonly units = new Map<number, Unit>();
+  readonly buildings = new Map<number, Building>();
+  readonly resources = new Map<number, Resource>();
+  /** Data wells of the map, dry ones included, and who takes water from whom. */
+  readonly wells: readonly Resource[];
+  readonly interference: ReadonlyMap<number, { well: Resource; weight: number }[]>;
+  sinks: Sink[] = [];
+  readonly walls: Wall[] = [];
+  projectiles: Projectile[] = [];
+  ultimates: Ultimate[] = [];
+  readonly players: [PlayerState, PlayerState];
+  readonly fog: [FogMap, FogMap] = [new FogMap(), new FogMap()];
+  readonly hash = new SpatialHash<Unit>();
+  events: SimEvent[] = [];
+  winner: PlayerId | 'draw' | null = null;
+  private queue: Command[] = [];
+  private nextId = 1;
+  private readonly fields = new Map<number, FlowField>();
+
+  constructor(opts: SimOptions) {
+    this.rng = new Prng(opts.seed);
+    this.layout = createLayout(opts.map);
+    this.nav = new NavGrid(this.layout.terrain);
+    const [f0, f1] = opts.factions ?? ['analyticals', 'numerics'];
+    const player = (id: PlayerId, faction: FactionId): PlayerState => ({
+      id, faction, data: ECONOMY.startData, compute: ECONOMY.startCompute, charge: 0, ultimateAt: 0, stats: freshStats(),
+    });
+    this.players = [player(0, f0), player(1, f1)];
+
+    for (const s of this.layout.resources) {
+      const id = this.newId();
+      const max = s.res === 'data' ? ECONOMY.dataReserve : ECONOMY.computeReserve;
+      this.resources.set(id, {
+        kind: 'resource', id, res: s.res, tx: s.tx, ty: s.ty, w: s.w, h: s.h,
+        x: (s.tx + s.w / 2) * TILE, y: (s.ty + s.h / 2) * TILE,
+        amount: max, max, rich: s.rich, user: 0, extractor: 0,
+        head: AQUIFER.full, recharge: rechargeOf(this.layout, s), drain: 0, clay: touchesClay(this.layout, s), settled: false,
+      });
+      this.nav.block(s.tx, s.ty, s.w, s.h, 1);
+    }
+    this.wells = [...this.resources.values()].filter((r) => r.res === 'data');
+    this.interference = interference(this.wells);
+    if (!opts.empty) {
+      for (const p of this.players) {
+        const at = this.layout.starts[p.id];
+        const hall = this.spawnBuilding(p.id, buildingFor(p.faction, 'hall').id, at.tx, at.ty, true);
+        const toward = p.id === 0 ? -1 : 1;
+        for (let i = 0; i < ECONOMY.startWorkers; i++) {
+          this.spawnUnit(p.id, unitFor(p.faction, 'worker').id,
+            hall.x + (i - (ECONOMY.startWorkers - 1) / 2) * 26, hall.y + toward * (hall.h * TILE * 0.5 + 38));
+        }
+      }
+    }
+    this.hash.rebuild(this.units.values());
+    this.updateFog();
+  }
+
+  // ---- setup -------------------------------------------------------------------------------
+
+  newId(): number { return this.nextId++; }
+
+  spawnUnit(owner: PlayerId, type: UnitType, x: number, y: number): Unit {
+    const d = UNITS[type];
+    const facing = owner === 0 ? 0.6 : 0.6 + Math.PI;
+    const u: Unit = {
+      kind: 'unit', id: this.newId(), owner, type, x, y, px: x, py: y,
+      facing, turret: facing, pfacing: facing, pturret: facing, r: d.radius,
+      hp: d.hp, maxHp: d.hp, shield: d.shield, maxShield: d.shield,
+      orders: [], route: null, want: false, moving: false, stuck: 0, sampleX: x, sampleY: y, arrived: false,
+      target: 0, anchorX: x, anchorY: y, cooldown: 0, lastCombat: -100000, lastShot: -100000,
+      energy: d.wall?.startEnergy ?? 0, abilityCd: 0, heat: 0, stun: 0, ood: 0, runaway: 0, distillCd: 0, mode: 'normal', modeTimer: 0,
+      holdFire: false, delayed: 0, solving: false, recompile: 0, squad: null, push: null, noisyUntil: 0, resetUntil: 0, exposed: false, cargo: null, lastResource: 0, dead: false,
+    };
+    this.units.set(u.id, u);
+    return u;
+  }
+
+  spawnBuilding(owner: PlayerId, type: BuildingType, tx: number, ty: number, done: boolean): Building {
+    const d = BUILDINGS[type];
+    const start = done ? 1 : 0.1;
+    const node = d.role === 'extractor' ? this.nodeAt(tx, ty) : undefined;
+    const b: Building = {
+      kind: 'building', id: this.newId(), owner, type, tx, ty, w: d.w, h: d.h,
+      x: (tx + d.w / 2) * TILE, y: (ty + d.h / 2) * TILE,
+      hp: d.hp * start, maxHp: d.hp, shield: d.shield * start, maxShield: d.shield,
+      progress: done ? 1 : 0, done, workedAt: -1, queue: [], rally: null, node: node?.id ?? 0,
+      lastCombat: -100000, dead: false,
+    };
+    if (node) node.extractor = b.id;
+    this.buildings.set(b.id, b);
+    this.nav.block(tx, ty, d.w, d.h, 1);
+    return b;
+  }
+
+  // ---- commands ----------------------------------------------------------------------------
+
+  /** Everything that changes the game goes through this single queue and runs in order. */
+  issue(cmd: Command): void { this.queue.push(cmd); }
+
+  step(): void {
+    this.events = [];
+    if (this.winner !== null) return;
+    this.tick++;
+    for (const u of this.units.values()) {
+      u.px = u.x; u.py = u.y; u.pfacing = u.facing; u.pturret = u.turret;
+    }
+    const pending = this.queue;
+    this.queue = [];
+    for (const c of pending) applyCommand(this, c);
+    stepUltimates(this);
+
+    for (const b of this.buildings.values()) updateBuilding(this, b);
+    for (const u of this.units.values()) if (!u.dead) updateUnit(this, u);
+    stepAquifer(this);
+    stepMovement(this);
+    stepProjectiles(this);
+    this.stepWalls();
+    this.regenShields();
+    this.removeDead();
+    stepDetection(this);
+    if (this.tick % 4 === 0) this.updateFog();
+    this.checkVictory();
+  }
+
+  // ---- queries -----------------------------------------------------------------------------
+
+  entity(id: number): Entity | undefined {
+    const e = this.units.get(id) ?? this.buildings.get(id);
+    return e && !e.dead ? e : undefined;
+  }
+
+  def(u: Unit): UnitDef { return UNITS[u.type]; }
+  bdef(b: Building): BuildingDef { return BUILDINGS[b.type]; }
+
+  weapon(u: Unit): WeaponDef {
+    const d = UNITS[u.type];
+    return u.mode === 'siege' && d.siege ? d.siege.weapon : d.weapon;
+  }
+
+  onFault(u: Unit): boolean {
+    return this.players[u.owner].faction === 'analyticals' && this.nav.terrainAt(u.x, u.y) === Terrain.FAULT;
+  }
+
+  shieldCap(u: Unit): number { return this.onFault(u) ? u.maxShield * SHIELD.faultFactor : u.maxShield; }
+
+  /** px per tick, after terrain and stance. */
+  speed(u: Unit): number {
+    const d = UNITS[u.type];
+    if (rooted(u) || u.modeTimer > 0 || u.stun > 0 || u.runaway > 0) return 0;
+    let s = speedPerTick(u.squad?.core === u.id ? SQUAD.coreSpeed : d.speed);
+    if (u.mode === 'implicit' && d.implicit) s *= d.implicit.speedFactor;
+    if (d.armor === 'heavy' && this.nav.terrainAt(u.x, u.y) === Terrain.CLAY) s *= 0.7;
+    // Sunken and compacted ground do not add up: the slower one counts.
+    const sunken = this.sinks.length > 0 && onSunkenGround(this, u.x, u.y) ? SUBSIDENCE.speedFactor : 1;
+    return s * (compacted(this, u) ? Math.min(sunken, THM.speedFactor) : sunken) * swiftness(this, u);
+  }
+
+  /** Distance from a point to the edge of an entity, px. */
+  edgeDistance(x: number, y: number, e: Entity | Resource): number {
+    if (e.kind === 'unit') return Math.sqrt((e.x - x) ** 2 + (e.y - y) ** 2) - e.r;
+    const dx = Math.max(e.tx * TILE - x, 0, x - (e.tx + e.w) * TILE);
+    const dy = Math.max(e.ty * TILE - y, 0, y - (e.ty + e.h) * TILE);
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  /** Edge-to-edge gap between a unit and something else, px. */
+  gap(u: Unit, e: Entity | Resource): number { return this.edgeDistance(u.x, u.y, e) - u.r; }
+
+  canSee(player: PlayerId, e: Entity): boolean {
+    return e.owner === player || (e.kind === 'unit'
+      ? this.fog[player].visibleAt(e.x, e.y) && (e.mode !== 'burrowed' || e.exposed)
+      : this.fog[player].rectVisible(e.tx, e.ty, e.w, e.h));
+  }
+
+  /** Head of a well as far as a player knows: the last value seen, or a full well. */
+  knownHead(p: PlayerId, r: Resource): number {
+    return this.fog[p].rectVisible(r.tx, r.ty, r.w, r.h) ? r.head : this.fog[p].heads.get(r.id) ?? AQUIFER.full;
+  }
+
+  bandwidthCap(p: PlayerId): number {
+    let cap = 0;
+    for (const b of this.buildings.values()) if (b.owner === p && b.done) cap += this.bdef(b).bandwidth;
+    return Math.min(cap, ECONOMY.maxBandwidth);
+  }
+
+  /** Includes units still in production, so a queue can never overshoot the cap. An airdropped squad needs none. */
+  bandwidthUsed(p: PlayerId): number {
+    let used = 0;
+    for (const u of this.units.values()) if (u.owner === p && !u.squad) used += this.def(u).bandwidth;
+    for (const b of this.buildings.values()) {
+      if (b.owner === p) for (const q of b.queue) used += orderBandwidth(UNITS[q.type]);
+    }
+    return used;
+  }
+
+  has(p: PlayerId, type: BuildingType): boolean {
+    for (const b of this.buildings.values()) if (b.owner === p && b.type === type && b.done) return true;
+    return false;
+  }
+
+  nodeAt(tx: number, ty: number): Resource | undefined {
+    for (const r of this.resources.values()) if (r.res === 'compute' && r.tx === tx && r.ty === ty) return r;
+    return undefined;
+  }
+
+  /** Is the middle of this rectangle inside a construction field of the player? */
+  inField(p: PlayerId, tx: number, ty: number, w: number, h: number): boolean {
+    return this.inFieldAt(p, (tx + w / 2) * TILE, (ty + h / 2) * TILE);
+  }
+
+  inFieldAt(p: PlayerId, cx: number, cy: number): boolean {
+    for (const b of this.buildings.values()) {
+      const field = this.bdef(b).field;
+      if (b.owner !== p || !b.done || !field) continue;
+      if ((b.x - cx) ** 2 + (b.y - cy) ** 2 <= (field * TILE) ** 2) return true;
+    }
+    return false;
+  }
+
+  /** Why a building cannot go here, or null when it can. Units on the site are handled at placement. */
+  siteProblem(p: PlayerId, type: BuildingType, tx: number, ty: number): Notice | null {
+    const d = BUILDINGS[type];
+    for (const r of d.requires) if (!this.has(p, r)) return 'needTech';
+    if (d.role === 'ultimate') for (const b of this.buildings.values()) if (b.owner === p && b.type === type && !b.dead) return 'onlyOne';
+    if (d.role === 'extractor') {
+      const node = this.nodeAt(tx, ty);
+      if (!node || node.extractor) return 'needNode';
+    } else {
+      for (let y = ty; y < ty + d.h; y++) {
+        for (let x = tx; x < tx + d.w; x++) if (this.nav.isBlocked(x, y) || this.nav.terrain[y * MAP_W + x] === Terrain.BRIDGE) return 'badSite';
+      }
+    }
+    for (let y = ty; y < ty + d.h; y++) {
+      for (let x = tx; x < tx + d.w; x++) if (this.fog[p].at(x, y) === 0) return 'unexplored';
+    }
+    if (d.role === 'hall') {
+      const m = ECONOMY.hallResourceGap;
+      for (const r of this.resources.values()) {
+        if (r.tx < tx + d.w + m && r.tx + r.w > tx - m && r.ty < ty + d.h + m && r.ty + r.h > ty - m) return 'tooCloseToWells';
+      }
+    }
+    if (d.needsField && !this.inField(p, tx, ty, d.w, d.h)) return 'needField';
+    return null;
+  }
+
+  // ---- mutation helpers --------------------------------------------------------------------
+
+  notice(owner: PlayerId, code: Notice): void { this.events.push({ e: 'notice', owner, code }); }
+
+  /** Takes the full price or nothing. */
+  spend(p: PlayerId, data: number, compute: number): boolean {
+    const s = this.players[p];
+    if (s.data < data) { this.notice(p, 'noData'); return false; }
+    if (s.compute < compute) { this.notice(p, 'noCompute'); return false; }
+    s.data -= data;
+    s.compute -= compute;
+    return true;
+  }
+
+  field(tx: number, ty: number): FlowField {
+    const key = ty * MAP_W + tx;
+    let f = this.fields.get(key);
+    if (!f || f.version !== this.nav.version) {
+      if (this.fields.size > 24) this.fields.clear();
+      f = new FlowField(this.nav, tx, ty);
+      this.fields.set(key, f);
+    }
+    return f;
+  }
+
+  static rectOf(e: { tx: number; ty: number; w: number; h: number }, margin = 0): TileRect {
+    return { x0: e.tx - margin, y0: e.ty - margin, x1: e.tx + e.w - 1 + margin, y1: e.ty + e.h - 1 + margin };
+  }
+
+  destroyBuilding(b: Building): void {
+    b.dead = true;
+    this.nav.block(b.tx, b.ty, b.w, b.h, -1);
+    const node = this.resources.get(b.node);
+    if (node) node.extractor = 0;
+  }
+
+  removeResource(r: Resource): void {
+    this.resources.delete(r.id);
+    this.nav.block(r.tx, r.ty, r.w, r.h, -1);
+  }
+
+  // ---- per-tick systems --------------------------------------------------------------------
+
+  private stepWalls(): void {
+    for (let i = this.walls.length - 1; i >= 0; i--) {
+      const w = this.walls[i];
+      if (w.hp > 0 && this.tick < w.until) continue;
+      for (const t of w.tiles) this.nav.block(t.tx, t.ty, 1, 1, -1);
+      this.walls.splice(i, 1);
+      this.events.push({ e: 'wallDown', x: w.x, y: w.y });
+    }
+  }
+
+  private regenShields(): void {
+    const quiet = secs(SHIELD.outOfCombat);
+    const step = SHIELD.regen * DT;
+    for (const u of this.units.values()) {
+      if (u.maxShield === 0) continue;
+      const cap = this.shieldCap(u);
+      if (u.shield > cap) u.shield = cap;
+      else if (cap === u.maxShield && this.tick - u.lastCombat >= quiet) u.shield = Math.min(cap, u.shield + step);
+    }
+    for (const b of this.buildings.values()) {
+      if (b.maxShield > 0 && b.done && this.tick - b.lastCombat >= quiet) b.shield = Math.min(b.maxShield, b.shield + step);
+    }
+  }
+
+  private removeDead(): void {
+    for (const u of this.units.values()) if (u.dead) this.units.delete(u.id);
+    for (const b of this.buildings.values()) if (b.dead) this.buildings.delete(b.id);
+  }
+
+  private updateFog(): void {
+    for (const p of [0, 1] as const) {
+      const fog = this.fog[p];
+      if (this.tick > 0) fog.now = this.tick;
+      fog.beginUpdate();
+      for (const u of this.units.values()) if (u.owner === p) fog.reveal(u.x, u.y, this.def(u).sight);
+      for (const b of this.buildings.values()) if (b.owner === p) fog.reveal(b.x, b.y, b.done ? this.bdef(b).sight : 3);
+      for (const f of this.ultimates) {
+        if (f.k !== 'enkf' || f.owner !== p) continue;
+        for (const w of this.wells) if (f.wells.includes(w.id)) fog.reveal(w.x, w.y, ENKF.reveal);
+      }
+      for (const g of fog.ghosts.values()) {
+        if (fog.rectVisible(g.tx, g.ty, g.w, g.h)) fog.ghosts.delete(g.id);
+      }
+      for (const w of this.wells) if (fog.rectVisible(w.tx, w.ty, w.w, w.h)) fog.heads.set(w.id, w.head);
+      for (const b of this.buildings.values()) {
+        if (b.owner !== p && fog.rectVisible(b.tx, b.ty, b.w, b.h)) {
+          fog.ghosts.set(b.id, { id: b.id, type: b.type, owner: b.owner, tx: b.tx, ty: b.ty, w: b.w, h: b.h, progress: b.progress });
+        }
+      }
+    }
+  }
+
+  private checkVictory(): void {
+    const alive = [false, false];
+    for (const b of this.buildings.values()) alive[b.owner] = true;
+    if (alive[0] && alive[1]) return;
+    this.winner = alive[0] ? 0 : alive[1] ? 1 : 'draw';
+  }
+
+  /** Exact fingerprint of the state: JSON keeps every bit of a double. */
+  fingerprint(): string {
+    return JSON.stringify({
+      tick: this.tick, rng: this.rng.state, winner: this.winner,
+      players: this.players.map((p) => [p.data, p.compute, p.charge, p.ultimateAt, p.stats]),
+      units: [...this.units.values()].map((u) => [u.id, u.type, u.x, u.y, u.facing, u.turret, u.hp, u.shield, u.heat, u.energy, u.ood, u.runaway, u.distillCd, u.mode, u.modeTimer, u.cooldown, u.stun, u.holdFire, u.delayed, u.solving, u.recompile, u.squad, u.push, u.orders, u.noisyUntil, u.resetUntil, u.exposed]),
+      buildings: [...this.buildings.values()].map((b) => [b.id, b.type, b.tx, b.ty, b.hp, b.shield, b.progress, b.queue]),
+      resources: [...this.resources.values()].map((r) => [r.id, r.amount, r.head, r.settled]),
+      sinks: this.sinks, ultimates: this.ultimates,
+      walls: this.walls.map((w) => [w.id, w.x, w.y, w.hp, w.until]),
+      projectiles: this.projectiles.map((p) => [p.id, p.x, p.y, p.age]),
+    });
+  }
+}

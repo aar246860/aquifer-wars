@@ -1,0 +1,93 @@
+import { useEffect, useRef, type ReactElement } from 'react';
+import { FACTION_NAME, type FactionId } from '../../data';
+import type { Game, HudState } from '../game';
+import { DIFFICULTIES, FACTIONS, MAPS, choose, type Difficulty, type MapId } from '../setup';
+import { FACE, answer } from './faces';
+import { Painted, Tools } from './parts';
+import { StageView } from './StageView';
+import { paintMesh } from './telemetry';
+
+/** Choice of sides, opponent and ground before a match. The rings are plain radio buttons, so the keyboard works as well. */
+export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
+  const { setup } = hud, { faction } = setup, hovered = useRef<FactionId | null>(null), latest = useRef(faction);
+  latest.current = faction;
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      if (document.querySelector('dialog[open]')) return;
+      if (e.code === 'Escape') { game.openTitle(); return; }
+      // Within a group of radio buttons the arrows belong to that group.
+      const step = e.code === 'ArrowRight' ? 1 : e.code === 'ArrowLeft' ? -1 : 0;
+      if (!step || e.target instanceof HTMLInputElement) return;
+      e.preventDefault();
+      game.pickFaction(FACTIONS[(FACTIONS.indexOf(latest.current) + step + FACTIONS.length) % FACTIONS.length]);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [game]);
+  return (
+    <form className="versus" data-testid="versus-screen" onSubmit={(e) => { e.preventDefault(); game.start(); }}>
+      <header className="versus-head">
+        <button type="button" className="plate small" data-testid="to-title" onClick={() => game.openTitle()}>返回</button>
+        <h1>選擇你的解法</h1>
+        <Tools game={game} hud={hud} />
+      </header>
+      <div className="stage-box">
+        <StageView chosen={faction} hovered={hovered} />
+        <fieldset className="rings">
+          <legend className="unseen">我方陣營</legend>
+          {FACTIONS.map((f) => (
+            <label key={f} className={`ring ${f}`} data-testid={`faction-${f}`} onPointerEnter={() => { hovered.current = f; }} onPointerLeave={() => { hovered.current = null; }}>
+              <input type="radio" name="faction" checked={faction === f} onChange={() => game.pickFaction(f)} />
+              <b>{FACTION_NAME[f]}</b>
+            </label>
+          ))}
+        </fieldset>
+        <aside key={faction} className={`telemetry ${faction}`} data-testid="telemetry">
+          <h2>{FACE[faction].who}</h2>
+          <p>「{answer(faction).text}」</p>
+          {faction === 'numerics' && <Painted className="telemetry-mesh" paint={paintMesh} />}
+        </aside>
+        {hud.setupNote && <p className="setup-note" role="status" data-testid="setup-note">{hud.setupNote}</p>}
+      </div>
+      <div className="tactics">
+        <section className={`dossier ${faction}`}><h2>{FACTION_NAME[faction]}</h2><p>{FACE[faction].text}</p></section>
+        <div className="tactics-rows">
+          <fieldset className="choice">
+            <legend>電腦對手</legend>
+            <div className="picks four">
+              {FACTIONS.map((f) => (
+                <label key={f} className={`pick ${f}`} data-testid={`opponent-${f}`} title={f === faction ? '我方已選用' : undefined}>
+                  <input type="radio" name="opponent" disabled={f === faction} checked={setup.opponent === f} onChange={() => game.setSetup(choose(setup, { opponent: f }))} />
+                  <b>{FACTION_NAME[f]}</b>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="choice">
+            <legend>電腦難度</legend>
+            <div className="picks two">
+              {(Object.keys(DIFFICULTIES) as Difficulty[]).map((d) => (
+                <label key={d} className="pick" data-testid={`difficulty-${d}`} title={DIFFICULTIES[d].text}>
+                  <input type="radio" name="difficulty" checked={setup.difficulty === d} onChange={() => game.setSetup(choose(setup, { difficulty: d }))} />
+                  <b>{DIFFICULTIES[d].name}</b>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="choice maps">
+            <legend>戰場地圖</legend>
+            <div className="picks three">
+              {(Object.keys(MAPS) as MapId[]).map((m) => (
+                <label key={m} className="pick tall" data-testid={`map-${m}`}>
+                  <input type="radio" name="map" checked={setup.map === m} onChange={() => game.setSetup(choose(setup, { map: m }))} />
+                  <b>{MAPS[m].name}</b><span>{MAPS[m].text}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>開始對戰</b><span>Enter</span></button>
+      </div>
+    </form>
+  );
+}

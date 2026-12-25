@@ -1,0 +1,238 @@
+import { AQUIFER, BUILDINGS, DARCY, UNITS, type BuildingType, type FactionId, type UnitType } from '../../data';
+import { TICK_RATE, TILE } from '../../engine/constants';
+import type { Sim } from '../../engine/sim';
+import type { Building, PlayerId, Resource, Unit } from '../../engine/types';
+import type { MapId } from '../../map/mapData';
+import { AUGER_DOWN, WALL_LEVELS, WELL_LEVELS } from '../models';
+import { forgetRelief, terrainRelief } from '../terrain';
+import { isLocal, reachOf } from '../ultimateFx';
+import { Action, EMBER, HOT, TINT, rnd, type Color } from './action';
+import { LIFT, loadAtlas, type Atlas } from './atlas';
+import { Compositor, type Light } from './compositor';
+import { FLASH, charge, recoil } from './feel';
+import { PUFF, STYLE } from './shaders';
+import { terrainMaps, type TerrainMaps } from './terrainMaps';
+
+const TURNS = 32, TAU = Math.PI * 2, FACTIONS: readonly FactionId[] = ['analyticals', 'numerics', 'agents', 'stochastics'], REFUSED = 4;
+/** Light of the water in a well, from dry to full, as in the bake. */
+const WATER: readonly Color[] = [[0.3, 0.1, 0.02], [0.4, 0.3, 0.05], [0.12, 0.4, 0.1], [0.05, 0.5, 0.42], [0.06, 0.4, 0.8], [0.08, 0.5, 1]];
+/** Height of the ram on its rods, folded and set up, and how far it falls on a shot. */
+const RAM = [34, 47] as const, FALL = 15;
+/** Mouth of the weapon before the middle and above the ground, how far it kicks, and whether it sits low enough for the body to hide it when it looks up the screen. */
+const MOUTH: Record<UnitType, { reach: number; z: number; kick: number; low?: boolean }> = {
+  theis: { reach: 21, z: 17, kick: 5.5 }, probe: { reach: 18, z: 12, kick: 0, low: true }, mirror: { reach: 17, z: 9, kick: 3, low: true },
+  mesh: { reach: 24, z: 30, kick: 2.6 }, rover: { reach: 15, z: 10, kick: 0 }, upwind: { reach: 18, z: 10, kick: 3.4 },
+  crawler: { reach: 13, z: 12, kick: 0, low: true }, blackbox: { reach: 15, z: 17, kick: 4 }, pinn: { reach: 21, z: 21, kick: 3.5, low: true },
+  seed: { reach: 17, z: 9, kick: 0, low: true }, swarm: { reach: 15, z: 7, kick: -5 }, lurker: { reach: 24, z: 8, kick: -4, low: true },
+};
+const CARGO: Partial<Record<UnitType, number>> = { rover: 19, crawler: 15.4, seed: 14 };
+
+/** How a sprite is drawn: opacity, edge (1 dark, below 0 a line of light), style and its amount. */
+interface Look { fade: number; edge: number; style: number; amount: number }
+const PLAIN: Look = { fade: 1, edge: 1, style: STYLE.solid, amount: 0 };
+/** What the renderer knows about a unit in this picture. `tear` breaks it up, 0-1; `double` is how far a loose second image stands off. */
+export interface Pose { facing: number; turret: number; alt: boolean; float: number; body: number; top: number; tear: number; double: number; certain: boolean }
+
+const turn = (a: number): number => ((Math.round((a / TAU) * TURNS) % TURNS) + TURNS) % TURNS;
+/** The ground of the last map: working it out takes a moment, and most matches are followed by one on the same map. */
+const grounds = new Map<MapId, TerrainMaps>();
+
+/** Everybody who may turn up: the two sides, and whoever a scenario has put on the map. */
+export function factionsIn(sim: Sim): FactionId[] {
+  return [...new Set([...sim.players.map((p) => p.faction), ...[...sim.units.values()].map((u) => UNITS[u.type].faction), ...[...sim.buildings.values()].map((b) => BUILDINGS[b.type].faction)])];
+}
+
+/** The lit picture under the usual canvas: takes what the renderer would draw and hands it to the compositor. */
+export class Stage {
+  /** Marks on the ground go here; the compositor lays them on the terrain. */
+  private readonly sheet = document.createElement('canvas').getContext('2d')!;
+  private view = { x: 0, y: 0, w: 1, h: 1, width: 1, height: 1 };
+  private sprites: number[] = [];
+  private puffs: number[] = [];
+  private steady: Light[] = [];
+  /** Height of each ram, which follows its mount without a jump. */
+  private readonly rams = new Map<number, number>();
+  private readonly action: Action;
+  lost = false;
+
+  /** Null wherever the lit picture cannot be had; the drawn one stays then. */
+  static async open(sim: Sim, calm: () => boolean, force: boolean): Promise<Stage | null> {
+    if (!Compositor.possible(force)) return null;
+    const { id } = sim.layout, [atlas, maps] = await Promise.all([loadAtlas(factionsIn(sim)), grounds.get(id) ?? terrainMaps(terrainRelief(sim.layout))]);
+    if (!atlas) return null;
+    grounds.set(id, maps); forgetRelief();
+    const made = await Compositor.create(atlas, maps, force);
+    return made && new Stage(atlas, made, calm);
+  }
+
+  private constructor(private readonly atlas: Atlas, readonly compositor: Compositor, private readonly calm: () => boolean) {
+    const { canvas } = compositor;
+    this.action = new Action(calm);
+    canvas.dataset.testid = 'stage2';
+    canvas.style.imageRendering = 'auto';
+    canvas.addEventListener('webglcontextlost', () => { this.lost = true; });
+  }
+
+  get canvas(): HTMLCanvasElement { return this.compositor.canvas; }
+  close(): void { this.lost = true; this.compositor.close(); }
+  /** How far the camera is off its place after a heavy blow. */
+  get offset(): [number, number] { return this.action.offset; }
+  consume(sim: Sim, viewer: PlayerId): void { this.action.consume(sim, viewer); }
+  update(dt: number): void { this.action.update(dt); }
+
+  /** Opens a picture and gives the brush for marks on the ground, in px of the world. */
+  begin(x: number, y: number, w: number, h: number, scale: number, width: number, height: number): CanvasRenderingContext2D {
+    this.view = { x, y, w, h, width, height };
+    this.sprites = []; this.puffs = []; this.steady = [];
+    const g = this.sheet;
+    if (g.canvas.width !== width || g.canvas.height !== height) { g.canvas.width = width; g.canvas.height = height; }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, width, height);
+    g.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
+    return g;
+  }
+
+  private put(key: string, x: number, y: number, z = 0, flash = 0, gain = 1, look: Look = PLAIN): void {
+    const c = this.atlas.cuts.get(key);
+    if (c) this.sprites.push(x + c.x, y + c.y, c.w, c.h, c.u0, c.v0, c.u1, c.v1, flash, gain, z, look.fade, c.page, look.edge, look.style, look.amount);
+  }
+  /** Part that turns: the bake keeps as many headings as there are to tell apart. */
+  private part(name: string, angle: number, x: number, y: number, z: number, flash: number, gain: number, look: Look): void {
+    const n = this.atlas.turns.get(name);
+    this.put(n ? `${name}/${turn(angle) % n}` : name, x, y, z, flash, gain, look);
+  }
+  private lamp(x: number, y: number, z: number, reach: number, color: Color, power: number): void { this.steady.push({ x, y, z, reach, color: [color[0] * power, color[1] * power, color[2] * power] }); }
+  private spot(x: number, y: number, size: number, color: Color, a: number): void { this.puffs.push(x, y, size, 0, size, PUFF.flash, 0, 0, ...color, a); }
+  private hit(id: number): boolean { return this.action.time - (this.action.struck.get(id) ?? -9) < FLASH; }
+
+  /** False for everything the atlas does not hold: that is drawn the old way. */
+  unit(sim: Sim, u: Unit, x: number, y: number, p: Pose): boolean {
+    const { type } = u, { action } = this, since = action.time - (action.fired.get(u.id) ?? -9), kick = recoil(since), flash = this.hit(u.id) ? 1 : 0, mouth = MOUTH[type], color = TINT[UNITS[type].faction][0];
+    const armed = UNITS[type].role !== 'worker', ready = armed && u.target && sim.tick - u.lastCombat < TICK_RATE * 4 ? charge(u.cooldown / TICK_RATE) : 0, cos = Math.cos(p.turret), sin = Math.sin(p.turret);
+    const look: Look = p.tear > 0 ? { fade: 1, edge: 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: -1 } : PLAIN, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
+    if (!this.atlas.cuts.has(type === 'pinn' || type === 'swarm' ? `${type}/body/0` : `${type}/body/0/0`)) return false;
+    if (type === 'mesh') { this.mesh(u, x, y, p, kick, ready, flash, look); return true; }
+    const back = mouth.kick * (kick - 0.3 * ready), tx = x - cos * back, ty = y - sin * back, sway = type === 'theis' ? p.float : 0, up = sin < -0.3;
+    const body = `${type}/body/${type === 'lurker' ? (p.alt ? 1 : 0) : p.body}`, top = `${type}/turret/${type === 'lurker' || type === 'upwind' ? (p.alt ? 1 : 0) : type === 'rover' ? (p.top >= AUGER_DOWN ? 1 : 0) : type === 'blackbox' ? p.top : 0}`;
+    const turret = (): void => {
+      // A second image that has not made up its mind.
+      if (p.double > 0) { const a = Math.floor(action.time * 9 + u.id * 0.61) * 2.4; this.part(top, p.turret, tx + Math.cos(a) * p.double, ty + Math.sin(a) * p.double, p.float, 0, gain, { ...PLAIN, fade: 0.3, edge: 0 }); }
+      this.part(top, p.turret, tx, ty, p.float, flash, gain, look);
+    };
+    const bore = (): void => {
+      if (type !== 'rover') return;
+      const boring = p.top >= AUGER_DOWN, spin = boring ? action.time * 1.75 : 0, f = ((Math.round((spin - p.turret / TAU) * 8) % 8) + 8) % 8;
+      this.put(`rover/${boring ? 'down' : 'raised'}/${f}`, x + cos * 15, y + sin * 15, 0, flash, 1, look);
+    };
+    if (up) { bore(); if (mouth.low) turret(); }
+    this.part(body, p.facing, x - cos * kick, y - sin * kick, sway, flash, 1 + ready * 0.8, look);
+    if (u.cargo && CARGO[type]) this.part(`cargo/${u.cargo.res}`, p.facing, x - Math.cos(p.facing) * 7, y - Math.sin(p.facing) * 7, CARGO[type], flash, 1, look);
+    if (!up || !mouth.low) turret();
+    if (!up) bore();
+    if (ready > 0.02) this.lamp(x + cos * mouth.reach, y + sin * mouth.reach, mouth.z, 60, color, ready * 1.1);
+    if (ready > 0.05) this.spot(x + cos * mouth.reach, y + sin * mouth.reach - (mouth.z + p.float) * LIFT, 5 + ready * 6, color, ready * 0.9);
+    return true;
+  }
+
+  private mesh(u: Unit, x: number, y: number, p: Pose, kick: number, ready: number, flash: number, look: Look): void {
+    const { dt } = this.action, alt = p.alt ? 1 : 0, back = MOUTH.mesh.kick * kick, rest = RAM[alt], old = this.rams.get(u.id) ?? rest, high = old + (rest - old) * (1 - Math.exp(-9 * dt)), cos = Math.cos(p.turret), sin = Math.sin(p.turret), bx = x - cos * back, by = y - sin * back;
+    this.rams.set(u.id, high);
+    this.part(`mesh/body/${alt}`, p.facing, x - cos * back * 0.5, y - sin * back * 0.5, 0, flash, 1, look);
+    this.part(`mesh/turret/${alt}`, p.turret, bx, by, 0, flash, 1 + ready * 1.6 + Math.max(0, kick) * 2.4, look);
+    this.part('mesh/head', p.turret, bx, by, Math.max(high - FALL, high + ready * 5 - FALL * kick), flash, 1 + ready * 1.4, look);
+    this.lamp(x + cos * 24, y + sin * 24, 30, 74, EMBER, 0.25 + ready * 1.5 + Math.max(0, kick) * 1.6);
+    if (alt && u.heat > 45 && Math.random() < dt * 7) this.action.cloud(x - cos * 16, y - sin * 16, 26, 1, 5, 0, 0, 0.2);
+  }
+
+  building(b: Building, frame: number): boolean {
+    const cut = this.atlas.cuts.get(b.type);
+    if (!cut) return false;
+    const { faction } = BUILDINGS[b.type], [color] = TINT[faction], { dt, time } = this.action, flash = this.hit(b.id) ? 0.5 : 0, both = (f: number, look: Look, gain = 1): void => { this.put(b.type, b.x, b.y, 0, flash, gain, look); this.put(`${b.type}/moving/${f}`, b.x, b.y, 0, flash, gain, look); };
+    if (!b.done) {
+      // The finished part rises out of a hologram.
+      const x = b.tx * TILE, y = b.ty * TILE, w = b.w * TILE, h = b.h * TILE, top = b.y + cut.y, bottom = Math.min(top + cut.h, y + h + 8), g = this.sheet;
+      g.fillStyle = g.strokeStyle = `rgb(${color.map((c) => Math.round(80 + c * 150)).join()})`; g.lineWidth = 1; g.globalAlpha = 0.16; g.fillRect(x, y, w, h); g.globalAlpha = 0.6;
+      for (let i = 0; i <= b.w * 2; i++) g.fillRect(x + i * 16, y, 1, h);
+      for (let i = 0; i <= b.h * 2; i++) g.fillRect(x, y + i * 16, w, 1);
+      g.globalAlpha = 1;
+      both(0, { fade: 0.5, edge: 1, style: STYLE.hologram, amount: FACTIONS.indexOf(faction) });
+      both(0, { ...PLAIN, style: STYLE.rising, amount: bottom - (bottom - top) * b.progress });
+      this.lamp(b.x, b.y + h * 0.3, 30, 130, color, 0.9);
+      return true;
+    }
+    both(frame, PLAIN);
+    this.lamp(b.x, b.y, 34, 120, color, 0.6);
+    // Somebody is at work.
+    if (b.queue.length > 0 && Math.floor(time * 3) % 2 === 0) for (const s of [-1, 1]) { const x = b.x + s * (b.w * TILE * 0.5 - 8), y = b.y + b.h * TILE * 0.5 - 8; this.spot(x, y, 11, TINT[faction][1], 1.6); this.lamp(x, y + 6, 8, 44, TINT[faction][1], 0.9); }
+    if (b.hp < b.maxHp * 0.4) for (let i = 0; i < 3; i++) {
+      const x = b.x + ((i * 37) % (b.w * 20)) - b.w * 9, y = b.y - 8 + i * 9, k = 0.7 + 0.3 * Math.sin(time * (17 + i * 4) + i * 2);
+      this.spot(x, y - 14, 13 * k, EMBER, 1.6); this.spot(x + Math.sin(time * 9 + i) * 2, y - 20, 8 * k, HOT, 1.6);
+      if (i === 1) this.lamp(x, y, 26, 110, EMBER, 2.2 * k);
+      if (Math.random() < dt * 5) this.action.cloud(x, y, 22, 1, 9, 6, 0, 0.03);
+      if (Math.random() < dt * 4) this.action.spray(x, y, 20, 0, Math.PI, 1, 60, HOT);
+    }
+    return true;
+  }
+
+  /** What a player remembers of a building in the fog: it stands still, and its lights are low. */
+  memory(type: BuildingType, x: number, y: number): boolean {
+    if (!this.atlas.cuts.has(type)) return false;
+    this.put(type, x, y, 0, 0, 0.35); this.put(`${type}/moving/0`, x, y, 0, 0, 0.35);
+    return true;
+  }
+
+  /** Where a building would go. */
+  plan(type: BuildingType, x: number, y: number, ok: boolean): boolean {
+    if (!this.atlas.cuts.has(type)) return false;
+    const look: Look = ok ? { ...PLAIN, fade: 0.78 } : { fade: 0.8, edge: 1, style: STYLE.hologram, amount: REFUSED };
+    this.put(type, x, y, 0, 0, 1, look); this.put(`${type}/moving/0`, x, y, 0, 0, 1, look);
+    return true;
+  }
+
+  wall(x: number, y: number, health: number, fade: number): boolean {
+    if (!this.atlas.cuts.has('wall/0')) return false;
+    this.put(`wall/${Math.max(0, Math.min(WALL_LEVELS - 1, Math.ceil(health * WALL_LEVELS) - 1))}`, x, y, 0, 0, 1, { ...PLAIN, fade });
+    this.lamp(x, y + 8, 22, 70, TINT.analyticals[0], 0.35 + 0.4 * health);
+    return true;
+  }
+  /** Mirror image of a well behind a wall. */
+  image(x: number, y: number): void { this.put('image-well', x, y, 0, 0, 1, { ...PLAIN, fade: 0.8, edge: 0 }); this.lamp(x, y, 18, 70, TINT.analyticals[0], 0.5); }
+
+  resource(r: Resource, head: number): boolean {
+    if (r.res === 'compute') { this.put('node', r.x, r.y); this.lamp(r.x, r.y, 20, 80, [0.3, 0.9, 0.12], 0.8); return true; }
+    const level = Math.max(0, Math.min(WELL_LEVELS - 1, Math.ceil((head / AQUIFER.full) * WELL_LEVELS) - 1));
+    this.put(`well/${level}/${r.rich ? 1 : 0}`, r.x, r.y);
+    this.lamp(r.x, r.y + 12, 20, 115, WATER[level], 1 + 0.1 * Math.sin(this.action.time * 1.7 + r.id));
+    return true;
+  }
+
+  private projectiles(sim: Sim, viewer: PlayerId, alpha: number): void {
+    for (const p of sim.projectiles) {
+      if (!sim.fog[viewer].visibleAt(p.x, p.y)) continue;
+      const x = p.px + (p.x - p.px) * alpha, y = p.py + (p.y - p.py) * alpha, heavy = p.kind === 'arty', dx = p.tx - p.sx, dy = p.ty - p.sy, l = Math.hypot(dx, dy) || 1, k = Math.min(1, Math.hypot(x - p.sx, y - p.sy) / l), [color, second] = TINT[sim.players[p.owner].faction];
+      const z = heavy ? 26 * (1 - k) + 4 * k * (1 - k) * Math.min(70, l * 0.24) + 4 : 14 - 6 * k, slope = heavy ? (-26 + 4 * (1 - 2 * k) * Math.min(70, l * 0.24)) / l : 0, ax = dx / l, ay = dy / l - slope * LIFT, n = heavy ? 15 : 9;
+      this.puffs.push(x - ax * n, y - z * LIFT - ay * n, ax * n, ay * n, heavy ? 3.4 : 2.2, PUFF.streak, 0, 0, ...color, 1.6); this.spot(x, y - z * LIFT, heavy ? 11 : 7, second, 1.4);
+      this.lamp(x, y, z, heavy ? 130 : 80, color, heavy ? 3 : 1.6);
+      if (heavy && Math.random() < this.action.dt * 40) this.action.trail(x, y, z);
+    }
+  }
+
+  /** Lays everything together. `extra` are lights of a test. */
+  end(sim: Sim, viewer: PlayerId, alpha: number, extra: readonly Light[] = []): void {
+    this.projectiles(sim, viewer, alpha);
+    const { x, y, w, h, width, height } = this.view, { action } = this;
+    let wave: [number, number, number, number] = [0, 0, 0, 0];
+    for (const f of sim.ultimates) {
+      if (!isLocal(f) || (f.owner !== viewer && !sim.fog[viewer].visibleAt(f.x, f.y))) continue;
+      if (f.k === 'wave') { const k = Math.max(0, Math.min(1, (sim.tick - 1 + alpha - f.at) / TICK_RATE / DARCY.waveTime)); wave = [f.x, f.y, reachOf(f) * k, Math.min(1, (1 - k) * 2.5 + 0.1)]; continue; }
+      const color = TINT[f.k === 'darcy' ? 'analyticals' : f.k === 'thm' ? 'numerics' : 'agents'][0];
+      this.lamp(f.x, f.y, 60, reachOf(f) * 1.5, color, 1.1 + 0.35 * Math.sin(action.time * 5));
+      if (f.k === 'thm' && Math.random() < action.dt * 9) { const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * reachOf(f); action.cloud(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 0, 1, 7, 0, 0, 0.1); action.spray(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 2, 0, Math.PI, 2, 60, EMBER); }
+    }
+    // The card takes only so many lights: what flashes comes before what always shines.
+    const near = [...extra, ...action.lights(), ...this.steady].filter((l) => l.x > x - l.reach && l.x < x + w + l.reach && l.y > y - l.reach && l.y < y + h + l.reach);
+    action.draw(this.puffs, near);
+    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, puffs: this.puffs, decals: action.decals, lights: near, wave, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, time: action.time }, width, height);
+    action.decals = [];
+  }
+}
