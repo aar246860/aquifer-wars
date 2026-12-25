@@ -64,6 +64,8 @@ export function Painted({ className, paint }: { className: string; paint: (g: Ca
     const draw = (now: number): void => {
       if (!calm) raf = requestAnimationFrame(draw);
       const k = Math.min(2, devicePixelRatio), w = c.clientWidth, h = c.clientHeight, W = Math.round(w * k), H = Math.round(h * k);
+      // A low window hides some of them, and there is nothing to paint on.
+      if (!W || !H) return;
       if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
       g.setTransform(k, 0, 0, k, 0, 0);
       g.clearRect(0, 0, w, h);

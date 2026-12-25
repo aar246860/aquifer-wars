@@ -181,7 +181,8 @@ for (const scenario of ['skirmish', 'agents', 'stochastics', ...Object.keys(CAST
     const began = await page.evaluate(() => window.__AW__.sim.ultimates[0].at);
     await sinceLaunch(page, after, began);
   } else await page.waitForTimeout(900);
-  const m = await page.evaluate(() => {
+  // A graphics card does not draw the same picture the same way twice: a few pixels differ by up to 7 of 255 steps. Without one they are equal.
+  const m = await page.evaluate((noise) => {
     const game = window.__AW__;
     game.togglePause();
     const { renderer: r, fx } = game as unknown as { renderer: import('../src/render/worldRenderer').WorldRenderer; fx: { shake: number } };
@@ -230,11 +231,11 @@ for (const scenario of ['skirmish', 'agents', 'stochastics', ...Object.keys(CAST
     for (let q = 0; q < w * h; q++) {
       out.open = Math.max(out.open, sheet[q * 4 + 3] / 255);
       if (!near[q]) continue;
-      if (same(black, white, q * 4)) { out.solid++; if (!same(off, on, q * 4)) out.spoiled++; }
+      if (same(black, white, q * 4)) { out.solid++; if ([0, 1, 2].some((c) => Math.abs(off[q * 4 + c] - on[q * 4 + c]) > noise)) out.spoiled++; }
       else if (!same(off, on, q * 4)) out.groundLit++;
     }
     return out;
-  });
+  }, process.env.AW_GPU ? 8 : 0);
   // The comparison only means something if there are units, solid pixels and effects around them.
   expect(m.effects).toBe(scenario in CASTS ? 1 : 0);
   expect(m.units).toBeGreaterThanOrEqual(10);
