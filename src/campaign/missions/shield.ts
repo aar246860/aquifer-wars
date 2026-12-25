@@ -34,7 +34,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
 
   const camp = raise(sim, 1, 'datalake', CAMP.tx, CAMP.ty);
   names.set(camp.id, { name: '代理機集結場', text: '不在這次任務之內。' });
-  const caches: Building[] = CACHES.map((c, i) => { const b = raise(sim, 1, 'tokenCache', c.x, c.y); b.hp = b.maxHp = 600; names.set(b.id, { name: `校準站 ${i + 1}`, text: '附近的代理機不會失準。' }); sim.fog[0].reveal(b.x, b.y, 3); return b; });
+  const caches: Building[] = CACHES.map((c, i) => { const b = raise(sim, 1, 'tokenCache', c.x, c.y); b.hp = b.maxHp = 600; names.set(b.id, { name: `校正站 ${i + 1}`, text: '附近的代理機不會失準。' }); sim.fog[0].reveal(b.x, b.y, 3); return b; });
   const guards = caches.map((b, i) => (fromTurn && i < 2 ? [] : squad(sim, 1, [...many(force.guards[i], 'blackbox'), ...(i === 2 ? ['pinn' as UnitType] : [])], b.tx - 1, b.ty + 2, Math.PI)));
   const post = raise(sim, 0, 'boundary', POST.tx, POST.ty);
   Object.assign(post, { hp: 700, maxHp: 700, shield: 200, maxShield: 200 });
@@ -134,7 +134,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
   return {
     sim, view: { x: at(px), y: at(py) }, storylets: STORYLETS, names, tick,
     goals(): Goal[] {
-      const main: Goal = { id: 'caches', text: '拆除走廊上的三座校準站', state: left().length === 0 ? 'done' : 'open', live: `${3 - left().length}／3` };
+      const main: Goal = { id: 'caches', text: '拆除走廊上的三座校正站', state: left().length === 0 ? 'done' : 'open', live: `${3 - left().length}／3` };
       if (!d.turned) return [main, { id: 'car', text: '基準觀測車不得損毀', state: 'open', live: `${share(car)}%` }];
       const over = d.outcome === 'won', ready = loaded >= force.load;
       return [
@@ -166,6 +166,6 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
 
 export const SHIELD_MISSION: Mission = {
   id: 'shield', title: '七成護盾', subtitle: '第 2 關', map: 'fault', victory: '走廊通了', briefing: (c) => acts(BRIEFING, c),
-  orders: () => [{ text: '拆除走廊上的三座校準站' }, { text: '基準觀測車不得損毀' }, { text: '四號站的三名觀測員存活', side: true }],
+  orders: () => [{ text: '拆除走廊上的三座校正站' }, { text: '基準觀測車不得損毀' }, { text: '四號站的三名觀測員存活', side: true }],
   without: ['sanctum', 'axiom'], build,
 };

@@ -4,7 +4,7 @@ import { atLeast, atMost, type Storylet } from '../storylets';
 import { eos, lin, mist, zhou } from './voices';
 
 /** Every word of mission 2; printed in docs/NARRATIVE_BIBLE.md. */
-export const CACHES = [{ x: 24, y: 19, label: '校準站 1' }, { x: 33, y: 26, label: '校準站 2' }, { x: 44, y: 33, label: '校準站 3' }] as const;
+export const CACHES = [{ x: 24, y: 19, label: '校正站 1' }, { x: 33, y: 26, label: '校正站 2' }, { x: 44, y: 33, label: '校正站 3' }] as const;
 const STATION = { x: 9, y: 37, label: '四號站' };
 
 export const BRIEFING: readonly Act[] = [
@@ -27,7 +27,7 @@ export const BRIEFING: readonly Act[] = [
   {
     place: '斷層走廊', note: '公告圖：均質', marks: CACHES,
     lines: [
-      lin('三座校準站堵在走廊上。守軍是代理機。誰派的？'),
+      lin('三座校正站堵在走廊上。守軍是代理機。誰派的？'),
       eos('沒有主人的機器，也需要一個名字嗎？'),
       lin('走中線。最短。'),
       zhou('又是一張均質的圖。我九年前也照一張施工。'),
@@ -51,25 +51,25 @@ export const BRIEFING: readonly Act[] = [
 ];
 
 export const SCENES = {
-  opening: scene('開場，議會基地', lin('基準一就位。走中線，拆三座校準站。')),
+  opening: scene('開場，議會基地', lin('基準一就位。走中線，拆三座校正站。')),
   capped: scene('第一名尖兵踏上斷層', lin('護盾剩七成。充不回去。'), eos('圖上是均質的，連護盾也要懷疑圖嗎？')),
-  first: scene('第一座校準站倒下，補給車從基地開出', lin('第一座。補給車，走中線跟上。')),
+  first: scene('第一座校正站倒下，補給車從基地開出', lin('第一座。補給車，走中線跟上。')),
   signal: scene('頻道混入無署名訊號', mist('中段會沉。{from} 到 {to} 秒後。'), zhou('你聽到了吧？'), lin('雜訊。繼續推進。')),
   sunk: scene('反轉。走廊中段下陷，鏡頭移到陷住的補給車', lin('補給車陷住了。', 'WARNING'), zhou('有人報過時間，你沒轉告。', 'ATTACK'), lin('我沒轉告。')),
   order: scene('鏡頭移到四號觀測站', eos('四號站可以放棄了。趁敵軍還沒回防，你在等什麼？'), lin('站裡三個人。三年的斷層讀數。'), eos('讀數可以重測，機會可以嗎？'), lin('這道命令，幾點簽的？'), eos('你現在關心的是時間？')),
-  choice: scene('鏡頭移到最後一座校準站', lin('最後一座，守軍剩一半。現在強攻最快。'), lin('先救四號站，守軍會補滿。')),
+  choice: scene('鏡頭移到最後一座校正站', lin('最後一座，守軍剩一半。現在強攻最快。'), lin('先救四號站，守軍會補滿。')),
   loading: scene('資料車開始裝載', lin('開始裝載。{load} 秒。')),
   loaded: scene('裝載完成', lin('裝完了。沿西緣回基地，別進斷層。')),
   home: scene('資料車回到基地', lin('讀數到家。觀測員 {people} 個。')),
   stationLost: scene('四號站失守', lin('四號站斷訊。', 'WARNING'), eos('這樣不是省事多了嗎？')),
-  won: scene('最後一座校準站倒下', lin('走廊通了。')),
+  won: scene('最後一座校正站倒下', lin('走廊通了。')),
   lostCar: scene('失敗：觀測車損毀', eos('基準一？', 'WARNING')),
 };
 
 export const STORYLETS: readonly Storylet[] = [
   { id: 'pumping', when: { phase: 'corridor', event: 'second', pumping: atLeast(3) }, lines: [zhou('探針還在抽。中段在你腳下，知不知道？', 'ANNOYED')] },
   { id: 'falling', when: { phase: 'corridor', event: 'second', corridor: atMost(52) }, lines: [lin('中段水位 {corridor}。比我算的快。')] },
-  { id: 'loose', when: { event: 'runaway' }, lines: [lin('代理機在打空氣。離開校準站就亂。'), zhou('會講話的機器也會喝醉。')] },
+  { id: 'loose', when: { event: 'runaway' }, lines: [lin('代理機在打空氣。離開校正站就亂。'), zhou('會講話的機器也會喝醉。')] },
   { id: 'west', when: { phase: 'choice', event: 'second', helping: true, report: 'partial' }, lines: [eos('督戰官說你往西走，是他看錯了嗎？'), lin('沒有。')] },
   { id: 'westPolite', when: { phase: 'choice', event: 'second', helping: true, report: 'honest' }, lines: [eos('您往西走，是迷路了嗎？'), lin('沒有。')] },
   { id: 'returning', when: { phase: 'choice', event: 'back', guards: atLeast(5) }, lines: [lin('守軍回來了。{guards} 台。')], every: 45 },

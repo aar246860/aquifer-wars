@@ -21,13 +21,13 @@ export const STOCHASTIC_BUILDINGS: readonly BuildingDef[] = [
     id: 'variogram', faction: 'stochastics', name: '變異圖節點', role: 'supply',
     data: 75, compute: 0, buildTime: 16, hp: 260, shield: 0, bandwidth: 8, w: 2, h: 2, sight: 8,
     produces: [], requires: [], field: 6, needsField: true, selfBuild: true, mutation: true, hotkey: 'T',
-    blurb: '提供 8 頻寬與半徑 6 格的空間相關場；我軍在場內移速 +15%，並有 15% 機率閃避遠程單體攻擊。',
+    blurb: '提供 8 頻寬與半徑 6 格的空間相關場；我軍在場內移速 +15%，並有 15% 機率閃避遠距單體攻擊。',
   },
   {
     id: 'sampler', faction: 'stochastics', name: '隨機採樣井', role: 'extractor',
     data: 50, compute: 0, buildTime: 16, hp: 500, shield: 0, bandwidth: 0, w: 2, h: 2, sight: 6,
     produces: [], requires: [], needsField: false, selfBuild: true, mutation: true, hotkey: 'E',
-    blurb: '建於超算節點上，開採算力經費。',
+    blurb: '建於超算節點上，獲取算力經費。',
   },
   {
     id: 'spawner', faction: 'stochastics', name: '蒙地卡羅孵化池', role: 'barracks',

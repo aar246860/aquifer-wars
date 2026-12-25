@@ -23,19 +23,19 @@ export const AGENT_BUILDINGS: readonly BuildingDef[] = [
     id: 'datalake', faction: 'agents', name: '資料湖樞紐', role: 'hall',
     data: 400, compute: 0, buildTime: 60, hp: 1300, shield: 0, bandwidth: 10, w: 4, h: 3, sight: 10,
     produces: ['crawler'], requires: [], calibration: 8, needsField: false, selfBuild: false, hotkey: 'H',
-    blurb: '主堡。生產爬蟲代理，提供 10 頻寬與半徑 8 格的校準場。',
+    blurb: '主堡。生產爬蟲代理，提供 10 頻寬與半徑 8 格的校正場。',
   },
   {
     id: 'tokenCache', faction: 'agents', name: 'Token 快取站', role: 'supply',
     data: 100, compute: 0, buildTime: 16, hp: 300, shield: 0, bandwidth: 8, w: 2, h: 2, sight: 8,
     produces: [], requires: [], calibration: 7, needsField: false, selfBuild: false, hotkey: 'T',
-    blurb: '提供 8 頻寬與半徑 7 格的 OOD 校準區，可向前線推進。',
+    blurb: '提供 8 頻寬與半徑 7 格的 OOD 校正區，可向前線推進。',
   },
   {
     id: 'featureWell', faction: 'agents', name: '特徵擷取井', role: 'extractor',
     data: 75, compute: 0, buildTime: 16, hp: 500, shield: 0, bandwidth: 0, w: 2, h: 2, sight: 6,
     produces: [], requires: [], needsField: false, selfBuild: false, hotkey: 'E',
-    blurb: '建於超算節點上，開採算力經費。',
+    blurb: '建於超算節點上，獲取算力經費。',
   },
   {
     id: 'proxyPrinter', faction: 'agents', name: '代理模型列印廠', role: 'barracks',
@@ -47,7 +47,7 @@ export const AGENT_BUILDINGS: readonly BuildingDef[] = [
     id: 'orchestrator', faction: 'agents', name: '多代理編排中樞', role: 'ultimate',
     data: 250, compute: 200, buildTime: 45, hp: 750, shield: 0, bandwidth: 0, w: 3, h: 3, sight: 8,
     produces: [], requires: ['proxyPrinter'], calibration: 8, needsField: false, selfBuild: false, hotkey: 'C',
-    blurb: '終極建築，限建 1 座。解鎖王牌「神經算子零樣本編排」，並帶半徑 8 格校準場。',
+    blurb: '終極建築，限建 1 座。解鎖王牌「神經算子零樣本編排」，並帶半徑 8 格校正場。',
   },
 ];
 
@@ -65,7 +65,7 @@ export const AGENT_UNITS: readonly UnitDef[] = [
     data: 75, compute: 15, bandwidth: 1, buildTime: printTime('theis', 'upwind'), hp: 60, shield: 0, armor: 'light',
     weapon: { damage: 13, type: 'normal', range: 4.5, cooldown: 0.85, delivery: 'beam' },
     speed: 3.0, sight: 8, radius: 11, turretRate: 0.9, mechanical: false, hotkey: 'T', requires: [],
-    blurb: '廉價高火力。離開校準區開火會累積幻覺，滿 100 失控 2.5 秒。', counter: '以數量壓制；怕濺射與失去校準',
+    blurb: '廉價高火力。離開校正區開火會累積幻覺，滿 100 失控 2.5 秒。', counter: '以數量壓制；怕濺射與失去校正',
     ood: true,
   },
   {
@@ -73,7 +73,7 @@ export const AGENT_UNITS: readonly UnitDef[] = [
     data: 140, compute: 110, bandwidth: 2, buildTime: printTime('mirror', 'mesh'), hp: 135, shield: 0, armor: 'heavy',
     weapon: { damage: 18, type: 'siege', range: 5.5, cooldown: 1.4, delivery: 'beam', shieldBonus: { faction: 'analyticals', factor: 1.25 } },
     speed: 2.3, sight: 9, radius: 15, turretRate: 0.35, detect: 6, mechanical: false, hotkey: 'C', requires: ['featureWell'],
-    blurb: '半徑 5.5 格的校準環清除友軍幻覺；對解析派護盾傷害 +25%。', counter: '黑盒大軍的錨點，優先保護',
+    blurb: '半徑 5.5 格的校正環清除友軍幻覺；對解析派護盾傷害 +25%。', counter: '黑盒大軍的錨點，優先保護',
     calibration: 5.5,
   },
 ];

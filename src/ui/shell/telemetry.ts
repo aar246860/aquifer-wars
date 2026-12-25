@@ -109,7 +109,7 @@ function paintNetwork(g: CanvasRenderingContext2D, w: number, h: number, t: numb
     values.forEach((layer, l) => layer.forEach((v, i) => { const [x, y] = spot(l, i), k = Math.min(1, Math.abs(v)); g.fillStyle = '#12180A'; g.strokeStyle = '#B9EE4F'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 4.4, 0, 7); g.fill(); g.stroke(); g.fillStyle = v > 0 ? `rgba(200,250,90,${k})` : `rgba(130,175,255,${k})`; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }));
   });
   const x = h + 14, wide = w - x - 2, tone = trust < 0.5 ? '#FF7A5C' : trust < 0.8 ? AMBER : '#C8FA5A';
-  table(g, x, wide, [['網路預測', says.toFixed(2)], ['解析解', truth.toFixed(2)], ['誤差', Math.abs(says - truth).toFixed(2), tone], [trust < 0.5 ? '校準區外' : '校準區內', `${Math.round(trust * 100)}%`, tone]], '#AEBE8E', '#EAFBC4');
+  table(g, x, wide, [['網路預測', says.toFixed(2)], ['解析解', truth.toFixed(2)], ['誤差', Math.abs(says - truth).toFixed(2), tone], [trust < 0.5 ? '校正區外' : '校正區內', `${Math.round(trust * 100)}%`, tone]], '#AEBE8E', '#EAFBC4');
   // Confidence, with the mark below which the answer is not to be trusted.
   const y = 9 + 4 * 19, n = 16;
   for (let i = 0; i < n; i++) { g.fillStyle = i / n < trust * open ? tone : 'rgba(255,255,255,.12)'; g.fillRect(x + (i * wide) / n, y - 4, wide / n - 2, 10); }

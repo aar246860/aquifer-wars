@@ -17,7 +17,7 @@ export const NUMERIC_BUILDINGS: readonly BuildingDef[] = [
     id: 'refinery', faction: 'numerics', name: '超算精煉站', role: 'extractor',
     data: 75, compute: 0, buildTime: 16, hp: 600, shield: 0, bandwidth: 0, w: 2, h: 2, sight: 6,
     produces: [], requires: [], needsField: false, selfBuild: false, hotkey: 'E',
-    blurb: '建於超算節點上，開採算力經費。',
+    blurb: '建於超算節點上，獲取算力經費。',
   },
   {
     id: 'fvm', faction: 'numerics', name: '有限體積重工', role: 'barracks',

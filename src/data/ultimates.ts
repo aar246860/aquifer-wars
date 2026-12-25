@@ -31,11 +31,11 @@ export const ULTIMATES: Record<FactionId, UltimateDef> = {
   },
   numerics: {
     name: '全隱式耦合壓密', building: 'thmFoundry', cooldown: 80, compute: 100, charge: 0, radius: 5,
-    text: '8 秒內全軍不積 CFL 熱度、攻城車射速 +20%；目標區敵方建築每秒損失 22 點，敵軍移速 -45%。',
+    text: '8 秒內全軍不積 CFL 熱度、攻城車射速 +20%；目標區敵方建築每秒損失 22 點結構，敵軍移速 -45%。',
   },
   agents: {
     name: '神經算子零樣本編排', short: '零樣本編排', building: 'orchestrator', cooldown: 65, compute: 0, charge: 100, radius: 2,
-    text: '1.2 秒後空投 3 台蒸餾體與 1 台校準核心，存在 12 秒，免疫幻覺、蒸餾回饋加倍。',
+    text: '1.2 秒後空投 3 台蒸餾體與 1 台校正核心，存在 12 秒，免疫幻覺、蒸餾回饋加倍。',
   },
   stochastics: {
     name: 'EnKF 全域資料同化', short: 'EnKF 資料同化', building: 'assimilator', cooldown: 75, compute: 85, charge: 0, radius: 0,

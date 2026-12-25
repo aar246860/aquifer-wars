@@ -347,7 +347,7 @@ describe('lines and faces', () => {
   it('the lines of the requirements are in', () => {
     const said = (f: FactionId): string => RANKS.flatMap((r) => SCRIPTS[f][r].annoyed).map((l) => paged(l).line.replace(/\s/g, '')).join('/');
     expect(said('analyticals')).toContain('請別派我去斷層帶，均質假設會裂開。');
-    expect(said('analyticals')).toContain('只要邊界條件夠乾淨，一切都能閉合求解。');
+    expect(said('analyticals')).toContain('只要邊界夠乾淨，全都能求封閉解。');
     expect(said('numerics')).toContain('再催射速，CFL條件就要發散了！');
     expect(said('numerics')).toContain('別問為什麼卡住，雅可比矩陣正在重組。');
     expect(said('agents')).toContain('這不是幻覺，這是高創意度域外插值。');

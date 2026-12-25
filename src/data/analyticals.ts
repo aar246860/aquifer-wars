@@ -17,7 +17,7 @@ export const ANALYTICAL_BUILDINGS: readonly BuildingDef[] = [
     id: 'analyticExtractor', faction: 'analyticals', name: '算力擷取塔', role: 'extractor',
     data: 75, compute: 0, buildTime: 16, hp: 300, shield: 300, bandwidth: 0, w: 2, h: 2, sight: 6,
     produces: [], requires: [], needsField: true, selfBuild: true, hotkey: 'E',
-    blurb: '建於超算節點上，開採算力經費。',
+    blurb: '建於超算節點上，獲取算力經費。',
   },
   {
     id: 'darcy', faction: 'analyticals', name: '達西定律門', role: 'barracks',
@@ -46,7 +46,7 @@ export const ANALYTICAL_UNITS: readonly UnitDef[] = [
     data: 100, compute: 25, bandwidth: 2, buildTime: 18, hp: 80, shield: 60, armor: 'light',
     weapon: { damage: 14, type: 'normal', range: 4.5, cooldown: 1.1, delivery: 'beam' },
     speed: 2.6, sight: 8, radius: 14, turretRate: 0.9, mechanical: false, hotkey: 'T', requires: [],
-    blurb: '零前搖光束，前中期核心。', counter: '剋制迎風差分步兵；避免正面進入架設後的攻城車射程',
+    blurb: '零延遲瞬發光束，前中期核心。', counter: '剋制迎風差分步兵；避免正面進入架設後的攻城車射程',
   },
   {
     id: 'mirror', faction: 'analyticals', name: '鏡像井召喚師', role: 'tactical',
