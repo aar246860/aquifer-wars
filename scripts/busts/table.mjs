@@ -15,7 +15,7 @@ const OWN = { analyticals: 'fracture', numerics: 'heat', agents: 'ood', stochast
 const MOODS = [['IDLE', '待機', 1], ['SELECT', '選取', 0.9], ['MOVE', '移動', 0.35], ['ATTACK', '攻擊', 0.4], ['ANNOYED', '不耐煩', 0.55], ['WARNING', '警告', 0.35], ['ULTIMATE', '王牌', 0.7]];
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage();
-await page.goto('http://localhost:5188/?debug&scenario=portraits-preview');
+await page.goto(`http://localhost:${process.env.AW_PORT ?? 5188}/?debug&scenario=portraits-preview`);
 await page.waitForFunction(() => window.__BUSTS__?.ready, null, { timeout: 60_000 });
 const picture = (u) => { const f = `${refs}/ref-${u}.jpg`; return refs && existsSync(f) ? `data:image/jpeg;base64,${readFileSync(f).toString('base64')}` : null; };
 const sheet = (rows, moods, size, small) => page.evaluate(async ({ rows, moods, size: [w, h], small }) => {

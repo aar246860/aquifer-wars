@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
-const OUT = process.argv[2] ?? 'artifacts/stage2', URL_ = 'http://localhost:5188/?debug&scenario=stage2-slice';
+const OUT = process.argv[2] ?? 'artifacts/stage2', URL_ = `http://localhost:${process.env.AW_PORT ?? 5188}/?debug&scenario=stage2-slice`;
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 
