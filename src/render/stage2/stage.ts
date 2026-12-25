@@ -27,11 +27,13 @@ const MOUTH: Record<UnitType, { reach: number; z: number; kick: number; low?: bo
 };
 const CARGO: Partial<Record<UnitType, number>> = { rover: 19, crawler: 15.4, seed: 14 };
 
-/** How a sprite is drawn: opacity, edge (1 dark, below 0 a line of light), style and its amount. */
+/** How a sprite is drawn: opacity, edge (1 dark, below 0 a line of light, see `lit`), style and its amount. */
 interface Look { fade: number; edge: number; style: number; amount: number }
 const PLAIN: Look = { fade: 1, edge: 1, style: STYLE.solid, amount: 0 };
-/** What the renderer knows about a unit in this picture. `tear` breaks it up, 0-1; `double` is how far a loose second image stands off. */
-export interface Pose { facing: number; turret: number; alt: boolean; float: number; body: number; top: number; tear: number; double: number; certain: boolean }
+/** Edge that glows in the colour of a faction, white while `light` (0-1) is high. The shader reads both from one number. */
+const lit = (faction: FactionId, light: number): number => -(2 + FACTIONS.indexOf(faction) + Math.min(0.99, light));
+/** What the renderer knows about a unit in this picture. `tear` breaks it up, 0-1; `double` is how far a loose second image stands off; `light` runs along the edge. */
+export interface Pose { facing: number; turret: number; alt: boolean; float: number; body: number; top: number; tear: number; double: number; certain: boolean; light: number }
 
 const turn = (a: number): number => ((Math.round((a / TAU) * TURNS) % TURNS) + TURNS) % TURNS;
 /** The ground of the last map: working it out takes a moment, and most matches are followed by one on the same map. */
@@ -109,7 +111,7 @@ export class Stage {
   unit(sim: Sim, u: Unit, x: number, y: number, p: Pose): boolean {
     const { type } = u, { action } = this, since = action.time - (action.fired.get(u.id) ?? -9), kick = recoil(since), flash = this.hit(u.id) ? 1 : 0, mouth = MOUTH[type], color = TINT[UNITS[type].faction][0];
     const armed = UNITS[type].role !== 'worker', ready = armed && u.target && sim.tick - u.lastCombat < TICK_RATE * 4 ? charge(u.cooldown / TICK_RATE) : 0, cos = Math.cos(p.turret), sin = Math.sin(p.turret);
-    const look: Look = p.tear > 0 ? { fade: 1, edge: 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: -1 } : PLAIN, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
+    const calm: Look = p.tear > 0 ? { fade: 1, edge: 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: -1 } : PLAIN, look = p.light > 0 ? { ...calm, edge: lit(UNITS[type].faction, p.light) } : calm, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
     if (!this.atlas.cuts.has(type === 'pinn' || type === 'swarm' ? `${type}/body/0` : `${type}/body/0/0`)) return false;
     if (type === 'mesh') { this.mesh(u, x, y, p, kick, ready, flash, look); return true; }
     const back = mouth.kick * (kick - 0.3 * ready), tx = x - cos * back, ty = y - sin * back, sway = type === 'theis' ? p.float : 0, up = sin < -0.3;
@@ -144,7 +146,7 @@ export class Stage {
     if (alt && u.heat > 45 && Math.random() < dt * 7) this.action.cloud(x - cos * 16, y - sin * 16, 26, 1, 5, 0, 0, 0.2);
   }
 
-  building(b: Building, frame: number): boolean {
+  building(b: Building, frame: number, light = 0): boolean {
     const cut = this.atlas.cuts.get(b.type);
     if (!cut) return false;
     const { faction } = BUILDINGS[b.type], [color] = TINT[faction], { dt, time } = this.action, flash = this.hit(b.id) ? 0.5 : 0, both = (f: number, look: Look, gain = 1): void => { this.put(b.type, b.x, b.y, 0, flash, gain, look); this.put(`${b.type}/moving/${f}`, b.x, b.y, 0, flash, gain, look); };
@@ -160,7 +162,7 @@ export class Stage {
       this.lamp(b.x, b.y + h * 0.3, 30, 130, color, 0.9);
       return true;
     }
-    both(frame, PLAIN);
+    both(frame, light > 0 ? { ...PLAIN, edge: lit(faction, light) } : PLAIN);
     this.lamp(b.x, b.y, 34, 120, color, 0.6);
     // Somebody is at work.
     if (b.queue.length > 0 && Math.floor(time * 3) % 2 === 0) for (const s of [-1, 1]) { const x = b.x + s * (b.w * TILE * 0.5 - 8), y = b.y + b.h * TILE * 0.5 - 8; this.spot(x, y, 11, TINT[faction][1], 1.6); this.lamp(x, y + 6, 8, 44, TINT[faction][1], 0.9); }

@@ -144,7 +144,7 @@ export function concentricRings(g: G, u: Unit, x: number, y: number, broken: boo
     if (!select) return;
     const c = new Path2D();
     c.arc(x, cy, r, 0, TAU);
-    cased(g, c, select.color, 2, select.alpha, 0.6);
+    cased(g, c, select.color, 2.5, select.alpha, 0.85);
     return;
   }
   const beat = Math.floor(time * 14);

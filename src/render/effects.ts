@@ -20,10 +20,7 @@ interface Label { x: number; y: number; life: number; text: string; color: strin
 /** Damage put off: one translucent number per unit that keeps counting. */
 interface Echo { x: number; y: number; life: number; amount: number }
 interface Decal { x: number; y: number; r: number; seed: number }
-export type MarkerKind = 'move' | 'attack' | 'gather' | 'rally';
-interface Marker { x: number; y: number; life: number; kind: MarkerKind }
 
-const MARKER_COLOR: Record<MarkerKind, string> = { move: '#7BE0A0', attack: '#FF5A47', gather: '#F1D27A', rally: '#2EC4B6' };
 const MISS = 'MISS / 雜訊';
 /** 12 px monospace; Chinese characters are square. */
 const textWidth = (s: string): number => [...s].reduce((w, c) => w + (c > '\u2E80' ? 12 : 7), 0);
@@ -42,17 +39,11 @@ export class Effects {
   labels: Label[] = [];
   private readonly echoes = new Map<number, Echo>();
   private decals: Decal[] = [];
-  private markers: Marker[] = [];
   /** Entities drawn as a white silhouette for a moment: id -> seconds left. */
   readonly whiteout = new Map<number, number>();
   /** Turret recoil: id -> seconds left. */
   readonly recoil = new Map<number, number>();
   shake = 0;
-
-  marker(x: number, y: number, kind: MarkerKind): void {
-    this.markers.push({ x, y, life: 0.55, kind });
-    if (this.markers.length > 12) this.markers.shift();
-  }
 
   /** Reads one tick of events. Fights in the fog stay silent and dark. `all`: the viewer watches both sides alike. */
   consume(sim: Sim, viewer: PlayerId, all = false): void {
@@ -319,7 +310,6 @@ export class Effects {
     this.rings = alive(this.rings);
     this.flashes = alive(this.flashes);
     this.labels = alive(this.labels);
-    this.markers = alive(this.markers);
     for (const [id, e] of this.echoes) if ((e.life -= dt) <= 0) this.echoes.delete(id);
     for (const m of [this.whiteout, this.recoil]) {
       for (const [id, t] of m) { if (t - dt <= 0) m.delete(id); else m.set(id, t - dt); }
@@ -448,7 +438,7 @@ export class Effects {
     g.globalAlpha = 1;
   }
 
-  /** Drawn above the fog: feedback for the player's own actions. Numbers keep off `taken`, the bars and labels of the units, and off each other. */
+  /** Drawn above the fog. Numbers keep off `taken`, the bars and labels of the units, and off each other. */
   drawOverlay(g: CanvasRenderingContext2D, taken: readonly Rect[], bodies: readonly Rect[]): void {
     const busy = [...taken];
     const place = (text: string, x: number, y: number, room: number): [number, number] | null => {
@@ -488,22 +478,5 @@ export class Effects {
       g.fillText(l.text, x, y);
     }
     g.globalAlpha = 1;
-    for (const m of this.markers) {
-      // Four arrowheads closing in on the spot, already visible on the frame of the click.
-      const k = m.life / 0.55, d = 6 + 14 * k;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const x = m.x + dx * d, y = m.y + dy * d * 0.8;
-        g.beginPath();
-        g.moveTo(x - dx * 7, y - dy * 7);
-        g.lineTo(x + dx * 2 - dy * 5, y + dy * 2 - dx * 5);
-        g.lineTo(x + dx * 2 + dy * 5, y + dy * 2 + dx * 5);
-        g.closePath();
-        g.fillStyle = MARKER_COLOR[m.kind];
-        g.strokeStyle = '#0D1013';
-        g.lineWidth = 2;
-        g.stroke();
-        g.fill();
-      }
-    }
   }
 }

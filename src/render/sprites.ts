@@ -80,6 +80,21 @@ export function silhouette(src: HTMLCanvasElement, color = '#FFFFFF'): HTMLCanva
   return c;
 }
 
+const rims = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+/** The silhouette three px wider all round, to be laid under the sprite: a line of light along its edge. */
+export function rim(src: HTMLCanvasElement, color: string): HTMLCanvasElement {
+  let byColor = rims.get(src);
+  if (!byColor) rims.set(src, byColor = new Map());
+  let c = byColor.get(color);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d')!, solid = silhouette(src, color);
+  for (let i = 0; i < 12; i++) g.drawImage(solid, Math.cos((i / 12) * Math.PI * 2) * 3, Math.sin((i / 12) * Math.PI * 2) * 3);
+  byColor.set(color, c);
+  return c;
+}
+
 /** Square portrait for HUD buttons, rendered from the same models as the battlefield. */
 const portraits = new Map<string, string>();
 export function portrait(id: UnitType | BuildingType, px: number): string {

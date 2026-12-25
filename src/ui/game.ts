@@ -14,7 +14,8 @@ import { ultimateProblem } from '../engine/ultimates';
 import type { AnyEntity, Building, Command, Notice, PlayerId, Resource, SimEvent, Stats, Unit } from '../engine/types';
 import { Fog } from '../map/fog';
 import { cased } from '../render/groundFx';
-import { Effects, type MarkerKind } from '../render/effects';
+import { Effects } from '../render/effects';
+import { Feel, type PingKind } from '../render/feel';
 import { SIDE_COLOR, WorldRenderer, type Placement, type View } from '../render/worldRenderer';
 import type { Stage } from '../render/stage2/stage';
 import { matchReport, selfRazed } from './report';
@@ -119,6 +120,8 @@ export class Game {
   sim: Sim;
   readonly audio = new GameAudio();
   fx = new Effects();
+  /** Answers to the hand, on a clock of their own. */
+  readonly feel = new Feel();
   phase: Phase = 'menu';
   page: Page = 'title';
   paused = false;
@@ -446,6 +449,7 @@ export class Game {
     this.renderer = new WorldRenderer(sim);
     this.miniTerrain = null;
     this.fx = new Effects();
+    this.feel.clear();
     this.selection.clear();
     this.resourceId = 0;
     this.groups.forEach((g) => { g.length = 0; });
@@ -544,6 +548,8 @@ export class Game {
     // The pictures keep pace with the match, or at four times the speed the sky would be full of old shots.
     fxDt *= this.pace;
     this.fx.update(fxDt);
+    this.feel.calm = this.calm?.matches ?? false;
+    this.feel.update(dt);
     if (this.stage?.lost) this.closeStage();
     this.stage?.update(fxDt);
     // Whoever asks for less motion gets a camera that stands still.
@@ -750,7 +756,7 @@ export class Game {
   /** `pointed`: the one that was clicked, who then speaks for the others. */
   select(ids: Iterable<number>, add = false, pointed = 0): void {
     if (!add) this.selection.clear();
-    for (const id of ids) this.selection.add(id);
+    for (const id of ids) { this.selection.add(id); this.feel.pick(id); }
     this.resourceId = 0;
     this.buildPage = false;
     this.mode = { m: 'none' };
@@ -792,16 +798,19 @@ export class Game {
   /** Whoever watches looks at anything, one at a time. */
   private inspect(x: number, y: number, finger: boolean): void {
     const e = this.pick(x, y) ?? (finger ? this.pick(x, y, FINGER / this.camera.zoom) : null);
-    if (e) this.audio.tick();
+    if (e) this.audio.tap('pick');
     this.select(e && e.kind !== 'resource' ? [e.id] : []);
-    if (e?.kind === 'resource') { this.resourceId = e.id; this.publish(); }
+    if (e?.kind === 'resource') this.look(e);
   }
+
+  /** A well or a node: nobody to give orders to, but there is something to read. */
+  private look(r: Resource): void { this.resourceId = r.id; this.feel.pick(r.id); this.publish(); }
 
   private clickSelect(x: number, y: number, shift: boolean, sameType: boolean): void {
     const e = this.pick(x, y);
     if (!e) { if (!shift) this.select([]); return; }
-    if (e.kind === 'resource') { this.select([]); this.resourceId = e.id; this.publish(); return; }
-    if (e.owner !== ME) this.audio.tick();
+    this.audio.tap('pick');
+    if (e.kind === 'resource') { this.select([]); this.look(e); return; }
     if (sameType && e.owner === ME) {
       const view = this.view();
       const same = e.kind === 'unit'
@@ -817,21 +826,33 @@ export class Game {
     this.select([e.id], false, e.id);
   }
 
-  private boxSelect(d: { x0: number; y0: number; x1: number; y1: number }, shift: boolean): void {
+  /** Whoever a box takes in: units of the player, or else one building. */
+  private inBox(d: { x0: number; y0: number; x1: number; y1: number }): number[] {
     const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
     const units = [...this.sim.units.values()].filter((u) =>
       u.owner === ME && u.x + u.r > x0 && u.x - u.r < x1 && u.y + u.r > y0 && u.y - u.r - 8 < y1);
-    if (units.length > 0) { this.select(units.map((u) => u.id), shift); return; }
+    if (units.length > 0) return units.map((u) => u.id);
     const b = [...this.sim.buildings.values()].find((k) =>
       k.owner === ME && (k.tx + k.w) * TILE > x0 && k.tx * TILE < x1 && (k.ty + k.h) * TILE > y0 && k.ty * TILE < y1);
-    if (b) this.select([b.id]); else if (!shift) this.select([]);
+    return b ? [b.id] : [];
   }
+
+  private boxSelect(d: { x0: number; y0: number; x1: number; y1: number }, shift: boolean): void {
+    const ids = this.inBox(d);
+    if (ids.length === 0) { if (!shift) this.select([]); return; }
+    this.audio.tap('pick');
+    this.select(ids, shift && this.sim.units.has(ids[0]));
+  }
+
+  /** The pointer has gone far enough for a box; before that it is still a click. */
+  private get boxing(): boolean { return !!this.drag && Math.abs(this.mouse.x - this.drag.sx) + Math.abs(this.mouse.y - this.drag.sy) > STILL; }
 
   // ---- orders ------------------------------------------------------------------------------
 
-  /** Marker and sound come first, in the same frame as the click; the simulation follows on its next tick. */
-  private feedback(x: number, y: number, kind: MarkerKind): void {
-    this.fx.marker(x, y, kind);
+  /** Picture and sound come first, in the same frame as the click; the simulation follows on its next tick. A `target` answers itself, instead of the ground. */
+  private feedback(x: number, y: number, kind: PingKind, target = 0): void {
+    if (target) this.feel.strike(target); else this.feel.ping(x, y, kind);
+    this.audio.tap('order');
     this.comms.order(kind === 'attack' ? 'ATTACK' : 'MOVE', kind === 'rally' ? 'move' : kind);
     this.radio();
   }
@@ -849,7 +870,7 @@ export class Game {
     const rest = own.filter((u) => UNITS[u.type].role !== 'worker').map((u) => u.id);
 
     if (e && e.kind !== 'resource' && e.owner !== ME) {
-      this.feedback(e.x, e.y, 'attack');
+      this.feedback(e.x, e.y, 'attack', e.id);
       this.issue({ c: 'attack', player: ME, units, target: e.id, queued });
       return;
     }
@@ -895,9 +916,9 @@ export class Game {
       case 'move': this.feedback(x, y, 'move'); this.issue({ c: 'move', player: ME, units, x, y, queued }); break;
       case 'patrol': this.feedback(x, y, 'move'); this.issue({ c: 'patrol', player: ME, units, x, y, queued }); break;
       case 'amove':
+        if (e && e.kind !== 'resource' && e.owner !== ME) { this.feedback(x, y, 'attack', e.id); this.issue({ c: 'attack', player: ME, units, target: e.id, queued }); break; }
         this.feedback(x, y, 'attack');
-        if (e && e.kind !== 'resource' && e.owner !== ME) this.issue({ c: 'attack', player: ME, units, target: e.id, queued });
-        else this.issue({ c: 'amove', player: ME, units, x, y, queued });
+        this.issue({ c: 'amove', player: ME, units, x, y, queued });
         break;
       case 'gather':
         this.smartOrder(x, y, queued);
@@ -914,7 +935,7 @@ export class Game {
       case 'ultimate': {
         const problem = ultimateProblem(sim, ME) ?? (sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED ? 'unexplored' : null);
         if (problem) { this.showNotice(NOTICE_TEXT[problem]); return; }
-        this.fx.marker(x, y, 'attack');
+        this.feel.ping(x, y, 'attack');
         this.issue({ c: 'ultimate', player: ME, x, y });
         this.mode = { m: 'none' };
         this.publish();
@@ -1065,12 +1086,12 @@ export class Game {
       if (c && wall) casting = { x, y, tiles: wallTiles(c.x, c.y, x, y, wall.tiles), inRange: Math.hypot(c.x - x, c.y - y) <= wall.castRange * TILE };
     }
     const striking = this.mouse.over && this.mode.m === 'ultimate' ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
-    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, drag: this.box(), placing, casting, striking };
+    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, resource: this.resourceId, feel: this.feel, boxed: this.boxing ? new Set(this.inBox(this.box()!)) : undefined, drag: this.box(), placing, casting, striking };
   }
 
   private updateHover(): void {
     const at = this.under(), e = this.mouse.over && !this.byFinger && !this.drag && !this.grab && this.mode.m !== 'build' ? this.pick(at.x, at.y) : null;
-    this.hover = e && e.kind !== 'resource' ? e.id : 0;
+    this.hover = e?.id ?? 0;
     if (!this.canvas) return;
     const attack = this.mode.m === 'amove' || this.mode.m === 'ultimate' || (e && e.kind !== 'resource' && e.owner !== ME && this.ownUnits().length > 0);
     const cursor = this.grab || this.pointers.size > 0 ? 'grabbing' : this.sight ? (e ? 'pointer' : 'grab') : this.mode.m === 'build' ? 'none' : attack ? 'crosshair' : this.mode.m !== 'none' ? 'cell' : 'default';
@@ -1132,10 +1153,10 @@ export class Game {
       if (e.button === 1) this.grab = null;
       if (e.button !== 0 || !this.drag) return;
       this.trackMouse(e);
-      const d = this.drag, box = this.box()!;
+      const d = this.drag, box = this.box()!, { boxing } = this;
       this.drag = null;
       if (!active()) return;
-      if (Math.abs(this.mouse.x - d.sx) + Math.abs(this.mouse.y - d.sy) > STILL) { this.boxSelect(box, e.shiftKey); return; }
+      if (boxing) { this.boxSelect(box, e.shiftKey); return; }
       const now = performance.now();
       const twice = now - this.lastClick.at < 320 && Math.hypot(d.sx - this.lastClick.x, d.sy - this.lastClick.y) < 10;
       this.lastClick = { at: now, x: d.sx, y: d.sy };

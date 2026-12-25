@@ -33,6 +33,12 @@ const VOICE: Record<FactionId, { wave: OscillatorType; base: number }> = {
   analyticals: { wave: 'sine', base: 620 }, numerics: { wave: 'square', base: 390 }, agents: { wave: 'triangle', base: 760 }, stochastics: { wave: 'triangle', base: 500 },
 };
 
+/** Two short clicks, seconds: a relay that closes on something, and a deeper key that sends something off. */
+export const TAP: Record<'pick' | 'order', readonly Part[]> = {
+  pick: [{ type: 'triangle', from: 1750, to: 1320, dur: 0.028, gain: 0.3 }, { filter: 'bandpass', from: 3600, to: 2400, dur: 0.012, gain: 0.22, q: 1.2 }],
+  order: [{ type: 'triangle', from: 620, to: 980, dur: 0.036, gain: 0.38 }, { filter: 'bandpass', from: 2200, to: 1300, dur: 0.014, gain: 0.26, q: 1.2 }],
+};
+
 type Bus = 'battle' | 'ui' | 'alarm' | 'voice' | 'music';
 interface Playing extends Sounding { out: GainNode; stops: AudioScheduledSourceNode[] }
 
@@ -178,8 +184,12 @@ export class GameAudio {
 
   // ---- interface sounds: played by the input handler, on the frame of the click ------------
 
-  /** An enemy was picked: a plain tick, nobody answers. */
-  tick(): void { if (this.ready('tick', 45)) this.tone(this.out('ui', 0.5, 0), { type: 'square', from: 900, to: 720, dur: 0.045, gain: 0.16 }, pitchVariation(Math.random())); }
+  /** Under every click that selects or orders something, at once and every time: whoever answers over the radio comes on top, or stays silent. */
+  tap(what: 'pick' | 'order'): void {
+    if (!this.ready(`tap-${what}`, 0)) return;
+    const d = this.out('ui', 0.6, 0);
+    for (const s of TAP[what]) this.part(d, s);
+  }
 
   // ---- recorded lines ----------------------------------------------------------------------
 

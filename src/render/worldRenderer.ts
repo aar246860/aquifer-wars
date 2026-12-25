@@ -4,6 +4,7 @@ import { wrapAngle } from '../engine/movement';
 import type { Sim } from '../engine/sim';
 import { rooted, type Building, type Entity, type Notice, type PlayerId, type Projectile, type Unit, type Wall } from '../engine/types';
 import type { Effects } from './effects';
+import { hoverRing, strikeRing, type Feel } from './feel';
 import { FogLayer } from './fogLayer';
 import { boundingBox, calibrationRing, calibrationZone, glitch, oodBox, oodBoxRect, oodTag } from './agentFx';
 import { buildingFrame, isMined, isRunning } from './activity';
@@ -14,7 +15,7 @@ import type { Sprite } from './mesh';
 import type { Stage } from './stage2/stage';
 import { GUARD_FRAMES } from './agentModels';
 import { AUGER_DOWN, PROBE_COMPUTE, PROBE_LOADED } from './models';
-import { buildingSprite, buildingParts, imageWellSprite, resourceSprite, silhouette, unitSprite, wallSprite } from './sprites';
+import { buildingSprite, buildingParts, imageWellSprite, resourceSprite, rim, silhouette, unitSprite, wallSprite } from './sprites';
 import type { MapId } from '../map/mapData';
 import { drawCurrent } from './river';
 import { TAG, layoutTags, type Rect } from './statusTags';
@@ -35,7 +36,14 @@ export interface View {
   /** Somebody who watches and plays neither side: sees what both sides see, order lines included. */
   all?: boolean;
   selection: ReadonlySet<number>;
+  /** Unit, building or well under the pointer. */
   hover: number;
+  /** The well or node that the panel shows. */
+  resource?: number;
+  /** Whoever would be selected if the button were let go now. */
+  boxed?: ReadonlySet<number>;
+  /** Answers to clicks and orders. */
+  feel?: Feel;
   /** Selection box, in the world. */
   drag: { x0: number; y0: number; x1: number; y1: number } | null;
   placing: Placement | null;
@@ -56,7 +64,9 @@ const SITE: Record<FactionId, { ground: string; holo: string; alpha: number; lig
 const INK = '#0D1013';
 /** The first and the second side on the small map, and for whoever watches also on the ground. */
 export const SIDE_COLOR = ['#5BF0E2', '#FF6A3D'] as const;
-const ringColor = (view: View, owner: PlayerId): string => (view.all ? SIDE_COLOR[owner] : owner === view.player ? '#7BE0A0' : '#FF5A47');
+/** Ring around wells and nodes, which belong to nobody. */
+const WELL_RING = '#CFE9F7';
+const ringColor = (view: View, owner: PlayerId): string => (view.all ? SIDE_COLOR[owner] : owner === view.player ? '#8DFFB8' : '#FF5A47');
 
 const terrainCache = new Map<MapId, HTMLCanvasElement>();
 
@@ -155,13 +165,13 @@ export class WorldRenderer {
       if (!onScreen(r.x, r.y, 60) || (r.res === 'compute' && r.extractor && sim.buildings.has(r.extractor) && sim.canSee(player, sim.buildings.get(r.extractor)!))) continue;
       items.push({ y: r.y, draw: () => { if (!stage?.resource(r, sim.knownHead(player, r))) stamp(g, resourceSprite(r.res, sim.knownHead(player, r) / AQUIFER.full, r.rich), r.x, r.y); } });
     }
-    for (const b of buildings) items.push({ y: b.y, draw: () => this.building(g, sim, b, fx) });
+    for (const b of buildings) items.push({ y: b.y, draw: () => this.building(g, sim, b, fx, view.feel?.rim(b.id) ?? 0) });
     for (const ghost of fog.ghosts.values()) {
       if (fog.rectVisible(ghost.tx, ghost.ty, ghost.w, ghost.h)) continue;
       const x = (ghost.tx + ghost.w / 2) * TILE, y = (ghost.ty + ghost.h / 2) * TILE;
       if (onScreen(x, y, 120)) items.push({ y, draw: () => { if (!stage?.memory(ghost.type, x, y)) stamp(g, buildingSprite(ghost.type), x, y); } });
     }
-    for (const u of units) items.push({ y: py(u), draw: () => this.unit(g, sim, u, px(u), py(u), alpha, fx) });
+    for (const u of units) items.push({ y: py(u), draw: () => this.unit(g, sim, u, px(u), py(u), alpha, fx, view.feel?.rim(u.id) ?? 0) });
     for (const wall of walls) {
       const left = (wall.until - sim.tick) / 24, image = this.nets.get(wall.id)?.image;
       if (stage && image && this.showFields) items.push({ y: image[1], draw: () => stage.image(image[0], image[1]) });
@@ -196,6 +206,7 @@ export class WorldRenderer {
       ...units.map((u) => ({ x: px(u) - u.r - 8, y: py(u) - u.r - 10, w: u.r * 2 + 16, h: u.r * 2 + 18 })),
       ...buildings.map((b) => ({ x: b.tx * TILE, y: b.ty * TILE - 34, w: b.w * TILE, h: b.h * TILE + 40 })),
     ]);
+    view.feel?.draw(g);
     if (placing) this.placement(g, sim, view, placing, planned);
     if (view.casting) this.castPreview(g, view.casting);
     if (view.striking) this.strikePreview(g, sim.players[player].faction, view.striking);
@@ -233,6 +244,16 @@ export class WorldRenderer {
       if (r.res === 'data' && isMined(sim, r) && sim.fog[view.player].rectVisible(r.tx, r.ty, r.w, r.h)) drawdownRipples(g, r, this.time);
     }
     for (const u of units) if (u.mode === 'implicit') cellBlock(g, px(u), py(u));
+    for (const id of new Set([view.hover, view.resource ?? 0])) {
+      const r = sim.resources.get(id);
+      if (!r) continue;
+      if (id !== view.resource) { hoverRing(g, r, r.x, r.y, WELL_RING); continue; }
+      const pulse = view.feel?.pulse(id), size = pulse?.size ?? 1;
+      g.save();
+      g.translate(r.x, r.y); g.scale(size, size); g.translate(-r.x, -r.y);
+      frame(g, r.tx * TILE - 4, r.ty * TILE - 4, r.w * TILE + 8, r.h * TILE + 8, 12, pulse?.white ? '#FFFFFF' : WELL_RING);
+      g.restore();
+    }
     if ([...view.selection].some((id) => { const e = sim.units.get(id); return e?.owner === view.player && UNITS[e.type].ood; })) this.calibrationZones(g, sim, view.player);
     for (const id of view.selection) {
       const e = sim.entity(id);
@@ -255,33 +276,28 @@ export class WorldRenderer {
         flag(g, e.rally.x, e.rally.y, '#2EC4B6');
       }
     }
-    const ring = (e: Entity, a: number): void => {
-      const color = ringColor(view, e.owner);
+    const ring = (e: Entity, a: number, color: string): void => {
       if (e.kind === 'unit' && UNITS[e.type].faction === 'agents') {
         boundingBox(g, px(e) - e.r - 9, py(e) - e.r - 9, e.r * 2 + 18, e.r * 2 + 18, color, a);
         return;
       }
       if (e.kind === 'unit' && UNITS[e.type].faction === 'stochastics') { contourRing(g, px(e), py(e) + 2, e.r + 7, color, a, e.id); return; }
       g.globalAlpha = a;
-      g.strokeStyle = INK;
-      g.lineWidth = 4;
-      const path = (): void => {
-        g.beginPath();
-        if (e.kind === 'unit') corners(g, px(e) - e.r - 5, py(e) - e.r - 3, e.r * 2 + 10, e.r * 2 + 10, 8);
-        else corners(g, e.tx * TILE - 4, e.ty * TILE - 4, e.w * TILE + 8, e.h * TILE + 8, 14);
-      };
-      path(); g.stroke();
-      g.strokeStyle = color;
-      g.lineWidth = 2;
-      path(); g.stroke();
+      if (e.kind === 'unit') frame(g, px(e) - e.r - 5, py(e) - e.r - 3, e.r * 2 + 10, e.r * 2 + 10, 8, color);
+      else frame(g, e.tx * TILE - 4, e.ty * TILE - 4, e.w * TILE + 8, e.h * TILE + 8, 14, color);
       g.globalAlpha = 1;
     };
+    const { feel } = view;
     for (const e of [...buildings, ...units]) {
-      if (e.kind === 'unit' && UNITS[e.type].faction === 'analyticals') {
-        const picked = view.selection.has(e.id) ? 1 : view.hover === e.id ? 0.55 : 0;
-        concentricRings(g, e, px(e), py(e), sim.onFault(e), picked ? { color: ringColor(view, e.owner), alpha: picked } : null, this.time);
-      } else if (view.selection.has(e.id)) ring(e, 1);
-      else if (view.hover === e.id) ring(e, 0.55);
+      const x = e.kind === 'unit' ? px(e) : e.x, y = e.kind === 'unit' ? py(e) : e.y, chosen = view.selection.has(e.id), picked = chosen ? 1 : view.boxed?.has(e.id) ? 0.7 : 0;
+      const pulse = chosen ? feel?.pulse(e.id) : null, color = pulse?.white ? '#FFFFFF' : ringColor(view, e.owner), size = pulse?.size ?? 1, struck = feel?.struck(e.id) ?? null;
+      // Only the ring springs, never the unit: in a crowd it would hide the others.
+      if (size !== 1) { g.save(); g.translate(x, y); g.scale(size, size); g.translate(-x, -y); }
+      if (e.kind === 'unit' && UNITS[e.type].faction === 'analyticals') concentricRings(g, e, x, y, sim.onFault(e), picked ? { color, alpha: picked } : null, this.time);
+      else if (picked) ring(e, picked, color);
+      if (size !== 1) g.restore();
+      if (struck !== null) strikeRing(g, e, x, y, struck);
+      else if (!picked && view.hover === e.id) hoverRing(g, e, x, y, ringColor(view, e.owner));
     }
   }
 
@@ -313,14 +329,15 @@ export class WorldRenderer {
 
   // ---- entities ----------------------------------------------------------------------------
 
-  private building(g: CanvasRenderingContext2D, sim: Sim, b: Building, fx: Effects): void {
-    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)))) return;
+  private building(g: CanvasRenderingContext2D, sim: Sim, b: Building, fx: Effects, light: number): void {
+    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)), light)) return;
     const s = buildingSprite(b.type);
     if (fx.whiteout.has(b.id)) { g.drawImage(silhouette(s.image), Math.round(b.x) - s.half, Math.round(b.y) - s.half); return; }
     if (b.done) {
       // Both shadows first, so a moving part never shades the building it belongs to.
       const parts = buildingParts(b.type, buildingFrame(b.type, this.time, isRunning(sim, b)));
       for (const p of parts) g.drawImage(p.shadow, Math.round(b.x) - p.half, Math.round(b.y) - p.half);
+      this.edge(g, BUILDINGS[b.type].faction, light, parts.map((p) => [p, b.x, b.y]));
       for (const p of parts) g.drawImage(p.image, Math.round(b.x) - p.half, Math.round(b.y) - p.half);
       if (b.queue.length > 0) this.workLight(g, b);
       if (b.hp < b.maxHp * 0.4) this.fire(g, b);
@@ -372,7 +389,17 @@ export class WorldRenderer {
     }
   }
 
-  private unit(g: CanvasRenderingContext2D, sim: Sim, u: Unit, x: number, y: number, alpha: number, fx: Effects): void {
+  /** Light along the edge of whatever has just been selected: white at first, then in the colour of the faction. */
+  private edge(g: CanvasRenderingContext2D, faction: FactionId, light: number, parts: readonly (readonly [Sprite, number, number])[]): void {
+    if (light <= 0) return;
+    for (const [color, a] of [[SITE[faction].light, Math.min(1, light * 1.4)], ['#FFFFFF', light * light]] as const) {
+      g.globalAlpha = a;
+      for (const [s, x, y] of parts) g.drawImage(rim(s.image, color), Math.round(x) - s.half, Math.round(y) - s.half);
+    }
+    g.globalAlpha = 1;
+  }
+
+  private unit(g: CanvasRenderingContext2D, sim: Sim, u: Unit, x: number, y: number, alpha: number, fx: Effects, light: number): void {
     const facing = u.pfacing + wrapAngle(u.facing - u.pfacing) * alpha;
     const turret = u.pturret + wrapAngle(u.turret - u.pturret) * alpha;
     const alt = rooted(u) || (u.mode === 'burrowing' && u.modeTimer < 12) || (u.mode === 'surfacing' && u.modeTimer > 12) || u.mode === 'implicit' || (u.mode === 'deploying' && u.modeTimer < 18) || (u.mode === 'undeploying' && u.modeTimer > 18);
@@ -381,7 +408,7 @@ export class WorldRenderer {
       const d = UNITS[u.type], certain = d.faction === 'stochastics' && assimilating(sim, u.owner), shiver = u.runaway > 0 ? Math.sin(this.time * 47 + u.id) * 2 : 0;
       const float = u.type === 'theis' || u.type === 'blackbox' ? Math.sin(this.time * 2.6 + u.id) * 1.6 + 2.5 : u.type === 'upwind' && u.moving ? Math.abs(Math.sin((sim.tick + alpha) * 0.5 + u.id)) * 2 : 0;
       const tear = unsure ? 0.25 + 0.75 * (leaving < SQUAD.dissolve ? 1 - leaving / SQUAD.dissolve : 0.7) : lost ? (u.runaway > 0 ? 1 : Math.max(0.05, (u.ood - OOD.warn) / (OOD.max - OOD.warn))) : 0;
-      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, body: frames.body, top: frames.turret, tear, certain, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
+      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, body: frames.body, top: frames.turret, tear, certain, light, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
         if (sim.tick < u.noisyUntil) noiseFog(g, u, x, y, this.time);
         if (u.exposed) this.exposure(g, u, x, y);
         if (lost && !unsure) oodBox(g, u, x, y, this.time, u.runaway > 0);
@@ -405,6 +432,7 @@ export class WorldRenderer {
     if (UNITS[u.type].faction === 'stochastics') this.ensemble(g, sim, u, body, top, x, y, tx, ty - bob);
     g.drawImage(top.shadow, Math.round(tx) - top.half, Math.round(ty) - top.half);
     g.drawImage(body.shadow, Math.round(x) - body.half, Math.round(y) - body.half);
+    this.edge(g, UNITS[u.type].faction, light, [[body, x, y - (u.type === 'blackbox' ? 0 : float)], [top, tx, ty - bob]]);
     if (unsure) {
       // Not quite there yet, or no longer: the prediction flickers and comes apart.
       const k = leaving < SQUAD.dissolve ? 1 - leaving / SQUAD.dissolve : 0.7;
@@ -536,12 +564,12 @@ export class WorldRenderer {
     const drawn: Rect[] = [];
     for (const e of [...buildings, ...units] as Entity[]) {
       const hurt = e.hp < e.maxHp || (e.maxShield > 0 && e.shield < e.maxShield && sim.tick - e.lastCombat < 24 * 8);
-      // A healthy squad shows rings only; bars would hide the units themselves.
-      const picked = view.hover === e.id || (view.selection.size === 1 && view.selection.has(e.id));
+      // Everybody who is selected shows shield and structure. What else there is to read comes up for one at a time.
+      const chosen = view.selection.has(e.id), picked = view.hover === e.id || (chosen && view.selection.size === 1);
       const heat = e.kind === 'unit' && (e.heat > 0 || e.stun > 0);
       const drift = e.kind === 'unit' && (e.ood > 0 || e.runaway > 0);
       const special = e.kind === 'unit' && (e.recompile > 0 || e.delayed > 0 || e.squad !== null);
-      if (!hurt && !picked && !heat && !drift && !special) continue;
+      if (!hurt && !picked && !chosen && !heat && !drift && !special) continue;
       // Units that come in crowds carry a smaller bar, so that the crowd stays visible.
       const small = e.kind === 'unit' && UNITS[e.type].bandwidth < 1;
       const w = e.kind === 'unit' ? (small ? 18 : Math.max(24, e.r * 2 + 6)) : e.w * TILE - 16;
@@ -702,6 +730,17 @@ function flag(g: CanvasRenderingContext2D, x: number, y: number, color: string):
   g.fillRect(fx, fy - 21, 15, 11);
   g.fillStyle = color;
   g.fillRect(fx + 2, fy - 19, 11, 7);
+}
+
+/** Four corners with a dark casing. */
+function frame(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, l: number, color: string): void {
+  for (const [ink, width] of [[INK, 5], [color, 2.5]] as const) {
+    g.strokeStyle = ink;
+    g.lineWidth = width;
+    g.beginPath();
+    corners(g, x, y, w, h, l);
+    g.stroke();
+  }
 }
 
 function corners(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, l: number): void {

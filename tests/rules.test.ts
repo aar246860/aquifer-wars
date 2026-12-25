@@ -74,7 +74,7 @@ describe('audio rules', () => {
     expect(typeof AudioContext).toBe('undefined');
     const audio = new GameAudio();
     const sim = new Sim({ seed: 1 });
-    expect(() => { audio.unlock(); audio.tick(); audio.comms('move', 'numerics'); audio.baseAlarm(); audio.setMuted(true); sim.step(); audio.consume(sim, 0); }).not.toThrow();
+    expect(() => { audio.unlock(); audio.tap('pick'); audio.comms('move', 'numerics'); audio.baseAlarm(); audio.setMuted(true); sim.step(); audio.consume(sim, 0); }).not.toThrow();
     expect(audio.muted).toBe(true);
   });
 });

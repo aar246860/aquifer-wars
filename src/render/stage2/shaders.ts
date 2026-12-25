@@ -66,6 +66,8 @@ void main() {
     float beat = floor(time * 12.), band = floor(w.y / 7.), q = hash(vec2(band * .37 + 3., beat * .61)), off = (2. + k.w * 4.) * px.x * 1.6; if (q > 1. - .45 * k.w) u.x += (hash(vec2(beat, band)) - .5) * 19. * k.w * px.x;
     float jump = (hash(vec2(beat, 7.)) - .5) * 5. * k.w * px.x; ghost = vec3(cover(u + vec3(off + jump, 0., 0.)), cover(u + vec3(0., off * 1.4, 0.)), cover(u - vec3(off - jump, 0., 0.))); haze = max(ghost.r, max(ghost.g, ghost.b)) * (.5 + .25 * k.w); }
   vec4 a = texture(A, u); a.a = cover(u); float c = a.a, rim = 0., wide = k.y < 0. ? 2.6 : 1.;
+  // At -2 and below: the faction in the whole part, the strength of the light behind the point.
+  float some = -k.y - 2., glow = some < 0. ? 1. : fract(some); vec3 line = some < 0. ? vec3(.12, 1., .55) : mix(${HOLO}[int(some)], vec3(1.), glow * glow) * glow * 1.6;
   // One dark px around everything: what keeps a unit legible on any ground. Below zero it is a line of light instead.
   if (c < .95 && k.y != 0.) { vec2 d = px * wide; rim = max(max(cover(u + vec3(d.x, 0., 0.)), cover(u - vec3(d.x, 0., 0.))), max(cover(u + vec3(0., d.y, 0.)), cover(u - vec3(0., d.y, 0.)))) * min(1., abs(k.y)); }
   if (k.z > .5 && k.z < 1.5) {
@@ -73,7 +75,7 @@ void main() {
     oA = vec4(tint * .03, all); oN = vec4(.5, .5, 1., all); oE = vec4(tint * (rim * (1. - c) * .9 + c * (.1 + l * 1.3) * scan), all); oM = vec4(0., 1., f.z / 85., all); return; }
   float edge = max(rim * .82, haze), all = max(c, edge) * f.w; if (all < .02) discard;
   float body = c / max(max(c, edge), .001); vec4 b = texture(B, u), s = texture(S, u); vec3 e = texture(E, u).rgb; e *= e * (e * .305 + .682) + .0125;
-  vec2 n = (b.xy * 255. - 128.) / 127.; vec3 side = ghost * vec3(.9, .5, 1.) * haze + (k.y < 0. ? vec3(.12, 1., .55) * rim : vec3(0.));
+  vec2 n = (b.xy * 255. - 128.) / 127.; vec3 side = ghost * vec3(.9, .5, 1.) * haze + (k.y < 0. ? line * rim : vec3(0.));
   if (k.z > 1.5 && k.z < 2.5) e += vec3(1., .85, .5) * smoothstep(3.5, 0., w.y - k.w);
   oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * 1.06, 1.), body), all); oN = vec4(vec3(n, sqrt(max(0., 1. - dot(n, n)))) * .5 + .5, all); oE = vec4((e * f.y + vec3(1., .97, .9) * f.x * .9) * body + side * (1. - body), all); oM = vec4(b.b * body, s.b, (s.g * 127.5 + f.z) / 85., all);
 }`;
