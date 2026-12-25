@@ -2,7 +2,7 @@
 .shell.watching { height: 100dvh; grid-template-rows: 52px minmax(0, 1fr) 108px; touch-action: manipulation; }
 .watching .field canvas { touch-action: none; }
 
-.watch-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); background: var(--ink); border-bottom: 2px solid var(--ink); gap: 2px; }
+.watch-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); background: var(--ink); border-bottom: 2px solid var(--ink); gap: var(--sp-4); }
 .watch-side, .watch-water { display: flex; align-items: center; gap: var(--sp-16); padding: 0 var(--sp-12); background: var(--base); box-shadow: inset 0 1px 0 var(--edge); min-width: 0; }
 .watch-side { justify-content: space-between; --side: #5BF0E2; }
 .watch-side[data-side='1'] { flex-direction: row-reverse; --side: #FF6A3D; }
@@ -35,7 +35,7 @@
 .watch-deck .info { padding-block: var(--sp-8); }
 .watch-deck .info-body:has(> .facts) { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--sp-16); }
 .watch-deck .info-body > .facts { flex: 1 1 240px; max-width: 360px; }
-.watch-deck .info-body > .facts { gap: 2px; }
+.watch-deck .info-body > .facts { gap: 0; }
 .watch-deck .info-body > .stats { flex: 0 1 280px; gap: 0 var(--sp-16); font-size: 13px; line-height: 1.4; }
 .watch-deck .facts .status { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .watch-controls { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); padding: var(--sp-8); grid-auto-rows: 40px; align-content: center; gap: var(--sp-8); }
@@ -76,7 +76,7 @@
   .watch-side .watch-ace dd { font-size: 12px; }
   .watch-track { bottom: -2px; height: 2px; }
   .watch-ace dt { flex: none; }
-  .watch-deck { grid-template-columns: auto minmax(0, 1fr); gap: 2px; }
+  .watch-deck { grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4); }
   .watch-controls > .watch-button { grid-column: span 4; }
   .watch-speeds { grid-column: span 8; }
   .watch-controls > .watch-scene { grid-column: 1 / -1; }
@@ -105,7 +105,7 @@
 }
 @media (max-width: 899px) and (orientation: portrait), (max-height: 560px) and (orientation: landscape) {
   .watch-deck .info { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 10px); max-width: 440px; border: 2px solid var(--ink); }
-  .watching .messages { bottom: auto; top: 12px; padding: 0 60px; }
+  .watching .messages { bottom: auto; top: 12px; left: 60px; right: 60px; }
   .watching .msg { font-size: 14px; }
   .watch-deck .info[data-empty='true'] { display: none; }
   .watch-deck .info-body > .stats { display: none; }
