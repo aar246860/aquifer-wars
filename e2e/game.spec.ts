@@ -466,6 +466,8 @@ test('numerics by hand: mine, server, foundry, deploy with D, repair with R, imp
   await page.keyboard.down('d'); await page.waitForTimeout(250); await page.keyboard.up('d');
   expect(await cam()).toBeGreaterThan(from + 60);
   await page.keyboard.press('Space');
+  // The scroll glides out. Clicks of a machine during that time come down on nearly the same spot of the screen, which is a double click.
+  await page.waitForFunction(() => { const w = window as unknown as { last?: number }, x = window.__AW__.camX, still = w.last === x; w.last = x; return still; }, undefined, { polling: 100 });
 
   const rovers = await page.evaluate(() => [...window.__AW__.sim.units.values()].filter((u) => u.owner === 0).map((u) => u.id));
   expect(rovers.length).toBe(5);

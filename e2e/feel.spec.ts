@@ -101,7 +101,9 @@ test('a well that is looked at keeps a ring, and everybody selected shows a bar'
   await page.mouse.click(f.well.x, f.well.y);
   expect(await page.evaluate(() => (window.__AW__ as unknown as { view(): { resource: number } }).view().resource)).toBe(f.well.id);
   const bars = await page.evaluate((ids) => {
-    const g = window.__AW__ as unknown as { renderer: { bars(...a: unknown[]): unknown[] }; sim: { units: Map<number, { x: number; y: number }> }; view(): object; select(i: number[]): void }, c = document.createElement('canvas').getContext('2d'), units = ids.map((i) => g.sim.units.get(i)!);
+    const g = window.__AW__ as unknown as { renderer: { bars(...a: unknown[]): unknown[] }; sim: { units: Map<number, { x: number; y: number; hp: number; maxHp: number; heat: number }> }; view(): object; select(i: number[]): void }, c = document.createElement('canvas').getContext('2d'), units = ids.map((i) => g.sim.units.get(i)!);
+    // Whoever has been hit or has fired shows a bar without being selected.
+    for (const u of units) { u.hp = u.maxHp; u.heat = 0; }
     const count = () => g.renderer.bars(c, g.sim, { ...g.view(), hover: 0 }, units, [], (k: { x: number }) => k.x, (k: { y: number }) => k.y).length;
     g.select([]); const none = count(); g.select(ids);
     return [none, count()];
