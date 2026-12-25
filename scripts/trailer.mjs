@@ -327,14 +327,26 @@ async function agree(page, shot, name) {
 }
 
 /** On the upright film every word and face has to stay clear of what Instagram lays over it. Returns how far they reach. */
-const reach = { top: Infinity, right: 0, bottom: 0 };
+const reach = { top: Infinity, right: 0, bottom: 0 }, seen = { frames: 0, lines: 0 };
 async function clear(page, t) {
-  const boxes = await page.evaluate(() => [...document.querySelectorAll('.cap, .name, .kin, .said, .comms, .gauge, #title, #call, .plate, .ask')].flatMap((e) => (e.matches('.kin') ? [...e.querySelectorAll('b')] : [e])).filter((e) => e.offsetWidth > 0 && getComputedStyle(e).visibility !== 'hidden').map((e) => { const range = document.createRange(); range.selectNodeContents(e); const { top, right, bottom } = (e.id === 'call' || e.className === 'ask' ? range : e).getBoundingClientRect(); return { what: e.id || e.className || e.textContent, top, right, bottom, seen: Number(getComputedStyle(e).opacity) }; }));
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('.cap, .name, .kin, .said, .comms, .gauge, #title, #call, .plate, .ask')].flatMap((e) => (e.matches('.kin') ? [e.querySelector('.row')] : [e])).filter((e) => e.offsetWidth > 0 && getComputedStyle(e).visibility !== 'hidden').map((e) => { const range = document.createRange(); range.selectNodeContents(e); const { top, right, bottom } = (e.id === 'call' || e.className === 'ask' ? range : e).getBoundingClientRect(); return { what: e.id || e.className || e.textContent, top, right, bottom, seen: Number(getComputedStyle(e).opacity) }; }));
   for (const b of boxes) {
     if (b.seen < 0.02 || (b.what === 'title' || b.what === 'plate') && t < 38.7) continue;
     if (b.top < SAFE.top || b.right > SAFE.right || b.bottom > SAFE.bottom) throw new Error(`${t.toFixed(2)} s: ${JSON.stringify(b)} is outside the safe area`);
     reach.top = Math.min(reach.top, b.top); reach.right = Math.max(reach.right, b.right); reach.bottom = Math.max(reach.bottom, b.bottom);
   }
+}
+
+/** Every line of the English film is there as a whole in every frame, or not at all: no piece of it moves, fades or is cut off by itself, and
+ *  none stands while two shots are `torn` into each other. Returns how many lines were seen. */
+async function whole(page, t, torn) {
+  const lines = await page.evaluate(() => [...document.querySelectorAll('.kin, .said, .plate, .ask')].filter((e) => e.offsetWidth > 0 && Number(getComputedStyle(e).opacity) > 0).map((e) => {
+    const inside = [...e.querySelectorAll('*')].filter((x) => x.localName !== 'u'), box = (e.querySelector('.row') ?? e).getBoundingClientRect(), style = getComputedStyle(e), wide = new DOMMatrix(style.transform).a;
+    const loose = inside.some((x) => { const s = getComputedStyle(x); return x.style.opacity !== '' || x.style.transform !== '' || s.clipPath !== 'none' || s.maskImage !== 'none' || (s.overflow !== 'visible' && x.localName !== 'svg'); });
+    return { text: e.textContent.trim(), loose: loose || style.clipPath !== 'none' || inside.some((x) => x.localName === 'b'), wide, off: box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight };
+  }));
+  for (const l of lines) if (torn || l.loose || l.off || l.wide < 0.9599 || l.wide > 1.0301) throw new Error(`${t.toFixed(2)} s: "${l.text}" is not whole: ${JSON.stringify({ ...l, torn })}`);
+  return lines.length;
 }
 
 const picture = (page, type) => page.screenshot(type === 'png' ? { type } : { type, quality: 100 });
@@ -383,6 +395,7 @@ async function shoot(browser, base, name) {
       await advance(k / STEPS, show);
       if (!show) continue;
       if (upright) await clear(page, k / STEPS);
+      seen.lines += await whole(page, k / STEPS, k < Math.round(s.from * STEPS) + pre && pre > 0 || k >= Math.round(s.to * STEPS) - post && post > 0); seen.frames++;
       writeFileSync(file(i, k), await picture(page, 'jpeg'));
     }
     await agree(page, s, name);
@@ -584,5 +597,6 @@ try {
   await faces.close();
   await server.close();
 }
+if (seen.frames > 0) console.log(`${seen.frames} frames looked at, ${seen.lines} lines of words in them, every one whole`);
 if (reach.bottom > 0) console.log(`words and faces of the upright film: from ${reach.top.toFixed(0)} down to ${reach.bottom.toFixed(0)} px, right edge ${reach.right.toFixed(0)} px`);
 console.log(`${((Date.now() - began) / 1000).toFixed(0)} s`);

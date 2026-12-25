@@ -1,22 +1,24 @@
 /** What the recorder of the English film runs inside its pages: the words over the picture, and the transitions between two of them. */
 
-/** One line of words at a time, every letter thrown in on a spring that overshoots, like the recoil of a gun; faces, gauges, and the title. */
+/** One line of words at a time, faces, gauges, and the title. Words always come whole: a line fades in as one piece while it grows from
+ *  96 to 100 percent, so that a frame of the film, wherever it is stopped, never shows a part of a word. */
 export const OVERLAY_EN = ({ upright, bottom, captions, intros, color, flashes, title, call, labels }) => {
   const layer = document.createElement('div'), clamp = (k) => Math.max(0, Math.min(1, k)), smooth = (k) => { const c = clamp(k); return c * c * (3 - 2 * c); };
   layer.id = 'words'; document.body.append(layer);
   document.documentElement.classList.add('en'); document.documentElement.dataset.shape = upright ? 'upright' : 'wide';
   const add = (cls, html = '') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; layer.append(e); return e; };
   const spring = (t) => (t <= 0 ? 0 : t < 0.12 ? 1.08 * (1 - (1 - t / 0.12) ** 3) : t < 0.25 ? 1.08 - 0.08 * smooth((t - 0.12) / 0.13) : 1);
+  /** How far a line has come in, `s` seconds after its first moment. */
+  const come = (s) => ({ seen: smooth((s + 1 / 60) / 0.2), size: 0.96 + 0.04 * smooth(s / 0.32) });
   const spell = (e, text, widest, most) => {
-    const row = document.createElement('span'); row.className = 'row'; e.append(row);
-    for (const word of text.split(' ')) { const w = document.createElement('span'); w.className = 'word'; for (const l of word) { const s = document.createElement('b'); s.textContent = l; w.append(s); } row.append(w); }
+    const row = document.createElement('span'); row.className = 'row'; row.textContent = text; e.append(row);
     e.style.fontSize = '100px'; e.style.fontSize = `${Math.min(most, Math.floor((widest / 1.04 / row.offsetWidth) * 100))}px`;
     const bar = document.createElement('u'); e.append(bar);
-    return { letters: [...row.querySelectorAll('b')], bar };
+    return { bar };
   };
   const line = (c, cls, tint, widest, most) => { const e = add(cls); e.style.setProperty('--c', color[tint]); return { ...c, e, ...spell(e, c.text, widest, most) }; };
-  const words = [...captions.map((c) => line(c, `kin${c.low ? ' low' : ''}`, c.of ?? 'plain', upright ? 880 : 1500, upright ? 150 : 132)), ...intros.map((c) => line({ ...c, from: c.show + 0.1 }, 'kin tag', c.faction, upright ? 880 : 1100, upright ? 150 : 120))];
-  const said = intros.map((c) => { const e = add('said', c.said); e.style.setProperty('--c', color[c.faction]); return { ...c, e, from: c.show + 0.25 }; });
+  const words = [...captions.map((c) => line(c, `kin${c.low ? ' low' : ''}`, c.of ?? 'plain', upright ? 880 : 1500, upright ? 150 : 132)), ...intros.map((c) => line({ ...c, from: c.show + 0.1, to: c.off ?? c.to }, 'kin tag', c.faction, upright ? 880 : 1100, upright ? 150 : 120))];
+  const said = intros.map((c) => { const e = add('said', c.said); e.style.setProperty('--c', color[c.faction]); return { ...c, e, from: c.show + 0.25, to: c.off ?? c.to }; });
   const scrim = title ? add('scrim') : null, plate = title ? add('plate', title.plate) : null, ask = title ? add('ask', call) : null, flash = add('flash'), night = title ? add('night') : null, face = document.querySelector('.comms'), gauges = [];
   // Labels on the battlefield are written on canvases. What is not in the list and not in English is left out, and reported.
   const proto = CanvasRenderingContext2D.prototype, say = (s) => labels[s] ?? (/[　-鿿＀-￯]/.test(s) ? ((window.__film.foreign = s), '') : s);
@@ -25,21 +27,20 @@ export const OVERLAY_EN = ({ upright, bottom, captions, intros, color, flashes, 
     const during = (c) => t >= c.from - 1e-6 && t < c.to - 1e-6;
     for (const w of words) {
       const on = during(w); w.e.style.display = on ? '' : 'none'; if (!on) continue;
-      const out = clamp((w.to - t) / 0.1);
-      w.e.style.opacity = out; w.e.style.transform = `translateX(${Math.round((out - 1) * 36)}px)`;
-      w.letters.forEach((l, i) => { const at = t - w.from - i / 60, s = spring(at); l.style.transform = `translateY(${(1 - s) * 55}%) scale(${0.4 + 0.6 * s})`; l.style.opacity = clamp(at / 0.04); });
-      w.bar.style.transform = `scaleX(${spring((t - w.from) * 0.8) / 1.08})`;
+      const { seen, size } = come(t - w.from);
+      w.e.style.opacity = seen * clamp((w.to - t) / 0.1); w.e.style.transform = `scale(${size})`;
+      w.bar.style.transform = `scaleX(${smooth((t - w.from) / 0.32)})`;
     }
-    for (const s of said) { s.e.style.display = during(s) ? '' : 'none'; s.e.style.opacity = smooth((t - s.from) / 0.12) * clamp((s.to - t) / 0.1); }
+    for (const s of said) { s.e.style.display = during(s) ? '' : 'none'; const { seen, size } = come(t - s.from); s.e.style.opacity = seen * clamp((s.to - t) / 0.1); s.e.style.transform = `scale(${size})`; }
     const who = intros.find((c) => t >= c.show - 1e-6 && t < c.to - 1e-6);
     face.style.display = who ? 'block' : 'none';
     if (who) { const s = spring(t - who.show); face.style.borderColor = color[who.faction]; face.style.transform = `scale(${0.7 + 0.3 * s})`; face.style.opacity = clamp((t - who.show) / 0.05) * clamp((who.to - t) / 0.1); }
     // White for two frames of the upright film, then gone.
     flash.style.opacity = Math.max(0, ...flashes.map((f) => { const s = t - f; return s < -1e-6 ? 0 : (s < 1 / 15 - 1e-6 ? 0.8 : 0.5 * Math.exp(-(s - 1 / 15) / 0.06)) * (f === title?.from ? 1 : 0.5); }));
     if (title) {
-      const s = t - title.from, last = t - flashes.at(-1), pulse = last >= 0 ? Math.exp(-last / 0.22) : 0, a = spring(s - 1.2);
-      plate.style.transform = `scale(${s < 0.12 ? 1.5 - 0.56 * (1 - (1 - s / 0.12) ** 3) : 0.94 + 0.06 * smooth((s - 0.12) / 0.13) + 0.03 * pulse})`; plate.style.opacity = clamp(s / 0.05);
-      ask.style.transform = `scale(${0.6 + 0.4 * a})`; ask.style.opacity = clamp((s - 1.2) / 0.06);
+      const s = t - title.from, last = t - flashes.at(-1), pulse = last >= 0 ? Math.exp(-last / 0.22) : 0, name = come(s), a = come(s - 1.2);
+      plate.style.transform = `scale(${name.size + 0.03 * pulse * smooth(s - 1)})`; plate.style.opacity = name.seen;
+      ask.style.transform = `scale(${a.size})`; ask.style.opacity = s < 1.2 ? 0 : a.seen;
       scrim.style.opacity = 1 - 0.35 * pulse; night.style.opacity = smooth((t - (title.to - 0.35)) / 0.33);
     }
     const g = window.__AW__, zoom = g.camera.now;
@@ -55,9 +56,9 @@ export const OVERLAY_EN = ({ upright, bottom, captions, intros, color, flashes, 
 
 export const STYLE_EN = `
   .kin, .said { position: absolute; white-space: nowrap; color: #fff; } .kin { font-weight: 700; font-stretch: 85%; line-height: 1.08; transform-origin: 0 50%; text-shadow: 0 0 6px #000, 0 4px 14px #000d, 0 0 34px #000b; }
-  .kin .row { display: inline-flex; gap: .26em; padding: 0 .03em; } .kin .word { display: inline-flex; } #words .kin b { display: inline-block; transform-origin: 50% 90%; }
+  .kin .row { display: inline-block; word-spacing: .04em; padding: 0 .03em; }
   .kin u { display: block; height: .085em; margin-top: .07em; background: var(--c); transform-origin: 0 50%; box-shadow: 0 0 18px #000a; } .kin.tag { color: var(--c); }
-  .said { font-size: 44px; font-weight: 600; line-height: 1.2; white-space: normal; background: #0a0e12d0; border-left: 6px solid var(--c); padding: 12px 22px 14px 18px; }
+  .said { transform-origin: 0 50%; font-size: 44px; font-weight: 600; line-height: 1.2; white-space: normal; background: #0a0e12d0; border-left: 6px solid var(--c); padding: 12px 22px 14px 18px; }
   .scrim, .night { position: absolute; inset: 0; } .night { background: #000; } .plate, .ask { position: absolute; } .plate svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 12px 30px #000d); }
   .ask { text-align: center; white-space: nowrap; font-weight: 700; color: #F4CD5C; letter-spacing: 1px; text-shadow: 0 0 8px #000, 0 3px 14px #000; }
   [data-shape=upright] .kin { left: 65px; top: 290px; font-stretch: 75%; } [data-shape=upright] .plate { left: 85px; top: 830px; width: 845px; } [data-shape=upright] .ask { left: 65px; width: 885px; top: 1090px; font-size: 41px; }

@@ -44,7 +44,7 @@ export const SHOTS = [
   { from: 38.4, to: LENGTH, title: true, url: 'seed=11&faction=analyticals&opponent=numerics', stage: 'finale', start: 1.4, speed: 0.7, see: [[[664, 1036], [664, 1026]], [[664, 912], [664, 904]]], zoom: [2.35, 2.7], loud: -17 },
 ];
 
-/** One line at a time. Every letter lands by itself. `low`: at the lower right of the wide film, where the wells are not. */
+/** One line at a time, every word whole from its first frame. No line stands while one shot turns into the next. `low`: at the lower right of the wide film, where the wells are not. */
 export const CAPTIONS = [
   { from: 0.3, to: 1.4, text: 'ONE AQUIFER.' },
   { from: 1.5, to: 2.95, text: 'FOUR WAYS TO WIN.' },
@@ -58,9 +58,10 @@ export const CAPTIONS = [
   { from: 33.7, to: 35.9, of: 'stochastics', text: 'ENKF: SEE EVERYTHING' },
 ];
 
-/** The face, the name, and what is said. The voice begins `lead` before the cut, whatever silence the recording opens with. */
+/** The face, the name, and what is said. The voice begins `lead` before the cut, whatever silence the recording opens with.
+ *  `off`: the words have gone by then, before the picture is torn away. */
 export const INTROS = [
-  { from: 9.6, to: 13.2, show: 9.9, faction: 'analyticals', text: 'THE ANALYTICALS', said: 'Theis vanguard, standing by.', line: 'line-ready-1', lead: 0.2, rank: 'line', subject: 'theis' },
+  { from: 9.6, to: 13.2, show: 9.9, off: 13, faction: 'analyticals', text: 'THE ANALYTICALS', said: 'Theis vanguard, standing by.', line: 'line-ready-1', lead: 0.2, rank: 'line', subject: 'theis' },
   { from: 13.2, to: 16.8, show: 13.4, faction: 'numerics', text: 'THE NUMERICS', said: 'Fine mesh, hit it!', line: 'tactical-attack-2', lead: 0.2, rank: 'tactical', subject: 'mesh' },
   { from: 16.8, to: 20.4, show: 16.8, faction: 'agents', text: 'THE AGENTS', said: 'Ninety-nine percent confident.', line: 'line-ready-3', lead: 0.2, rank: 'line', subject: 'blackbox' },
   { from: 20.4, to: 24, show: 20.4, faction: 'stochastics', text: 'THE STOCHASTICS', said: 'Swarms, gather.', line: 'line-ready-1', lead: 0.2, up: 1.5, rank: 'line', subject: 'swarm' },
