@@ -13,6 +13,7 @@ import { chapterOf } from '../src/ui/shell/TitleScreen';
 import { answer } from '../src/ui/shell/faces';
 import { actOf } from '../src/ui/shell/stage/acts';
 import { FINEST, courant, refine, well } from '../src/ui/shell/telemetry';
+import { WELL, drawdown, equipotential, estimate, kriging, network, streamline, theis, variogram } from '../src/ui/shell/telemetry.models';
 
 /** Width and height of a WebP, whichever of its three kinds it is. */
 function sizeOf(path: string): [number, number] {
@@ -31,17 +32,22 @@ describe('pictures of the shell', () => {
       expect(sizeOf(`assets/shell/${file}`), file).toEqual([rule![1], rule![2]]);
       expect(statSync(`assets/shell/${file}`).size, file).toBeLessThanOrEqual(rule![3] * 1024);
     }
+    for (const f of ['analyticals', 'numerics', 'agents', 'stochastics']) for (const name of [`stage-${f}`, `result-${f}-won`, `result-${f}-lost`]) expect(readdirSync('assets/shell')).toContain(`${name}.webp`);
     expect(readdirSync('assets/shell/beta')).toEqual(['cover.webp']);
     expect(statSync('assets/shell/beta/cover.webp').size).toBeLessThan(60 * 1024);
   });
   it('heroes stay within their budget and have every bone that moves them', () => {
+    let all = 0;
+    expect(readdirSync('assets/stage').sort()).toEqual(['agents.hero', 'analyticals.hero', 'numerics.hero', 'stochastics.hero']);
     for (const file of readdirSync('assets/stage')) {
       const faction = file.split('.')[0] as FactionId, packed = readFileSync(`assets/stage/${file}`), data = unpack(new Uint8Array(gunzipSync(packed)));
+      all += packed.length;
       expect(packed.length).toBeLessThan(720 * 1024);
       expect(data.triangles).toBeLessThan(95_000);
       const bones = new Set(data.bones.map(([name]) => name)), act = actOf(faction, true);
       for (const t of [0, 1.7, 40]) for (const on of [0, 0.5, 1]) for (const [name, turn] of Object.entries(act(t, on, t, [1, -1]).pose)) { expect(bones.has(name), name).toBe(true); expect(turn.every((v) => Number.isFinite(v) && Math.abs(v) < 1.6)).toBe(true); }
     }
+    expect(all).toBeLessThan(2.9 * 1024 * 1024);
   });
 });
 
@@ -61,6 +67,46 @@ describe('instruments of the rig walker', () => {
       expect(cfl).toBeLessThanOrEqual(1);
       if (halvings > 0) expect(cfl).toBeGreaterThan(0.5);
     }
+  });
+});
+
+describe('instruments of the other three', () => {
+  it('the well function has the values of the printed table, and both ways to it meet', () => {
+    for (const [u, w] of [[1e-4, 8.6332], [0.01, 4.0379], [0.1, 1.8229], [1, 0.2194], [2, 0.0489], [5, 0.001148]]) expect(theis(u) / w).toBeCloseTo(1, 3);
+    expect(theis(1 + 1e-9)).toBeCloseTo(theis(1), 7);
+  });
+  it('the flow net is one: heads are equal along a circle, stream lines cross it at right angles and end in the well', () => {
+    const n = 16, head = (x: number, y: number): number => Math.log(Math.hypot(x + WELL, y) / Math.hypot(x - WELL, y));
+    for (let j = 1; j < 9; j++) { const c = equipotential(j, n); for (const a of [0, 1, 2.5, 4]) expect(head(c.x + c.r * Math.cos(a), c.r * Math.sin(a))).toBeCloseTo((2 * Math.PI * j) / n, 9); }
+    for (let j = 0; j < n; j++) {
+      const line = streamline(j, n, 200), [[x0], [ex, ey]] = [line[0], line.at(-1)!];
+      expect(x0).toBeCloseTo(0, 9);
+      expect(Math.hypot(ex - WELL, ey)).toBeLessThan(0.03);
+      // Along the line the head falls as fast as it can: the way is that of the gradient.
+      const [a, m, b] = [line[59], line[60], line[61]], e = 1e-5, gx = (head(m[0] + e, m[1]) - head(m[0] - e, m[1])) / 2 / e, gy = (head(m[0], m[1] + e) - head(m[0], m[1] - e)) / 2 / e, dx = b[0] - a[0], dy = b[1] - a[1];
+      expect((gx * dx + gy * dy) / Math.hypot(gx, gy) / Math.hypot(dx, dy)).toBeCloseTo(1, 4);
+    }
+  });
+  it('the network answers well where it was taught, badly elsewhere, and its trust says so', () => {
+    const inside: number[] = [], outside: number[] = [];
+    for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+      const r = 0.1 + 0.13 * i, t = 0.1 + 0.13 * j, q = network(r, t), known = r >= 0.3 && r <= 1 && t >= 0.3 && t <= 1;
+      expect(q.truth).toBe(drawdown(r, t));
+      if (known) { inside.push(Math.abs(q.says - q.truth)); expect(q.trust).toBeGreaterThan(0.9); } else if (q.trust < 0.5) outside.push(Math.abs(q.says - q.truth));
+    }
+    const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length;
+    expect(Math.max(...inside)).toBeLessThan(0.08);
+    expect(outside.length).toBeGreaterThan(10);
+    expect(mean(outside)).toBeGreaterThan(5 * mean(inside));
+  });
+  it('kriging is exact at a borehole, its weights add up to one, and every new hole lowers the variance', () => {
+    const { holes } = kriging(0), at = estimate(holes, holes[2]);
+    expect(at.variance).toBeCloseTo(0, 9);
+    expect(at.weights[2]).toBeCloseTo(1, 9);
+    expect(estimate(holes, [0.3, 0.8]).weights.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
+    expect([variogram(0), variogram(2)]).toEqual([0, 1]);
+    for (let i = 1; i < 10; i++) { expect(kriging(i).holes).toHaveLength(holes.length + i); expect(kriging(i).mean).toBeLessThan(kriging(i - 1).mean); }
+    expect(kriging(10)).toBe(kriging(0));
   });
 });
 

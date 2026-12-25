@@ -3,6 +3,8 @@ import { layoutIsSound, open, shot, test, toVersus } from './helpers';
 
 const GPU = !!process.env.AW_GPU;
 const SIDES = ['analyticals', 'numerics', 'agents', 'stochastics'] as const;
+/** Who stands on the stage for each side. */
+const GROUP: Record<(typeof SIDES)[number], string> = { analyticals: 'Theis 尖兵', numerics: '重裝鑽機組', agents: '黑盒代理機', stochastics: '克利金潛伏者' };
 const stage = (page: Page) => page.getByTestId('stage');
 /** Plays on until one side gives up. */
 const end = (page: Page, loser: 0 | 1, seconds = 90) => page.evaluate(([who, ticks]) => { const g = window.__AW__; g.fastForward(ticks); g.sim.issue({ c: 'resign', player: who as 0 | 1 }); g.fastForward(48); }, [loser, seconds * 24]);
@@ -60,19 +62,24 @@ test('stage: the four sides by mouse and by keyboard, and nothing stays on the c
   await open(page);
   await toVersus(page);
   await expect(stage(page)).toHaveAttribute('data-live', String(GPU), { timeout: 20_000 });
-  await page.getByTestId('faction-numerics').click();
-  await expect(page.getByTestId('telemetry')).toContainText('重裝鑽機組');
-  await page.waitForTimeout(1800);
-  await shot(page, 'l1-stage-numerics');
-  if (GPU) {
-    const m = await page.evaluate(() => { const s = window.__STAGE__!; return { mb: s.memory / 1e6, at: s.place('numerics'), chosen: s.chosen }; });
+  for (const [f, group] of Object.entries(GROUP) as [(typeof SIDES)[number], string][]) {
+    await page.getByTestId(`faction-${f}`).click();
+    await expect(page.getByTestId('telemetry')).toContainText(group);
+    await page.waitForTimeout(1800);
+    // Its instrument draws, and goes on drawing.
+    const drawn = () => page.locator('.telemetry-mesh').evaluate((c) => (c as HTMLCanvasElement).toDataURL()), before = await drawn();
+    await expect.poll(drawn).not.toBe(before);
+    await shot(page, `l2-stage-${f}`);
+    if (!GPU) continue;
+    const m = await page.evaluate((id) => { const s = window.__STAGE__!; return { mb: s.memory / 1e6, at: s.place(id), chosen: s.chosen }; }, f);
     expect(m.mb).toBeGreaterThan(20);
     expect(m.mb).toBeLessThan(80);
-    expect(m.chosen).toBe('numerics');
+    expect(m.chosen).toBe(f);
     // The ring on the picture is where its name stands on the page.
-    const name = (await page.getByTestId('faction-numerics').boundingBox())!, box = (await stage(page).boundingBox())!;
+    const name = (await page.getByTestId(`faction-${f}`).boundingBox())!, box = (await stage(page).boundingBox())!;
     expect(Math.abs(name.x + name.width / 2 - (box.x + m.at.x * box.width))).toBeLessThan(12);
   }
+  await page.getByTestId('faction-numerics').click();
   // On the stage the arrows go from one to the next; the button for the start keeps the focus.
   await page.getByTestId('start').focus();
   await page.keyboard.press('ArrowRight');
@@ -117,30 +124,32 @@ test('whoever is chosen answers with one recording, and only that one is fetched
   expect(asked).toEqual(['numerics/tactical-ready-1']);
 });
 
-for (const [name, loser] of [['won', 1], ['lost', 0]] as const) test(`result, ${name}: its picture, and the water of the whole match`, async ({ page }) => {
-  await open(page, 'debug&seed=4&faction=numerics&opponent=analyticals');
+for (const f of SIDES) for (const [name, loser] of [['won', 1], ['lost', 0]] as const) test(`result, ${f} ${name}: its picture, and the water of the whole match`, async ({ page }) => {
+  await open(page, `debug&seed=4&faction=${f}&opponent=${f === 'numerics' ? 'analyticals' : 'numerics'}`);
   await end(page, loser, 150);
   await expect(page.getByTestId('ending')).toHaveAttribute('data-picture', 'true');
   const plate = page.locator('.ending-plate');
   await expect.poll(() => plate.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBe(1920);
-  expect(await plate.getAttribute('src')).toContain(`result-numerics-${name}`);
+  expect(await plate.getAttribute('src')).toContain(`result-${f}-${name}`);
   const water = page.getByTestId('water');
   await expect(water).toContainText('含水層總抽水量（雙方合計）');
   await expect(water).toContainText('Total Aquifer Extraction (Combined)');
   expect(await page.evaluate(() => window.__AW__.getSnapshot().hydro.drawn)).toBeGreaterThan(50);
   await page.waitForTimeout(1500);
   await layoutIsSound(page);
-  await shot(page, `l1-result-${name}`);
+  await shot(page, `l2-result-${f}-${name}`);
   // A rematch counts from the beginning.
   await page.getByTestId('again').click();
   expect(await page.evaluate(() => window.__AW__.getSnapshot().hydro.drawn)).toBeLessThan(50);
 });
 
-test('result of a side that has no picture yet stands on a plain sheet in its colour', async ({ page }) => {
+test('result whose picture is missing stands on a plain sheet in the colour of the side', async ({ page }) => {
+  await page.route('**/result-agents-won*', (r) => (r.request().resourceType() === 'image' ? r.abort() : r.continue()));
   await open(page, 'debug&seed=4&faction=agents');
   await end(page, 1, 20);
   await expect(page.getByTestId('ending')).toHaveAttribute('data-picture', 'false');
   await expect(page.locator('.ending-plate')).toHaveCount(0);
+  await expect(page.getByTestId('water')).toContainText('Total Aquifer Extraction (Combined)');
   await layoutIsSound(page);
   await shot(page, 'l1-result-plain');
 });

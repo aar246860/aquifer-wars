@@ -14,7 +14,7 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 
 | 指令 | 用途 |
 | --- | --- |
-| `npm run dev` | 開發伺服器，http://localhost:5188 |
+| `npm run dev` | 開發伺服器，http://localhost:5188；同時開兩份工作目錄時，用環境變數 `AW_PORT` 換埠，測試與算圖工具也跟著換 |
 | `npm test` | Vitest：引擎、戰鬥、AI、間距與素材規則 |
 | `npm run e2e` | Playwright 1280×800，截圖存於 `artifacts/screenshots/` |
 | `npm run build` | 型別檢查並輸出 `dist/` |
@@ -22,9 +22,9 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `node scripts/balance.mjs 101-108,201-208,301-308 balance` | 電腦對電腦的平衡統計，三批種子共 864 場：四派所有對陣、三張地圖、先後手互換 |
 | `node scripts/cover.mjs` | 產生 1200×630 分享圖 `artifacts/cover.png`。場景是 `scripts/cover.glsl`，由顯示卡即時繪製，不用外部圖片，也不放進遊戲 |
 | `node scripts/trailer.mjs` | 產生 43.2 秒宣傳片與封面圖：直式 `artifacts/trailer-reels-9x16.mp4`、橫式 `artifacts/trailer-landscape-16x9.mp4`。在真實遊戲中逐格錄製，分鏡、字幕與語音時刻在 `scripts/trailer.shots.mjs`。只重混聲音加 `--sound`，只看某幾秒加 `--stills 1.2,30`；需要 ffmpeg |
-| `node scripts/trailer.mjs --lang=en` | 英文版宣傳片，2.5D 畫面：`artifacts/trailer-en-reels-9x16.mp4`、`trailer-en-landscape-16x9.mp4` 與兩張封面。分鏡在 `scripts/trailer.shots.en.mjs`。`--from 9 --to 14` 只重錄其中幾個鏡頭，`--draft` 用顯示卡試剪。先執行一次 `node scripts/stage2/bake.mjs "" "" artifacts/trailer/atlas 3` 可換成 3 倍圖集，畫面較銳利 |
-| `node scripts/shell.mjs cover\|stage\|numerics-won\|numerics-lost` | 重新算封面、選角備用圖與結算圖，寫入 `assets/shell/`（檔名、尺寸與替換方式見該處的 SOURCES.md）；除封面外需要先開 `npm run dev` |
-| `node scripts/busts/bake.mjs hero-numerics` | 重新雕塑選角舞台的大型角色，寫入 `assets/stage/`；每尊上限 720 KB |
+| `node scripts/trailer.mjs --lang=en` | 英文版宣傳片，2.5D 畫面：`artifacts/trailer-en-reels-9x16.mp4`、`trailer-en-landscape-16x9.mp4` 與兩張封面。分鏡在 `scripts/trailer.shots.en.mjs`。`--from 9 --to 14` 只重錄其中幾個鏡頭，`--draft` 用顯示卡試剪。字幕一律整行淡入並由 96% 放大到 100%，錄製時逐格檢查，畫面上不會出現半個單字。先執行一次 `node scripts/stage2/bake.mjs "" "" artifacts/trailer/atlas 3` 可換成 3 倍圖集，畫面較銳利 |
+| `node scripts/shell.mjs cover\|stage\|<派系>-won\|<派系>-lost` | 重新算封面、選角備用圖與四派結算圖，寫入 `assets/shell/`（檔名、尺寸與替換方式見該處的 SOURCES.md）；除封面外需要先開 `npm run dev` |
+| `node scripts/busts/bake.mjs hero-<派系>` | 重新雕塑選角舞台的大型角色，寫入 `assets/stage/`；每尊上限 720 KB，四尊合計 2.9 MB。造型在 `scripts/busts/figures/hero-<派系>.mjs` |
 | `node scripts/busts/bake.mjs [角色名…] [--fast]` | 重新雕塑 3D 頭像（共 16 尊），寫入 `assets/busts/`；每尊上限 384 KB |
 | `node scripts/busts/look.mjs <埠> <輸出.jpg> <角色,…> [狀態,…]` | 產生指定角色的檢視圖，需開發伺服器與顯示卡 |
 | `node scripts/busts/table.mjs [放 ref-<角色>.jpg 的資料夾]` | 產生 16 尊「角色 × 狀態」對照表 `artifacts/portraits-table-<派系>.jpg`，需開發伺服器與顯示卡 |
