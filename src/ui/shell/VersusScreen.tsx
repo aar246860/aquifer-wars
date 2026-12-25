@@ -5,7 +5,7 @@ import { DIFFICULTIES, FACTIONS, MAPS, choose, type Difficulty, type MapId } fro
 import { FACE, answer } from './faces';
 import { Painted, Tools } from './parts';
 import { StageView } from './StageView';
-import { paintMesh } from './telemetry';
+import { INSTRUMENT } from './telemetry';
 
 /** Choice of sides, opponent and ground before a match. The rings are plain radio buttons, so the keyboard works as well. */
 export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
@@ -45,7 +45,7 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
         <aside key={faction} className={`telemetry ${faction}`} data-testid="telemetry">
           <h2>{FACE[faction].who}</h2>
           <p>「{answer(faction).text}」</p>
-          {faction === 'numerics' && <Painted className="telemetry-mesh" paint={paintMesh} />}
+          <Painted className="telemetry-mesh" paint={INSTRUMENT[faction]} />
         </aside>
         {hud.setupNote && <p className="setup-note" role="status" data-testid="setup-note">{hud.setupNote}</p>}
       </div>
