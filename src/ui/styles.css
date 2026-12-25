@@ -262,4 +262,14 @@ button.slot:hover { background: #4A2622; }
 .result thead th { color: #B9C9CF; }
 .result td { font: 700 15px/1.4 var(--mono); }
 
+/* On a narrow window the numbers of a unit, or its queue, stand below its name instead of running under the group keys. */
+@media (max-width: 1239px) {
+  .info { padding-block: var(--sp-4); }
+  .info-body:has(> .facts) { flex-direction: column; align-items: stretch; justify-content: center; gap: var(--sp-4); }
+  .info-body > .facts { flex: none; max-width: none; }
+  .info-body > .stats { flex: none; gap: 0 var(--sp-16); justify-content: start; font-size: 12px; line-height: 1.35; }
+  .info-body > .queue { flex: none; }
+  .info-body > .facts:has(+ .queue) { gap: 0; }
+  .info-body > .facts h2 { line-height: 1.2; }
+}
 @media (prefers-reduced-motion: reduce) { .msg.alert, .bar.heat.hot .fill, .thumb-heat .hot { animation: none; } }

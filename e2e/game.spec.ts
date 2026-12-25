@@ -1192,3 +1192,16 @@ test('an easy match is chosen in the menu, plays easy and says so in its report'
   await open(page, /\?(\S+)/.exec(easy.report)![1] + '&debug');
   expect(await page.evaluate(() => { const g = window.__AW__ as unknown as { ai: { style: { army?: unknown } }; phase: string }; return [g.phase, !!g.ai.style.army]; })).toEqual(['playing', true]);
 });
+
+test('on a narrow window the numbers of a unit stay clear of the group keys', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await open(page, 'debug&seed=1&faction=stochastics&opponent=agents');
+  await page.evaluate(() => { const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === 0)!; g.select([g.sim.spawnUnit(0, 'lurker', h.x + 90, h.y + 90).id]); });
+  await expect(page.locator('.stats')).toContainText('相剋');
+  const m = await page.evaluate(() => {
+    const at = [...document.querySelectorAll('.info-body *')].map((e) => e.getBoundingClientRect());
+    return { right: Math.max(...at.map((r) => r.right)), bottom: Math.max(...at.map((r) => r.bottom)), keys: document.querySelector('.groups')!.getBoundingClientRect().left };
+  });
+  expect(m.right).toBeLessThanOrEqual(m.keys);
+  expect(m.bottom).toBeLessThanOrEqual(640);
+});
