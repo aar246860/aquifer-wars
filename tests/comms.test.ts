@@ -349,8 +349,8 @@ describe('lines and faces', () => {
     expect(said('analyticals')).toContain('請別派我去斷層帶，均質假設會裂開。');
     expect(said('analyticals')).toContain('只要邊界夠乾淨，全都能求封閉解。');
     expect(said('numerics')).toContain('再催射速，CFL條件就要發散了！');
-    expect(said('numerics')).toContain('別問為什麼卡住，雅可比矩陣正在重組。');
-    expect(said('agents')).toContain('這不是幻覺，這是高創意度域外插值。');
+    expect(said('numerics')).toContain('別問為什麼卡住，賈可比矩陣重組中。');
+    expect(said('agents')).toContain('這不是幻覺，這是高創意度樣本外內插。');
     expect(said('agents')).toContain('正在從敵方殘骸蒸餾新權重……');
     expect(said('stochastics')).toContain('這次攻擊命中率在95%信賴區間內——大概吧。');
     expect(said('stochastics')).toContain('別看我單隻很弱，我們是蒙地卡羅大軍。');
