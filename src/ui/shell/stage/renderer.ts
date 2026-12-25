@@ -5,7 +5,7 @@ import {
 import { build, scrap, uniforms, weigh, type Figure } from '../../../comms/bust/figure';
 import { BLUR, BRIGHT, GRAIN, SCREEN } from '../../../comms/bust/shaders';
 import { FACTION_NAME, type FactionId } from '../../../data';
-import { actOf, type Act, type Pose } from './acts';
+import { actOf, SPINS, type Act, type Pose } from './acts';
 import { loadActor, type Actor } from './assets';
 import { COMPOSE, HALL, HERO } from './shaders';
 
@@ -183,10 +183,11 @@ export class StageRenderer {
 
   /** Puts somebody in place, moves the limbs, turns up the lamps and draws the shadow. */
   private stand(g: Guest, i: number, time: number, dt: number): void {
-    const { x, z } = this.places[i], { role, look, mesh, on } = g, age = g.faction === this.chosen ? (this.last - this.since) / 1000 : 9, { pose, spin } = g.act(time, this.calm ? (on > 0.9 ? 1 : 0) : on, age, this.gaze);
+    // At either end, whoever comes forward steps a little inwards, so that staff and scythe stay in the picture.
+    const { z } = this.places[i], x = this.places[i].x - (g.whole && Math.abs(i - 1.5) > 1 ? Math.sign(i - 1.5) * 4.5 * g.on : 0), { role, look, mesh, on } = g, age = g.faction === this.chosen ? (this.last - this.since) / 1000 : 9, { pose, spin } = g.act(time, this.calm ? (on > 0.9 ? 1 : 0) : on, age, this.gaze);
     for (const [name, [a, b, c]] of Object.entries(pose)) g.bones.get(name)?.bone.rotation.set(a, b, c, 'YXZ');
     if (!this.calm) g.spun += spin * dt;
-    g.bones.get('drill')?.bone.rotation.set(0, -g.spun, 0);
+    for (const [name, { from, by }] of Object.entries(SPINS)) g.bones.get(name)?.bone.rotation.set(from[0] + by[0] * g.spun, from[1] + by[1] * g.spun, from[2] + by[2] * g.spun);
     // They look towards the middle, and out of the picture once they are called.
     const turn = (i - 1.5) * -0.2 * (1 - on) + (i - 1.5) * -0.07 * on + (g.whole ? 0.2 : 0.1);
     mesh.rotation.set(0, turn, 0);

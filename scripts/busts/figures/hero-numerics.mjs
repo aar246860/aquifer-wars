@@ -5,38 +5,12 @@
  */
 import { box, bump, clamp, disc, ellipsoid, hose, join, lathe, limb, noise, slab, smax, smin, smooth, turned } from '../sdf.mjs';
 import { coat, only } from './common.mjs';
+import { bolt, both, cell, cut, dents, groove, panelled, put, quad, ram, sized } from './rig.mjs';
 
 const orange = coat([0.55, 0.245, 0.055], { rough: 0.52, vary: 0.28, wear: 0.13 }), deep = coat([0.17, 0.165, 0.16], { rough: 0.55, vary: 0.24, wear: 0.24 });
 const steel = coat([0.5, 0.49, 0.475], { rough: 0.42, metal: 0.92, vary: 0.24 }), dark = coat([0.2, 0.198, 0.195], { rough: 0.48, metal: 0.86, vary: 0.25 }), chrome = coat([0.72, 0.71, 0.69], { rough: 0.2, metal: 1, vary: 0.08 });
 const rubber = coat([0.06, 0.057, 0.055], { rough: 0.62 }), yellow = coat([0.78, 0.5, 0.12], { rough: 0.52, vary: 0.16, wear: 0.16 });
 const ember = (glow) => (x, y, z, n, e) => ({ c: [0.4, 0.16, 0.04], rough: 0.2, metal: 0, glow: typeof glow === 'function' ? glow(x, y, z, n, e) : glow });
-
-// ---- how things are put together -----------------------------------------------------------------
-/** Something modelled about its own middle, set down at c and turned. */
-const put = (f, c, r = [0, 0, 0]) => turned((x, y, z) => f(x - c[0], y - c[1], z - c[2]), c, r);
-/** A plate cut from thick steel: corners taken off at 45 degrees. */
-const cut = (h, ch, r = 0.14) => (x, y, z) => {
-  const a = Math.abs(x) - h[0], b = Math.abs(y) - h[1], c = Math.abs(z) - h[2], k = 0.7071;
-  return smax(smax(smax(a, b, r), c, r), Math.max((a + b + ch) * k, (b + c + ch) * k, (a + c + ch) * k), r);
-};
-/** The same, smaller or larger, about c. */
-const sized = (f, c, k) => (x, y, z) => f(c[0] + (x - c[0]) / k, c[1] + (y - c[1]) / k, c[2] + (z - c[2]) / k) * k;
-const both = (f) => (x, y, z) => f(Math.abs(x), y, z);
-const dents = (x, y, z) => 0.09 * noise(x * 0.22, y * 0.22, z * 0.22);
-const cell = (i, j, s) => { const q = Math.sin(i * 127.1 + j * 311.7 + s * 74.7) * 43758.5453; return q - Math.floor(q); };
-/** Distance to the edge of the square that a place belongs to, when squares split in four `deep` times wherever `fine` asks for it. */
-const quad = (u, v, s, deep, fine) => {
-  for (let i = 0; i < deep; i++) { const a = (Math.floor(u / s) + 0.5) * s, b = (Math.floor(v / s) + 0.5) * s; if (!fine(a, b, s)) break; s /= 2; }
-  const a = u / s - Math.floor(u / s) - 0.5, b = v / s - Math.floor(v / s) - 0.5;
-  return { edge: (0.5 - Math.max(Math.abs(a), Math.abs(b))) * s, size: s, id: cell(Math.floor(u / s), Math.floor(v / s), s), far: Math.max(Math.abs(a), Math.abs(b)) * 2 };
-};
-const some = (share) => (a, b, s) => cell(a, b, s) < share;
-const groove = (u, v, s, share = 0.45, w = 0.24, d = 0.24) => d * bump(quad(u + 50, v + 50, s, 2, some(share)).edge, w);
-/** A cut plate with the seams of panels on its faces, in its own coordinates, so that they run along its edges. */
-const panelled = (h, ch, s, share = 0.4) => { const f = cut(h, ch); return (x, y, z) => f(x, y, z) + (Math.abs(x) / h[0] > Math.abs(z) / h[2] ? groove(z, y, s, share) : groove(x, y, s, share)); };
-const bolt = (c, axis, r = 0.42) => disc(c, axis, r, 0.22, 0.08);
-/** Hydraulic ram: a thick sleeve, a bright rod, an eye at either end. */
-const ram = (a, b, r, share = 0.56) => { const m = a.map((v, i) => v + (b[i] - v) * share); return { sleeve: join(limb(a, m, r), limb(m.map((v, i) => v - (b[i] - a[i]) * 0.04), m, r * 1.22), limb(a, a.map((v, i) => v + (b[i] - v) * 0.05), r * 1.25)), rod: limb(m, b, r * 0.52) }; };
 
 // ---- helmet ----------------------------------------------------------------------------------------
 const skull = ellipsoid([0, 0.6, -0.5], [5.2, 5.4, 5.9]), brow = put(cut([4.7, 1.0, 1.7], 0.8), [0, 3.3, 3.6], [0.25, 0, 0]);
