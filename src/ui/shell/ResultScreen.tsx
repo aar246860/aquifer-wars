@@ -1,4 +1,4 @@
-import { useCallback, type ReactElement } from 'react';
+import { useCallback, useState, type ReactElement } from 'react';
 import { FACTION_NAME, type FactionId } from '../../data';
 import type { Game, HudState } from '../game';
 import { BuildLine, ReportButton } from '../ReportButton';
@@ -9,13 +9,16 @@ import { Painted } from './parts';
 const TRIUMPH: Record<FactionId, string> = { analyticals: '解析解成立', numerics: '數值解收斂', agents: '模型泛化成功', stochastics: '後驗分布收斂' };
 const SHORT: Record<FactionId, string> = { analyticals: '解析解派', numerics: '數值解派', agents: 'AI 派', stochastics: '序率派' };
 
+/** Colours of what drifts in the air after a victory, and of the last embers after a defeat. */
+const SPARKS: Record<FactionId, [string, string]> = { analyticals: ['#7FEDE0', '#4FB9B0'], numerics: ['#FFC061', '#FF6A35'], agents: ['#B9F05A', '#CFE6F2'], stochastics: ['#C9A2FF', '#5FBF97'] };
+
 /** In front of the picture: sparks that rise after a victory; ash that sinks and the lines of a failing screen after a defeat. */
-function air(g: CanvasRenderingContext2D, w: number, h: number, t: number, won: boolean): void {
+function air(g: CanvasRenderingContext2D, w: number, h: number, t: number, won: boolean, [spark, ember]: [string, string]): void {
   const chance = (i: number, k: number): number => { const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
   for (let i = 0; i < 70; i++) {
     const near = chance(i, 1), speed = (won ? -1 : 0.55) * (0.02 + 0.05 * near), y = (((chance(i, 2) + t * speed) % 1) + 1) % 1, x = (chance(i, 3) + 0.03 * Math.sin(t * (0.4 + near) + i) + 1) % 1, r = 0.6 + near * 1.6;
     g.globalAlpha = Math.sin(y * Math.PI) * (won ? 0.75 * (0.6 + 0.4 * Math.sin(t * 5 + i)) : 0.38);
-    g.fillStyle = won ? '#FFC061' : i % 6 ? '#8E9499' : '#FF6A35';
+    g.fillStyle = won ? spark : i % 6 ? '#8E9499' : ember;
     g.fillRect(x * w, y * h, r, r * (won ? 2 : 1));
   }
   g.globalAlpha = 1;
@@ -27,8 +30,8 @@ function air(g: CanvasRenderingContext2D, w: number, h: number, t: number, won: 
 
 /** The end of a match: the picture of the own side, and beside it what happened to the water and to the armies. */
 export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
-  const won = hud.winner === 0, [a, n] = hud.stats, [us, them] = hud.factions, { hydro } = hud, picture = ending(us, won);
-  const paint = useCallback((g: CanvasRenderingContext2D, w: number, h: number, t: number) => air(g, w, h, t, won), [won]);
+  const won = hud.winner === 0, [a, n] = hud.stats, [us, them] = hud.factions, { hydro } = hud, [broken, breaks] = useState(false), picture = broken ? undefined : ending(us, won);
+  const paint = useCallback((g: CanvasRenderingContext2D, w: number, h: number, t: number) => air(g, w, h, t, won, SPARKS[us]), [won, us]);
   const water: [string, string, string, string][] = [
     ['最低水位', 'Lowest Head', `${Math.floor(hydro.lowest)}%`, ''],
     ['含水層總抽水量（雙方合計）', 'Total Aquifer Extraction (Combined)', Math.round(hydro.drawn).toLocaleString('en-US'), '水頭百分點'],
@@ -36,7 +39,7 @@ export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): Reac
   ];
   return (
     <div className={`ending ${us} ${won ? 'won' : 'lost'}`} data-testid="ending" data-picture={!!picture}>
-      {picture && <img className="ending-plate" src={picture} alt="" />}
+      {picture && <img className="ending-plate" src={picture} alt="" onError={() => breaks(true)} />}
       <Painted className="ending-air" paint={paint} />
       <div className={won ? 'result won' : 'result lost'} data-testid="result">
         <header>

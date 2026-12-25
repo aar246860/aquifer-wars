@@ -1,15 +1,16 @@
 /**
- * Pictures of the shell around the game, written to assets/shell/: node scripts/shell.mjs <what …> [--port 5188] [--half]
+ * Pictures of the shell around the game, written to assets/shell/: node scripts/shell.mjs <what …> [--port 5188] [--half] [--bare]
  *   cover                      cover.webp, cover-far.webp (nearness, for the drift) and beta/cover.webp, from scripts/cover.glsl
  *   stage                      stage-<faction>.webp, the four in the light of the stage on nothing, for wherever it cannot run
- *   numerics-won, numerics-lost   result-<faction>-<won|lost>.webp, from scripts/shell/<faction>.glsl and the hero of the stage
+ *   <faction>-won, <faction>-lost   result-<faction>-<won|lost>.webp, from scripts/shell/<faction>.glsl and the hero of the stage
+ * --half draws a result quickly into artifacts/, --bare leaves the figure out of it.
  * Needs a graphics card; the result pictures also need the dev server, which has the hero. See assets/shell/SOURCES.md for sizes.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { STILLS } from './shell/stills.mjs';
 
-const args = process.argv.slice(2), port = args.includes('--port') ? args[args.indexOf('--port') + 1] : '5188', half = args.includes('--half'), what = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--port');
+const args = process.argv.slice(2), port = args.includes('--port') ? args[args.indexOf('--port') + 1] : process.env.AW_PORT ?? '5188', half = args.includes('--half'), bare = args.includes('--bare'), what = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--port');
 const OUT = new URL('../assets/shell/', import.meta.url), read = (name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 mkdirSync(new URL('beta/', OUT), { recursive: true });
 
@@ -97,8 +98,8 @@ for (const job of what) {
   if (!still) throw new Error(`no such picture: ${job}`);
   const common = read('./cover.glsl');
   // The tools of the cover (noise, shapes, machines) stand before the ground of its own scene.
-  await rays(job, common.slice(0, common.indexOf('float faultLine')) + common.slice(common.indexOf('vec2 near(vec2 a'), common.indexOf('float strata')) + read(`./shell/${faction}.glsl`), half ? W : W * 2, half ? H : H * 2, { won: end === 'won' ? 1 : 0 });
-  await page.evaluate(async ([job, faction, still]) => {
+  await rays(job, common.slice(0, common.indexOf('float faultLine')) + common.slice(common.indexOf('vec2 near(vec2 a'), common.indexOf('float strata')) + (faction === 'numerics' ? read('./shell/numerics.glsl') : read('./shell/head.glsl') + read(`./shell/${faction}.glsl`) + read('./shell/tail.glsl')), half ? W : W * 2, half ? H : H * 2, { won: end === 'won' ? 1 : 0 });
+  if (!bare) await page.evaluate(async ([job, faction, still]) => {
     const { StageRenderer } = await import('/src/ui/shell/stage/renderer.ts'), stage = new StageRenderer(true), plate = window.PLATES[job], w = plate.width, h = plate.height, g = plate.getContext('2d');
     stage.pixels = 9e6; stage.still = still; stage.calm = true; stage.choose(faction); stage.resize(w, h, 1);
     await stage.add(faction);

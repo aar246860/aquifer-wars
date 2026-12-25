@@ -8,10 +8,17 @@
 | `cover-far.webp` | 480×270 | 16 KB | 同上；越白越近，供視差使用 |
 | `beta/cover.webp` | 1024×576 | 60 KB | 同上；單檔版的靜態封面 |
 | `stage-<派系>.webp` | 504×504，透明底 | 40 KB | `node scripts/shell.mjs stage`；沒有顯示卡時代替立體模型 |
-| `result-<派系>-<won\|lost>.webp` | 1920×1080 | 320 KB | `node scripts/shell.mjs numerics-won numerics-lost`（場景 `scripts/shell/<派系>.glsl`、姿勢與燈光 `scripts/shell/stills.mjs`） |
+| `result-<派系>-<won\|lost>.webp` | 1920×1080 | 320 KB | `node scripts/shell.mjs <派系>-won <派系>-lost`（場景 `scripts/shell/<派系>.glsl`、姿勢與燈光 `scripts/shell/stills.mjs`） |
 
 派系代號：`analyticals`、`numerics`、`agents`、`stochastics`。
 
+| 派系 | 勝利 | 敗北 |
+|---|---|---|
+| `analyticals` | 水面如鏡，井函數之環全亮，流網鋪在水上 | 環斷裂，斷層切開水面，水流入裂縫 |
+| `numerics` | 加密網格亮起，水渠通向遠方的井架 | 網格發散，井架傾倒，鑽機陷入塌陷坑 |
+| `agents` | 機櫃同步閃動，光在地面的神經網路中流動 | 面板滿是雜訊，機櫃傾倒，外漏的冷卻液結冰 |
+| `stochastics` | 晶體長滿含水層，克利金等值線發光，巢穴張開 | 晶體灰死斷裂，巢穴隨地面陷落 |
+
 ## 換成外部原畫
 
-以同檔名、同尺寸的 WebP 覆蓋即可，不必改程式；新增尚未存在的結算圖也一樣，缺圖的派系先顯示該派色的底圖。結算圖右側 40% 會被統計面板蓋住，主角請放在左半邊。視窗比 16:9 窄時裁掉右側。換封面時 `cover-far.webp` 也要一起換，否則視差會錯位；沒有深度圖就刪掉它，封面改為靜止。請在本檔記下來源與授權。
+以同檔名、同尺寸的 WebP 覆蓋即可，不必改程式。四派的結算圖都已備齊；若檔案缺少或載入失敗，畫面改用該派色的底圖。結算圖右側 40% 會被統計面板蓋住，主角請放在左半邊。視窗比 16:9 窄時裁掉右側。換封面時 `cover-far.webp` 也要一起換，否則視差會錯位；沒有深度圖就刪掉它，封面改為靜止。請在本檔記下來源與授權。
