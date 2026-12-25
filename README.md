@@ -6,6 +6,8 @@
 
 操作：左鍵框選，右鍵移動、採集與攻擊，`A` 加左鍵攻擊移動，`B` 建造，`U` 王牌，滾輪縮放。完整按鍵見封面的「操作說明」。
 
+電腦觀戰：在「自由對戰」把模式切到「電腦觀戰」，兩派都由電腦操作，全圖沒有戰爭迷霧，可暫停、切換 1x／2x／4x、點選查看任一單位、建築或井群；手機與平板可用單指平移、雙指縮放。課堂或通訊軟體可直接貼網址，例如 `?mode=spectate&faction=analyticals&opponent=numerics&map=standard`；`faction` 是陣營 A、`opponent` 是陣營 B（`analyticals`、`numerics`、`agents`、`stochastics`），`map` 為 `standard`、`river`、`fault`，另可加 `difficulty=easy` 與 `seed=`。同一個種子與 `scripts/balance.mjs` 是同一場對局。
+
 本機執行：`npm ci`，再執行 `npm run dev`。推送到 `main` 時由 `.github/workflows/deploy-pages.yml` 建置並部署；子路徑以環境變數 `VITE_BASE=/aquifer-wars/` 指定，部署前可用 `node scripts/pages.mjs` 檢查；它也會走完四派舞台與八張結算圖，後面加網址則檢查線上版。
 
 In English: a free browser RTS about a shared aquifer, made for groundwater outreach and teaching (open beta, interface in Traditional Chinese).

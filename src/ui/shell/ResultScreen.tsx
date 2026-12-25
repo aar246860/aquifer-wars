@@ -1,8 +1,9 @@
-import { useCallback, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { FACTION_NAME, type FactionId } from '../../data';
 import type { Game, HudState } from '../game';
 import { BuildLine, ReportButton } from '../ReportButton';
 import { clock, statRows } from '../report';
+import { SIDE } from '../spectate';
 import { ending } from './art';
 import { Painted } from './parts';
 
@@ -30,8 +31,13 @@ function air(g: CanvasRenderingContext2D, w: number, h: number, t: number, won: 
 
 /** The end of a match: the picture of the own side, and beside it what happened to the water and to the armies. */
 export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
-  const won = hud.winner === 0, [a, n] = hud.stats, [us, them] = hud.factions, { hydro } = hud, [broken, breaks] = useState(false), picture = broken ? undefined : ending(us, won);
+  // Whoever has only watched sees the picture of the winner; there is no side of theirs that could have lost.
+  const { watch } = hud, first = !watch || hud.winner !== 1, [us, them] = first ? hud.factions : [hud.factions[1], hud.factions[0]];
+  const won = watch ? hud.winner !== 'draw' : hud.winner === 0, [a, n] = hud.stats, { hydro } = hud, [broken, breaks] = useState(false), picture = broken ? undefined : ending(us, won);
   const paint = useCallback((g: CanvasRenderingContext2D, w: number, h: number, t: number) => air(g, w, h, t, won, SPARKS[us]), [won, us]);
+  const next = useRef<HTMLButtonElement>(null);
+  // Ready for Enter, but where the sheet is longer than the window it still opens at its head.
+  useEffect(() => next.current?.focus({ preventScroll: true }), []);
   const water: [string, string, string, string][] = [
     ['最低水位', 'Lowest Head', `${Math.floor(hydro.lowest)}%`, ''],
     ['含水層總抽水量（雙方合計）', 'Total Aquifer Extraction (Combined)', Math.round(hydro.drawn).toLocaleString('en-US'), '無因次水量'],
@@ -43,19 +49,19 @@ export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): Reac
       <Painted className="ending-air" paint={paint} />
       <div className={won ? 'result won' : 'result lost'} data-testid="result">
         <header>
-          <h1>{hud.winner === 'draw' ? '同歸於盡' : TRIUMPH[won ? us : them]}</h1>
-          <p>{hud.winner === 'draw' ? '雙方建築同時全毀。' : won ? `勝利：${FACTION_NAME[them]}${hud.gaveUp ? '認輸' : '的建築已全數摧毀'}。` : `戰敗：我方${hud.gaveUp ? '認輸' : '建築已全數失守'}。`}　歷時 {clock(hud.seconds)}</p>
+          <h1>{hud.winner === 'draw' ? '同歸於盡' : watch && typeof hud.winner === 'number' ? `${SIDE[hud.winner]} 勝利` : TRIUMPH[won ? us : them]}</h1>
+          <p>{hud.winner === 'draw' ? '雙方建築同時全毀。' : watch ? `${TRIUMPH[us]}：${FACTION_NAME[us]}摧毀了${FACTION_NAME[them]}的所有建築。` : won ? `勝利：${FACTION_NAME[them]}${hud.gaveUp ? '認輸' : '的建築已全數摧毀'}。` : `戰敗：我方${hud.gaveUp ? '認輸' : '建築已全數失守'}。`}{watch ? ' ' : '　'}歷時 {clock(hud.seconds)}</p>
         </header>
         <dl className="water" data-testid="water">
           {water.map(([name, english, value, unit]) => <div key={name}><dt>{name}<small lang="en">{english}</small></dt><dd>{value}{unit && <small>{unit}</small>}</dd></div>)}
         </dl>
         <table>
-          <thead><tr><th>戰報</th><th>{SHORT[us]}</th><th>{SHORT[them]}</th></tr></thead>
+          <thead><tr><th>戰報</th>{hud.factions.map((f, i) => <th key={f}>{watch && `${SIDE[i]}・`}{SHORT[f]}</th>)}</tr></thead>
           <tbody>{statRows(a, n).map(([k, x, y]) => <tr key={k}><th>{k}</th><td>{x}</td><td>{y}</td></tr>)}</tbody>
         </table>
         <div className="actions">
-          <button className="primary" data-testid="again" autoFocus onClick={() => game.restart()}>再戰一局</button>
-          <button className="secondary" data-testid="change" onClick={() => game.changeSetup()}>更換陣營</button>
+          <button className="primary" data-testid="again" ref={next} onClick={() => game.restart()}>{watch ? '再看一場' : '再戰一局'}</button>
+          <button className="secondary" data-testid="change" onClick={() => game.changeSetup()}>{watch ? '更換對戰組合' : '更換陣營'}</button>
           <ReportButton game={game} />
         </div>
         <BuildLine game={game} />

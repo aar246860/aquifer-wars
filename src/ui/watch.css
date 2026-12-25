@@ -1,0 +1,116 @@
+/* A match that nobody plays: both sides above, the ground, and below it the small map, what was picked and the running of the match. */
+.shell.watching { height: 100dvh; grid-template-rows: 52px minmax(0, 1fr) 108px; touch-action: manipulation; }
+.watching .field canvas { touch-action: none; }
+
+.watch-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); background: var(--ink); border-bottom: 2px solid var(--ink); gap: 2px; }
+.watch-side, .watch-water { display: flex; align-items: center; gap: var(--sp-16); padding: 0 var(--sp-12); background: var(--base); box-shadow: inset 0 1px 0 var(--edge); min-width: 0; }
+.watch-side { justify-content: space-between; --side: #5BF0E2; }
+.watch-side[data-side='1'] { flex-direction: row-reverse; --side: #FF6A3D; }
+.watch-side h2 { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); font-size: 13px; line-height: 1.2; font-weight: 400; white-space: nowrap; }
+.watch-side[data-side='1'] h2 { align-items: flex-end; }
+.watch-side h2 b { padding: 0 var(--sp-8); color: var(--ink); background: var(--side); font-size: 14px; line-height: 20px; }
+.watch-bar dl { display: flex; gap: var(--sp-16); }
+.watch-bar dl > div { display: flex; flex-direction: column; gap: var(--sp-4); white-space: nowrap; }
+.watch-bar dt { display: flex; align-items: center; gap: var(--sp-4); font-size: 12px; line-height: 16px; color: var(--dim); }
+.watch-bar dd { font: 700 16px/20px var(--mono); }
+.watch-side dl > div { min-width: 44px; }
+.watch-side .watch-ace { position: relative; width: 104px; }
+.watch-side .watch-ace dd { font: 700 13px/20px var(--ui); overflow: hidden; text-overflow: ellipsis; }
+.watch-ace.ready dd { color: var(--brass); }
+.watch-track { position: absolute; left: 0; right: 0; bottom: -4px; height: 4px; background: var(--ink); }
+.watch-track span { display: block; height: 100%; background: var(--teal); }
+.watch-ace.waiting .watch-track span { background: var(--orange); }
+.watch-ace.ready .watch-track span { background: var(--brass); }
+.watch-water .clock { font-size: 20px; }
+.watch-water dd { color: #8FE3F0; }
+.watch-water dd small { font: 400 12px/1 var(--ui); }
+
+.watch-zoom { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: var(--sp-8); }
+.watch-zoom button { width: 44px; height: 44px; font-size: 20px; line-height: 1; background: var(--frame); border: 2px solid var(--ink); box-shadow: inset 0 1px 0 var(--edge); }
+.watch-zoom button:hover { background: #38424B; }
+
+.watch-deck { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 372px; gap: var(--sp-8); background: var(--ink); border-top: 2px solid var(--ink); }
+.watch-deck .mini { padding: var(--sp-8); }
+.watch-deck .mini canvas { width: 120px; height: 90px; touch-action: none; }
+.watch-deck .info { padding-block: var(--sp-8); }
+.watch-deck .info-body:has(> .facts) { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--sp-16); }
+.watch-deck .info-body > .facts { flex: 1 1 240px; max-width: 360px; }
+.watch-deck .info-body > .facts { gap: 2px; }
+.watch-deck .info-body > .stats { flex: 0 1 280px; gap: 0 var(--sp-16); font-size: 13px; line-height: 1.4; }
+.watch-deck .facts .status { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.watch-controls { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); padding: var(--sp-8); grid-auto-rows: 40px; align-content: center; gap: var(--sp-8); }
+.watch-button { height: 100%; min-width: 0; padding: 0 var(--sp-4); font-size: 14px; white-space: nowrap; background: var(--frame); border: 2px solid var(--ink); box-shadow: inset 0 1px 0 var(--edge); }
+.watch-button:hover { background: #38424B; }
+.watch-button:disabled { color: #7B858C; background: var(--base); cursor: default; }
+.watch-button.lit { font-weight: 700; color: var(--ink); background: var(--brass); }
+.watch-button.lit:hover { background: #F1D27A; }
+.watch-controls > .watch-button { grid-column: span 3; }
+.watch-controls > .watch-button.lit { grid-column: span 4; }
+.watch-speeds { grid-column: span 5; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+.watch-speeds .watch-button { font: 700 15px/1 var(--mono); }
+.watch-speeds .watch-button + .watch-button { border-left: 0; }
+.watch-speeds .watch-button[aria-pressed='true'] { background: #7A5F14; box-shadow: inset 0 0 0 1px var(--brass); }
+.watch-controls > .watch-scene { grid-column: span 6; }
+
+@media (max-width: 1099px) {
+  .watch-deck { grid-template-columns: auto minmax(0, 1fr) 348px; }
+  .watch-button { font-size: 13px; }
+  .watch-deck .info-body > .stats { display: none; }
+  .watch-side, .watch-water { gap: var(--sp-12); padding: 0 var(--sp-8); }
+  .watch-bar dl { gap: var(--sp-12); }
+  .watch-side .watch-ace { width: 84px; }
+}
+
+/* Upright: two columns above, the small map beside the buttons, and what was picked lies over the ground. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .shell.watching { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .watch-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .watch-water { grid-area: 1 / 1 / 2 / 3; justify-content: space-between; padding-block: var(--sp-4); }
+  .watch-water dl > div { flex-direction: row; align-items: center; gap: var(--sp-8); }
+  .watch-side, .watch-side[data-side='1'] { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: var(--sp-4); padding-block: var(--sp-8); }
+  .watch-side h2, .watch-side[data-side='1'] h2 { flex-direction: row; align-items: center; gap: var(--sp-8); }
+  .watch-side dl { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: var(--sp-4) var(--sp-8); }
+  .watch-side dl > div { flex-direction: row; align-items: center; justify-content: space-between; }
+  .watch-side dd { font-size: 14px; }
+  .watch-side .watch-ace { width: auto; }
+  .watch-side .watch-ace dd { font-size: 12px; }
+  .watch-track { bottom: -2px; height: 2px; }
+  .watch-ace dt { flex: none; }
+  .watch-deck { grid-template-columns: auto minmax(0, 1fr); gap: 2px; }
+  .watch-controls > .watch-button { grid-column: span 4; }
+  .watch-speeds { grid-column: span 8; }
+  .watch-controls > .watch-scene { grid-column: 1 / -1; }
+  .watch-controls > .watch-mute { order: 1; }
+  .watch-controls { grid-auto-rows: 44px; padding: var(--sp-8); gap: var(--sp-8) var(--sp-4); }
+  .watch-button { font-size: 13px; }
+}
+@media (max-width: 379px) and (orientation: portrait) {
+  .watch-side dt svg, .watch-side dt img { display: none; }
+  .watch-side dl { grid-template-columns: minmax(0, 3fr) minmax(0, 5fr); }
+  .watch-deck .mini canvas { width: 96px; height: 72px; }
+}
+/* On its side: little height, so one low row above and one below. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .shell.watching { grid-template-rows: 44px minmax(0, 1fr) 108px; }
+  .watch-side, .watch-bar dl { gap: var(--sp-8); }
+  .watch-side dl > div { min-width: 40px; }
+  .watch-side .watch-ace { width: 76px; }
+  .watch-side .watch-ace dd { font-size: 12px; }
+  .watch-side h2 span, .watch-side dt { font-size: 11px; }
+  .watch-side h2, .watch-bar dl > div { gap: 0; }
+  .watch-side h2 b { font-size: 12px; line-height: 16px; }
+  .watch-bar dd { font-size: 14px; line-height: 18px; }
+  .watch-track { bottom: 0; height: 2px; }
+  .watch-deck { grid-template-columns: auto minmax(0, 1fr); }
+}
+@media (max-width: 899px) and (orientation: portrait), (max-height: 560px) and (orientation: landscape) {
+  .watch-deck .info { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 10px); max-width: 440px; border: 2px solid var(--ink); }
+  .watching .messages { bottom: auto; top: 12px; padding: 0 60px; }
+  .watching .msg { font-size: 14px; }
+  .watch-deck .info[data-empty='true'] { display: none; }
+  .watch-deck .info-body > .stats { display: none; }
+  .watch-deck .info-body:has(> .queue) { flex-direction: column; align-items: stretch; gap: var(--sp-8); }
+  .watch-deck .info-body > .facts, .watch-deck .info-body > .queue { flex: none; max-width: none; }
+}
+/* No keyboard, no key to name. */
+@media not all and (any-pointer: fine) { .watching .msg kbd { display: none; } }

@@ -3,6 +3,7 @@ import { AQUIFER, ARMOR_MATRIX, BUILDINGS, CFL, ENKF, FACTION_NAME, NOISE, OOD, 
 import { onSunkenGround } from '../engine/aquifer';
 import type { Building, Unit } from '../engine/types';
 import { clock } from './report';
+import { SIDE } from './spectate';
 import { portrait } from '../render/sprites';
 import type { CardButton } from './commandCard';
 import type { Game, HudState } from './game';
@@ -38,6 +39,8 @@ export function Minimap({ game }: { game: Game }): ReactElement {
     window.addEventListener('mouseup', up);
     return () => { game.attachMinimap(null); window.removeEventListener('mouseup', up); };
   }, [game]);
+  /** Fingers. The mouse has its own handlers below, with both buttons. */
+  const touch = (e: React.PointerEvent, first: boolean): void => { if (e.pointerType !== 'mouse') send(e, first); };
   const send = (e: React.MouseEvent, first: boolean): void => {
     const r = ref.current!.getBoundingClientRect();
     game.minimapPointer((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.button === 2 ? 2 : 0, first, e.shiftKey);
@@ -47,6 +50,8 @@ export function Minimap({ game }: { game: Game }): ReactElement {
       <canvas
         ref={ref} width={212} height={159} data-testid="minimap"
         onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => touch(e, true)}
+        onPointerMove={(e) => touch(e, false)}
         onMouseDown={(e) => { held.current = e.button === 0; send(e, true); }}
         onMouseMove={(e) => { if (held.current) send(e, false); }}
       />
@@ -91,14 +96,15 @@ const ARMOR_TEXT = { light: '輕甲', heavy: '重甲', building: '建築' } as c
 /** What the story calls somebody or something, where it does not go by the name of its type. */
 type Alias = { name: string; text?: string } | undefined;
 
-function UnitInfo({ u, mine, sunken, tick, alias }: { u: Unit; mine: boolean; sunken: boolean; tick: number; alias: Alias }): ReactElement {
+/** `side`: whose it is, for somebody who plays neither side and may look at both. */
+function UnitInfo({ u, mine, sunken, tick, alias, side }: { u: Unit; mine: boolean; side?: string; sunken: boolean; tick: number; alias: Alias }): ReactElement {
   const d = UNITS[u.type];
   const w = u.mode === 'siege' && d.siege ? d.siege.weapon : d.weapon;
   const siege = ARMOR_MATRIX.siege;
   return (
     <>
       <div className="facts">
-        <h2>{alias?.name ?? d.name}<small>{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
+        <h2>{alias?.name ?? d.name}<small>{side && `${side}・`}{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
         {d.shield > 0 && <Bar kind="shield" label="護盾" value={u.shield} max={u.maxShield} />}
         {d.siege && <Bar kind={u.heat > CFL.warn || u.stun > 0 ? 'heat hot' : 'heat'} label="CFL" value={u.heat} max={CFL.max} />}
         <Bar kind={u.hp / u.maxHp > 0.3 ? 'hp' : 'hp low'} label="結構" value={u.hp} max={u.maxHp} />
@@ -117,13 +123,13 @@ function UnitInfo({ u, mine, sunken, tick, alias }: { u: Unit; mine: boolean; su
   );
 }
 
-function BuildingInfo({ b, mine, game, alias }: { b: Building; mine: boolean; game: Game; alias: Alias }): ReactElement {
+function BuildingInfo({ b, mine, game, alias, side }: { b: Building; mine: boolean; side?: string; game: Game; alias: Alias }): ReactElement {
   const d = BUILDINGS[b.type];
   const q = b.queue[0];
   return (
     <>
       <div className="facts">
-        <h2>{alias?.name ?? d.name}<small>{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
+        <h2>{alias?.name ?? d.name}<small>{side && `${side}・`}{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
         {d.shield > 0 && <Bar kind="shield" label="護盾" value={b.shield} max={b.maxShield} />}
         <Bar kind={b.hp / b.maxHp > 0.3 ? 'hp' : 'hp low'} label="結構" value={b.hp} max={b.maxHp} />
         {!b.done && <Bar kind="energy" label="施工" value={Math.floor(b.progress * 100)} max={100} />}
@@ -136,8 +142,10 @@ function BuildingInfo({ b, mine, game, alias }: { b: Building; mine: boolean; ga
           <div className="queue-slots">
             {Array.from({ length: 5 }, (_, i) => {
               const it = b.queue[i];
+              const face = it && <img src={portrait(it.type, 40)} alt={UNITS[it.type].name} width={40} height={40} />;
+              if (side && it) return <span key={i} className="slot" title={UNITS[it.type].name}>{face}</span>;
               return it
-                ? <button key={i} className="slot" title={`取消 ${UNITS[it.type].name}`} onClick={() => game.cancelQueued(b.id, i)}><img src={portrait(it.type, 40)} alt={UNITS[it.type].name} width={40} height={40} /></button>
+                ? <button key={i} className="slot" title={`取消 ${UNITS[it.type].name}`} onClick={() => game.cancelQueued(b.id, i)}>{face}</button>
                 : <span key={i} className="slot empty">{i + 1}</span>;
             })}
           </div>
@@ -156,12 +164,13 @@ function wellText({ head, load, full, river, clay }: NonNullable<NonNullable<Hud
 const SHOWN = 32;
 
 export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): ReactElement {
-  const { selected, resource } = hud;
+  const { selected, resource, watch } = hud;
   const one = selected.length === 1 ? selected[0] : null;
   const alias = one ? hud.campaign?.names.get(one.id) : undefined;
+  const side = one && watch ? SIDE[one.owner] : undefined, mine = one?.owner === 0 || !!watch;
   let body: ReactElement;
   if (one) {
-    body = one.kind === 'unit' ? <UnitInfo u={one} mine={one.owner === 0} sunken={onSunkenGround(game.sim, one.x, one.y)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={one.owner === 0} game={game} alias={alias} />;
+    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} side={side} sunken={onSunkenGround(game.sim, one.x, one.y)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
   } else if (selected.length > 1) {
     const counts = new Map<UnitType | BuildingType, number>();
     for (const e of selected) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
@@ -189,20 +198,20 @@ export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): Re
         <h2>{resource.name}<small>中立資源</small></h2>
         {resource.well && <Bar kind={resource.well.head < AQUIFER.fullYield ? 'head low' : 'head'} label="水位" value={resource.well.head} max={AQUIFER.full} />}
         <Bar kind="energy" label="儲量" value={resource.amount} max={resource.max} />
-        <p className="status">{resource.well ? wellText(resource.well) : `在此建造${buildingFor(hud.factions[0], 'extractor').name}後，工兵即可獲取算力經費。`}</p>
+        <p className="status">{resource.well ? wellText(resource.well) : watch ? '陣營在此建造採集建築後，工兵即可獲取算力經費。' : `在此建造${buildingFor(hud.factions[0], 'extractor').name}後，工兵即可獲取算力經費。`}</p>
       </div>
     );
   } else {
-    body = <p className="nothing">拖曳框選單位，右鍵下達命令。</p>;
+    body = <p className="nothing">{watch ? '點選任一單位、建築或井群，查看它的狀態。' : '拖曳框選單位，右鍵下達命令。'}</p>;
   }
   return (
-    <section className="panel info" aria-label="選取資訊">
+    <section className="panel info" aria-label="選取資訊" data-testid="info" data-empty={!one && selected.length === 0 && !resource}>
       <div className="info-body">{body}</div>
-      <nav className="groups" aria-label="編隊">
+      {!watch && <nav className="groups" aria-label="編隊">
         {hud.groups.map((n, i) => (
           <button key={i} disabled={n === 0} onClick={() => game.recallGroup(i)} title={`編隊 ${i + 1}（Ctrl+${i + 1} 設定）`}>{i + 1}<b>{n > 0 ? n : ''}</b></button>
         ))}
-      </nav>
+      </nav>}
     </section>
   );
 }

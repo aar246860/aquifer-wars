@@ -3,6 +3,7 @@ import { shelf } from '../../comms/bust/shelf';
 import type { FactionId } from '../../data';
 import { portrait } from '../../render/sprites';
 import { FACTIONS } from '../setup';
+import { handheld } from '../spectate';
 import { standing } from './art';
 import { FACE } from './faces';
 import { still } from './parts';
@@ -18,7 +19,7 @@ export function StageView({ chosen, hovered }: { chosen: FactionId; hovered: Ref
   const box = useRef<HTMLDivElement>(null), wanted = useRef(chosen), [live, setLive] = useState(false);
   wanted.current = chosen;
   useEffect(() => {
-    if (import.meta.env.MODE === 'beta' || shelf.off || !shelf.able()) return;
+    if (import.meta.env.MODE === 'beta' || shelf.off || !shelf.able() || handheld()) return;
     const place = box.current!, end = new AbortController();
     let stage: StageRenderer | null = null, raf = 0;
     const close = (): void => { cancelAnimationFrame(raf); end.abort(); stage?.close(); stage = null; window.__STAGE__ = null; };

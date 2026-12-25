@@ -32,6 +32,8 @@ export interface View {
   /** Upper left corner and size of the view in the world, and screen pixels per px of the world. */
   camX: number; camY: number; w: number; h: number; scale: number;
   player: PlayerId;
+  /** Somebody who watches and plays neither side: sees what both sides see, order lines included. */
+  all?: boolean;
   selection: ReadonlySet<number>;
   hover: number;
   /** Selection box, in the world. */
@@ -52,6 +54,9 @@ const SITE: Record<FactionId, { ground: string; holo: string; alpha: number; lig
   stochastics: { ground: 'rgba(168,115,214,0.16)', holo: '#A873D6', alpha: 0.32, light: '#6EE7B7' },
 };
 const INK = '#0D1013';
+/** The first and the second side on the small map, and for whoever watches also on the ground. */
+export const SIDE_COLOR = ['#5BF0E2', '#FF6A3D'] as const;
+const ringColor = (view: View, owner: PlayerId): string => (view.all ? SIDE_COLOR[owner] : owner === view.player ? '#7BE0A0' : '#FF5A47');
 
 const terrainCache = new Map<MapId, HTMLCanvasElement>();
 
@@ -115,7 +120,7 @@ export class WorldRenderer {
       }));
       const guards = units.filter((u) => UNITS[u.type].calibration).map((u) => ({ x: px(u), y: py(u), r: UNITS[u.type].calibration! * TILE }));
       // Its lines run across the whole map. Only the caster sees them: they would give away every well it knows.
-      const looking = sim.ultimates.find((f) => f.k === 'enkf' && f.owner === player);
+      const looking = sim.ultimates.find((f) => f.k === 'enkf' && (view.all || f.owner === player));
       const effects = sim.ultimates.filter(isLocal).filter((f) => { const a = ultimateArea(f); return a.x1 > camX && a.x0 < camX + w && a.y1 > camY && a.y0 < camY + h; });
       const solving = units.filter((u) => UNITS[u.type].siege && solverRuns(sim, u.owner));
       const areas = [
@@ -179,12 +184,14 @@ export class WorldRenderer {
     else { this.projectiles(g, sim, view, alpha); fx.drawAir(g); }
     const bars = this.bars(g, sim, view, units, buildings, px, py);
 
-    this.fog.update(fog, performance.now());
-    this.fog.draw(g, 0, 0);
+    if (!view.all) {
+      this.fog.update(fog, performance.now());
+      this.fog.draw(g, 0, 0);
+    }
 
     const tags = this.statusTags(g, units, bars, px, py);
     const taken = [...bars, ...tags];
-    if (sim.players[player].faction === 'stochastics') drawHotspots(g, hotspots(sim, player).filter((s) => onScreen(s.tx * TILE, s.ty * TILE, 40)), taken, this.time);
+    if (!view.all && sim.players[player].faction === 'stochastics') drawHotspots(g, hotspots(sim, player).filter((s) => onScreen(s.tx * TILE, s.ty * TILE, 40)), taken, this.time);
     fx.drawOverlay(g, taken, [
       ...units.map((u) => ({ x: px(u) - u.r - 8, y: py(u) - u.r - 10, w: u.r * 2 + 16, h: u.r * 2 + 18 })),
       ...buildings.map((b) => ({ x: b.tx * TILE, y: b.ty * TILE - 34, w: b.w * TILE, h: b.h * TILE + 40 })),
@@ -230,7 +237,7 @@ export class WorldRenderer {
     for (const id of view.selection) {
       const e = sim.entity(id);
       if (!e || !sim.canSee(view.player, e)) continue;
-      const own = e.owner === view.player;
+      const own = view.all || e.owner === view.player;
       const x = e.kind === 'unit' ? px(e) : e.x, y = e.kind === 'unit' ? py(e) : e.y;
       if (e.kind === 'unit' && UNITS[e.type].role === 'siege') {
         const siege = e.mode === 'siege';
@@ -249,7 +256,7 @@ export class WorldRenderer {
       }
     }
     const ring = (e: Entity, a: number): void => {
-      const color = e.owner === view.player ? '#7BE0A0' : '#FF5A47';
+      const color = ringColor(view, e.owner);
       if (e.kind === 'unit' && UNITS[e.type].faction === 'agents') {
         boundingBox(g, px(e) - e.r - 9, py(e) - e.r - 9, e.r * 2 + 18, e.r * 2 + 18, color, a);
         return;
@@ -272,7 +279,7 @@ export class WorldRenderer {
     for (const e of [...buildings, ...units]) {
       if (e.kind === 'unit' && UNITS[e.type].faction === 'analyticals') {
         const picked = view.selection.has(e.id) ? 1 : view.hover === e.id ? 0.55 : 0;
-        concentricRings(g, e, px(e), py(e), sim.onFault(e), picked ? { color: e.owner === view.player ? '#7BE0A0' : '#FF5A47', alpha: picked } : null, this.time);
+        concentricRings(g, e, px(e), py(e), sim.onFault(e), picked ? { color: ringColor(view, e.owner), alpha: picked } : null, this.time);
       } else if (view.selection.has(e.id)) ring(e, 1);
       else if (view.hover === e.id) ring(e, 0.55);
     }
@@ -555,7 +562,7 @@ export class WorldRenderer {
         const d = UNITS[e.type];
         if (heat) bar(e.stun > 0 ? 1 : e.heat / CFL.max, e.stun > 0 && Math.floor(this.time * 8) % 2 ? '#FFFFFF' : e.heat > CFL.warn && Math.floor(this.time * 5) % 2 ? '#FF5A47' : '#E07A22', 3);
         if (drift || (d.ood && picked)) bar(e.runaway > 0 ? 1 : e.ood / OOD.max, e.runaway > 0 && Math.floor(this.time * 8) % 2 ? '#FFFFFF' : e.ood > OOD.warn || e.runaway > 0 ? '#F59E0B' : '#84CC16', 3);
-        if (d.wall && picked && e.owner === view.player) bar(e.energy / d.wall.maxEnergy, '#C59B27', 3);
+        if (d.wall && picked && (view.all || e.owner === view.player)) bar(e.energy / d.wall.maxEnergy, '#C59B27', 3);
         if (e.recompile > 0) {
           bar(e.recompile / (THM.recompile * 24), '#FF5A2A', 3);
           // Entry by entry, like the matrix that is being put together again.

@@ -135,3 +135,46 @@ dialog.keys::backdrop { background: rgba(8, 11, 14, 0.7); }
 .ending .result th, .ending .result td { font-size: 14px; }
 .ending .actions .primary, .ending .actions .secondary { padding: var(--sp-8) var(--sp-24); font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .ending-plate, .telemetry { animation: none; } .title-plate.live, .stage-live, .stand img { transition: none; } }
+
+/* ---- who plays: the user, or two computers ---- */
+.versus-mode { display: flex; align-items: center; gap: var(--sp-16); }
+.switch { display: flex; border: 0; }
+.switch label { position: relative; padding: var(--sp-4) var(--sp-16); background: #14191D; border: 1px solid #55626B; cursor: pointer; }
+.switch label + label { border-left: 0; }
+.switch b { font-size: 14px; white-space: nowrap; color: #B4C1C7; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+.switch label:hover { background: #2C363D; }
+.switch label:has(:checked) { background: var(--brass); border-color: #FFE9AE; }
+.switch label:has(:checked) b { color: #12100A; }
+.switch label:has(:focus-visible) { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+.side-tag { position: absolute; top: 12px; left: 16px; padding: var(--sp-4) var(--sp-12); font-size: 14px; font-weight: 700; color: var(--ink); background: #5BF0E2; }
+
+@media (max-width: 899px) and (orientation: landscape) {
+  .tactics { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-12); }
+  .dossier { display: none; }
+  .pick { padding: var(--sp-4) var(--sp-8); }
+  .pick b { font-size: 12px; }
+}
+@media (max-height: 480px) { .telemetry { display: none; } }
+
+/* Upright phones: one column that scrolls, with the start button always in reach. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .versus { grid-template-rows: auto 232px auto; align-content: start; overflow-y: auto; }
+  .versus-head { grid-template-columns: 1fr auto; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); }
+  .versus-mode { grid-area: 2 / 1 / 3 / 3; flex-direction: column; align-items: stretch; gap: var(--sp-8); text-align: center; }
+  .versus-head h1 { font-size: 18px; }
+  .switch label { flex: 1; padding: var(--sp-12); }
+  .ring b, .ring:has(:checked) b { padding: var(--sp-4); font-size: 12px; }
+  .telemetry { display: none; }
+  .stage-box > .setup-note { left: 12px; right: 12px; }
+  .tactics { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); padding: var(--sp-12) var(--sp-12) 0; }
+  .tactics-rows { grid-template-columns: minmax(0, 1fr); }
+  .picks.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .picks.three { grid-template-columns: minmax(0, 1fr); }
+  .pick { min-height: 44px; }
+  .go { position: sticky; bottom: 0; min-height: 64px; padding: var(--sp-8); }
+  .go span { display: none; }
+  .ending { grid-template-columns: minmax(0, 1fr); }
+  .ending .result { grid-column: 1; padding: var(--sp-16); gap: var(--sp-12); border-left: 0; }
+  .ending h1 { font-size: 34px; }
+}

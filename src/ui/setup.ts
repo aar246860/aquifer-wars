@@ -3,7 +3,7 @@ import { FACTION_NAME, type FactionId } from '../data';
 import type { MapId } from '../map/mapData';
 
 export type { Difficulty, MapId };
-export interface MatchSetup { faction: FactionId; opponent: FactionId; map: MapId; difficulty: Difficulty }
+export interface MatchSetup { faction: FactionId; opponent: FactionId; map: MapId; difficulty: Difficulty; /** The computer plays both sides, and the user watches. */ spectate?: boolean }
 
 export const FACTIONS = Object.keys(FACTION_NAME) as FactionId[];
 export const MAPS: Record<MapId, { name: string; text: string }> = {
@@ -25,6 +25,10 @@ export function choose(s: MatchSetup, change: Partial<MatchSetup>): MatchSetup {
   return next.opponent === next.faction ? { ...next, opponent: RIVAL[next.faction] } : next;
 }
 
+/** Links are typed by hand as well: the singular, and the short name, mean the same side. */
+const ALIAS: Record<string, FactionId> = { analytical: 'analyticals', numeric: 'numerics', numerical: 'numerics', agent: 'agents', ai: 'agents', stochastic: 'stochastics' };
+const side = (v: string | null): string | null => (v !== null && Object.hasOwn(ALIAS, v) ? ALIAS[v] : v);
+
 export interface UrlSetup {
   setup: MatchSetup;
   /** 0 when the address names none. */
@@ -35,18 +39,18 @@ export interface UrlSetup {
   notes: string[];
 }
 
-/** Reads `?faction=&opponent=&map=&difficulty=&seed=`. Whatever is not available falls back to a default, and says so. */
+/** Reads `?mode=spectate&faction=&opponent=&map=&difficulty=&seed=`. Whatever is not available falls back to a default, and says so. */
 export function parseSetup(search: string): UrlSetup {
   const q = new URLSearchParams(search);
   const notes: string[] = [];
   const isFaction = (v: string | null): v is FactionId => v !== null && (FACTIONS as string[]).includes(v);
   let setup = DEFAULT_SETUP;
 
-  const faction = q.get('faction'), direct = isFaction(faction);
+  const faction = side(q.get('faction')), direct = isFaction(faction);
   if (direct) setup = choose({ ...setup, opponent: RIVAL[faction] }, { faction });
   else if (faction !== null) notes.push('網址指定的陣營不存在，請重新選擇');
 
-  const opponent = q.get('opponent');
+  const opponent = side(q.get('opponent'));
   if (isFaction(opponent) && opponent !== setup.faction) setup = { ...setup, opponent };
   else if (opponent !== null) notes.push(`${isFaction(opponent) ? '雙方不能同派' : '網址指定的對手不存在'}，對手改為${FACTION_NAME[setup.opponent]}`);
 
@@ -61,6 +65,10 @@ export function parseSetup(search: string): UrlSetup {
     if (!Object.hasOwn(DIFFICULTIES, difficulty)) notes.push(`網址指定的難度不存在，改用${DIFFICULTIES.standard.name}`);
     else setup = { ...setup, difficulty: difficulty as Difficulty };
   }
+
+  const mode = q.get('mode');
+  if (mode === 'spectate') setup = { ...setup, spectate: true };
+  else if (mode !== null) notes.push('網址指定的模式不存在，改為親自指揮');
 
   const text = q.get('seed');
   const seed = text !== null && /^\d{1,9}$/.test(text) ? Number(text) : 0;

@@ -420,7 +420,8 @@ export class GameAudio {
 
   // ---- battlefield sounds ------------------------------------------------------------------
 
-  consume(sim: Sim, viewer: 0 | 1): void {
+  /** `viewer` is null for somebody who watches both sides: the fight sounds, and nothing that is news for one side only. */
+  consume(sim: Sim, viewer: 0 | 1 | null): void {
     for (const ev of sim.events) this.event(ev, sim, viewer);
   }
 
@@ -444,9 +445,9 @@ export class GameAudio {
   }
 
   /** The end of a unit or a building. Whoever loses a building in a fight is told, wherever they look. */
-  private wreck(ev: SimEvent & { e: 'death' }, sim: Sim, viewer: 0 | 1): void {
+  private wreck(ev: SimEvent & { e: 'death' }, sim: Sim, viewer: 0 | 1 | null): void {
     const mine = ev.owner === viewer;
-    if (!mine && !sim.fog[viewer].visibleAt(ev.x, ev.y)) return;
+    if (!mine && !sim.fog[viewer ?? 0].visibleAt(ev.x, ev.y)) return;
     const { faction, size } = ev.building ? buildingWreck(ev.building) : unitWreck(ev.unit!);
     // A building that nobody hit was called off by its owner.
     const fell = !ev.building || sim.events.some((o) => o.e === 'hit' && o.id === ev.id);
@@ -464,13 +465,13 @@ export class GameAudio {
     });
   }
 
-  private event(ev: SimEvent, sim: Sim, viewer: 0 | 1): void {
+  private event(ev: SimEvent, sim: Sim, viewer: 0 | 1 | null): void {
     if (ev.e === 'attacked') {
       if (ev.owner === viewer) this.baseAlarm();
       return;
     }
     if (ev.e === 'ultimate') { this.ultimate(ev.faction); return; }
-    const heard = (x: number, y: number): boolean => sim.fog[viewer].visibleAt(x, y);
+    const heard = (x: number, y: number): boolean => sim.fog[viewer ?? 0].visibleAt(x, y);
     const play = (key: string, gap: number, x: number, y: number, loud: number, make: (d: AudioNode, p: number) => void): void => {
       if (heard(x, y)) this.battle(key, gap, x, y, loud, make);
     };

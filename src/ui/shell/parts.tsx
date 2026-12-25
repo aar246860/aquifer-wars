@@ -17,6 +17,16 @@ const CONTROLS: [string, string][] = [
   ['R / E / D / V', '數值解派：修復、隱式模式、架設、停火'],
 ];
 
+/** The same for whoever only watches. */
+const WATCHING: [string, string][] = [
+  ['拖曳、單指', '平移畫面；方向鍵與 WASD 也可以'],
+  ['滾輪、雙指', '縮放，也可以按畫面右側的按鈕'],
+  ['點選', '查看任一單位、建築或井群，不會下達命令'],
+  ['空白鍵', '跳至最新交戰或警報點'],
+  ['F10', '暫停或繼續；暫停時仍可平移、縮放、點選'],
+  ['Esc', '取消選取'],
+];
+
 /** Music and the list of keys: in the corner of the cover and of the choice of sides. */
 export function Tools({ game, hud }: { game: Game; hud: HudState }): ReactElement {
   const sheet = useRef<HTMLDialogElement>(null);
@@ -26,7 +36,7 @@ export function Tools({ game, hud }: { game: Game; hud: HudState }): ReactElemen
       <button type="button" className="plate small" data-testid="controls" onClick={() => sheet.current!.showModal()}>操作說明</button>
       <dialog ref={sheet} className="sheet keys" data-testid="keys" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
         <h2>操作說明</h2>
-        <dl className="controls">{CONTROLS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <dl className="controls">{(hud.setup.spectate && hud.page === 'versus' ? WATCHING : CONTROLS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <button type="button" className="primary" onClick={() => sheet.current!.close()}>關閉</button>
       </dialog>
     </div>

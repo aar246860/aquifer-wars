@@ -9,7 +9,7 @@ import { INSTRUMENT } from './telemetry';
 
 /** Choice of sides, opponent and ground before a match. The rings are plain radio buttons, so the keyboard works as well. */
 export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
-  const { setup } = hud, { faction } = setup, hovered = useRef<FactionId | null>(null), latest = useRef(faction);
+  const { setup } = hud, { faction, spectate = false } = setup, hovered = useRef<FactionId | null>(null), latest = useRef(faction);
   latest.current = faction;
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
@@ -28,13 +28,24 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
     <form className="versus" data-testid="versus-screen" onSubmit={(e) => { e.preventDefault(); game.start(); }}>
       <header className="versus-head">
         <button type="button" className="plate small" data-testid="to-title" onClick={() => game.openTitle()}>返回</button>
-        <h1>選擇你的解法</h1>
+        <div className="versus-mode">
+          <h1>{spectate ? '選擇對戰組合' : '選擇你的解法'}</h1>
+          <fieldset className="switch">
+            <legend className="unseen">對戰模式</legend>
+            {([[false, 'play', '親自指揮'], [true, 'spectate', '電腦觀戰']] as const).map(([on, id, name]) => (
+              <label key={id} data-testid={`mode-${id}`}>
+                <input type="radio" name="mode" checked={spectate === on} onChange={() => game.setSetup({ ...setup, spectate: on })} />
+                <b>{name}</b>
+              </label>
+            ))}
+          </fieldset>
+        </div>
         <Tools game={game} hud={hud} />
       </header>
       <div className="stage-box">
         <StageView chosen={faction} hovered={hovered} />
         <fieldset className="rings">
-          <legend className="unseen">我方陣營</legend>
+          <legend className={spectate ? 'side-tag' : 'unseen'}>{spectate ? '陣營 A（電腦）' : '我方陣營'}</legend>
           {FACTIONS.map((f) => (
             <label key={f} className={`ring ${f}`} data-testid={`faction-${f}`} onPointerEnter={() => { hovered.current = f; }} onPointerLeave={() => { hovered.current = null; }}>
               <input type="radio" name="faction" checked={faction === f} onChange={() => game.pickFaction(f)} />
@@ -53,10 +64,10 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
         <section className={`dossier ${faction}`}><h2>{FACTION_NAME[faction]}</h2><p>{FACE[faction].text}</p></section>
         <div className="tactics-rows">
           <fieldset className="choice">
-            <legend>電腦對手</legend>
+            <legend>{spectate ? '陣營 B（電腦）' : '電腦對手'}</legend>
             <div className="picks four">
               {FACTIONS.map((f) => (
-                <label key={f} className={`pick ${f}`} data-testid={`opponent-${f}`} title={f === faction ? '我方已選用' : undefined}>
+                <label key={f} className={`pick ${f}`} data-testid={`opponent-${f}`} title={f === faction ? (spectate ? '陣營 A 已選用' : '我方已選用') : undefined}>
                   <input type="radio" name="opponent" disabled={f === faction} checked={setup.opponent === f} onChange={() => game.setSetup(choose(setup, { opponent: f }))} />
                   <b>{FACTION_NAME[f]}</b>
                 </label>
@@ -86,7 +97,7 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
             </div>
           </fieldset>
         </div>
-        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>開始對戰</b><span>Enter</span></button>
+        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>{spectate ? '開始觀戰' : '開始對戰'}</b><span>Enter</span></button>
       </div>
     </form>
   );

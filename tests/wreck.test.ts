@@ -85,11 +85,11 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('losses in a match', () => {
   const sim = new Sim({ seed: 1, factions: ['analyticals', 'numerics'] });
   const [own, enemy] = [0, 1].map((p) => [...sim.buildings.values()].find((b) => b.owner === p)!);
-  const consume = (audio: GameAudio, events: SimEvent[], see = true): void => {
+  const consume = (audio: GameAudio, events: SimEvent[], see = true, viewer: 0 | null = 0): void => {
     vi.spyOn(sim.fog[0], 'visibleAt').mockReturnValue(see);
     audio.listenerX = own.x; audio.listenerY = own.y;
     sim.events.splice(0, sim.events.length, ...events);
-    audio.consume(sim, 0);
+    audio.consume(sim, viewer);
   };
   const BATTLE = 0, ALARM = 2;
 
@@ -112,6 +112,14 @@ describe('losses in a match', () => {
     expect(rings([hit(777), death(0)])).toBe(4);
     expect(rings([death(0)])).toBe(0);
     expect(rings([hit(777), death(1)])).toBe(0);
+  });
+
+  it('whoever watches both sides hears the wreck of either, and no alarm of one of them', () => {
+    const fall = (owner: 0 | 1): SimEvent[] => [{ e: 'attacked', owner, x: own.x, y: own.y, building: true }, { e: 'hit', x: own.x, y: own.y, id: 777, shield: false, amount: 9 }, { e: 'death', x: own.x, y: own.y, id: 777, building: 'boundary', owner }, { e: 'trained', id: 1, owner, x: own.x, y: own.y, unit: 'theis' }];
+    const buses = ([0, 1] as const).map((owner) => { const { audio, started } = listen(); consume(audio, fall(owner), true, null); return started.map((s) => s.bus); });
+    expect(buses[0].length).toBeGreaterThan(0);
+    expect(new Set(buses[0])).toEqual(new Set([BATTLE]));
+    expect(buses[1]).toEqual(buses[0]);
   });
 
   it('a hit on the hull of a building is heard, one on a unit is not', () => {

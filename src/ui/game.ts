@@ -6,24 +6,25 @@ import { LivePortrait } from '../comms/bust/live';
 import { shelf } from '../comms/bust/shelf';
 import { PortraitRenderer } from '../comms/portraitRenderer';
 import { AQUIFER, BUILDINGS, ECONOMY, FIELD_NAME, ULTIMATES, UNITS, buildingFor, orderBandwidth, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
-import { DT, MAP_H, MAP_W, TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import { DT, MAP_H, MAP_W, TICK_RATE, TILE, WORLD_H, WORLD_W } from '../engine/constants';
 import { wallTiles } from '../engine/behavior';
 import { Sim } from '../engine/sim';
 import { repairable } from '../engine/commands';
 import { ultimateProblem } from '../engine/ultimates';
-import type { AnyEntity, Building, Notice, PlayerId, Resource, Stats, Unit } from '../engine/types';
+import type { AnyEntity, Building, Command, Notice, PlayerId, Resource, SimEvent, Stats, Unit } from '../engine/types';
 import { Fog } from '../map/fog';
 import { cased } from '../render/groundFx';
 import { Effects, type MarkerKind } from '../render/effects';
-import { WorldRenderer, type Placement, type View } from '../render/worldRenderer';
+import { SIDE_COLOR, WorldRenderer, type Placement, type View } from '../render/worldRenderer';
 import type { Stage } from '../render/stage2/stage';
 import { matchReport, selfRazed } from './report';
 import { aceFor, type AceState } from './ace';
-import { Camera, NOTCH, edgePush } from './camera';
+import { Camera, FURTHEST, NOTCH, edgePush } from './camera';
 import { cardFor, freeScrollKeys, withStance, type CardButton, type CardAction } from './commandCard';
 import { SCENARIOS, type ScenarioId } from './scenarios';
 import { Hydro, type HydroView } from './hydro';
 import { DEFAULT_SETUP, choose, type MatchSetup } from './setup';
+import { SIDE, allSeeing, bothPlayers, handheld, type Speed } from './spectate';
 import { answer } from './shell/faces';
 import { Lesson, type LessonView } from './tutorial';
 import type { Line } from '../campaign/cast';
@@ -38,6 +39,10 @@ export type CursorMode =
 
 /** The cover, or the choice of sides behind it. */
 export type Page = 'title' | 'versus';
+
+/** One side as the bar above a watched match shows it. */
+export interface SideView { faction: FactionId; data: number; compute: number; units: number; workers: number; ace: AceState }
+export interface WatchView { speed: Speed; sides: [SideView, SideView]; /** There is a fight or an alarm to go to. */ scene: boolean }
 
 export interface HudState {
   page: Page;
@@ -63,10 +68,18 @@ export interface HudState {
   gaveUp: boolean;
   stats: [Stats, Stats]; hydro: HydroView;
   lesson: LessonView | null; campaign: CampaignView | null;
+  /** Both sides are played by the computer; null in every other match. */
+  watch: WatchView | null;
   revision: number;
 }
 
 const ME: PlayerId = 0;
+/** Somebody who watches may go this far out: a phone held upright then shows the map from top to bottom. */
+const WATCH_FURTHEST = 0.34;
+/** ms of one picture that a watched match may calculate; a slow device then runs below the speed asked for instead of standing still. */
+const WATCH_BUDGET = 28;
+/** Screen px around a unit in which a finger still means it. */
+const FINGER = 22;
 /** Width of the zone along the edges of the window that scrolls, and the narrower one over panels and buttons. */
 const EDGE = 24, EDGE_PANEL = 8;
 /** ms the view goes on scrolling once the pointer has left the window. */
@@ -119,6 +132,13 @@ export class Game {
   stageMode: StageMode = 'on';
 
   private ai: AiPlayer | null;
+  /** The computer that plays the side of the user, in a match that is only watched. */
+  private stand: AiPlayer | null = null;
+  /** The match without fog, for the eyes and ears of whoever watches. Null: somebody plays. */
+  private sight: Sim | null = null;
+  speed: Speed = 1;
+  /** Where there was fighting or an alarm last, for whoever watches. */
+  private scene: { x: number; y: number } | null = null;
   private lesson: Lesson | null = null;
   /** Open from its menu to the way back; its missions run in the same shell as a match. */
   campaign: Campaign | null = null;
@@ -154,6 +174,9 @@ export class Game {
   private drag: { x: number; y: number; sx: number; sy: number } | null = null;
   /** The middle button holds the ground: where the pointer was last. */
   private grab: { x: number; y: number } | null = null;
+  /** Fingers and buttons that hold the ground of a match that is watched. */
+  private readonly pointers = new Map<number, { x: number; y: number }>();
+  private byFinger = false;
   private lastClick = { at: 0, x: 0, y: 0 };
   private hover = 0;
   private resourceId = 0;
@@ -187,6 +210,15 @@ export class Game {
 
   private newAi(): AiPlayer { return createAi(this.setup.opponent, 1, this.seed, STYLES[this.setup.difficulty]); }
 
+  /** The match as it may be seen: the player's own view, or all of it. Everything that shows or sounds asks here, the rules never do. */
+  private get seen(): Sim { return this.sight ?? this.sim; }
+
+  /** How many seconds of the match go by in one of the user's. */
+  private get pace(): number { return this.sight ? this.speed : 1; }
+
+  /** Every order of the user passes here. Whoever only watches gives none. */
+  private issue(cmd: Command): void { if (!this.sight) this.sim.issue(cmd); }
+
   /** Starts the match that was set up in the menu. */
   start(): void {
     this.audio.unlock();
@@ -201,11 +233,35 @@ export class Game {
       this.reset(this.newMatch(), this.seed);
       this.centerOnBase();
     }
-    this.ai = this.newAi();
+    if (this.setup.spectate) {
+      [this.stand, this.ai] = bothPlayers(this.setup, this.seed);
+      this.sight = allSeeing(this.sim);
+      this.camera.furthest = WATCH_FURTHEST;
+      this.frameAll();
+    } else {
+      this.unwatch();
+      this.ai = this.newAi();
+    }
     this.phase = 'playing';
     this.publish();
-    void this.openStage();
+    if (!this.sight || !handheld() || this.stageMode === 'force') void this.openStage();
   }
+
+  private unwatch(): void {
+    this.stand = this.sight = this.scene = null;
+    this.camera.furthest = FURTHEST;
+  }
+
+  /** As much as fits at once. Where that does not take in both bases, the picture starts at that of the first side. */
+  private frameAll(): void {
+    this.camera.overview();
+    const [a, b] = this.sim.layout.starts, { w, h } = this.camera;
+    if (w >= (b.tx - a.tx + 4) * TILE && h >= (b.ty - a.ty + 8) * TILE) this.centerOn(WORLD_W / 2, WORLD_H / 2); else this.centerOnBase();
+  }
+
+  setSpeed(speed: Speed): void { if (!this.sight) return; this.speed = speed; this.audio.click(); this.publish(); }
+  /** To the last fight or alarm of either side. */
+  toScene(): void { if (this.sight && this.scene) this.centerOn(this.scene.x, this.scene.y); }
 
   /** Straight into a match from the address bar. The browser allows sound only after the first click or key. */
   startDirect(notes: readonly string[]): void {
@@ -224,7 +280,7 @@ export class Game {
 
   setSetup(setup: MatchSetup): void { this.setup = setup; this.setupNote = ''; this.publish(); }
   /** What the address asked for and could not have is told where it can be chosen. */
-  noteInMenu(notes: readonly string[]): void { this.setupNote = notes.join('；'); if (notes.length > 0) this.page = 'versus'; this.publish(); }
+  noteInMenu(notes: readonly string[]): void { this.setupNote = notes.join('；'); if (notes.length > 0 || this.setup.spectate) this.page = 'versus'; this.publish(); }
 
   private turnTo(page: Page): void { this.audio.unlock(); this.audio.click(); this.page = page; this.hello = null; this.publish(); }
   openTitle(): void { this.turnTo('title'); }
@@ -264,7 +320,7 @@ export class Game {
   /** Puts the lit picture under the canvas. Without WebGL2, or without its files, everything stays as it was. */
   private async openStage(): Promise<void> {
     // The four of our own side are fetched right away; whoever else is looked at comes when it is looked at.
-    for (const id of Object.values(BUST_OF[this.sim.players[ME].faction])) void shelf.want(id);
+    if (!this.sight) for (const id of Object.values(BUST_OF[this.sim.players[ME].faction])) void shelf.want(id);
     if (import.meta.env.MODE === 'beta' || this.stageMode === 'off' || this.stage) return;
     const { sim } = this, stage = await import('../render/stage2/stage').then(({ Stage }) => Stage.open(sim, () => this.calm?.matches ?? false, this.stageMode === 'force')).catch(() => null);
     if (!stage) return;
@@ -380,6 +436,8 @@ export class Game {
 
   private reset(sim: Sim, seed: number): void {
     this.closeStage();
+    this.unwatch();
+    this.speed = 1;
     this.seed = seed;
     this.sim = sim;
     this.hydro = new Hydro();
@@ -401,11 +459,12 @@ export class Game {
     this.alert.last = -Infinity;
   }
 
-  report(): string { return matchReport(this.sim, this.seed, this.ai === null, this.setup.difficulty); }
+  report(): string { return matchReport(this.sim, this.seed, this.ai === null, this.setup.difficulty, !!this.sight); }
 
   resign(): void {
+    if (this.sight) return;
     this.paused = false;
-    this.sim.issue({ c: 'resign', player: ME });
+    this.issue({ c: 'resign', player: ME });
   }
 
   get camX(): number { return this.camera.left; }
@@ -420,6 +479,8 @@ export class Game {
     c.width = Math.max(1, Math.round(c.clientWidth * dense));
     c.height = Math.max(1, Math.round(c.clientHeight * dense));
     this.camera.resize(c.clientWidth, c.clientHeight, this.ratio);
+    // The bars of a watched match take their places only after it has begun.
+    if (this.sight && this.sim.tick < TICK_RATE) this.frameAll();
   };
 
   attach(canvas: HTMLCanvasElement): () => void {
@@ -455,7 +516,7 @@ export class Game {
     const covered = this.phase === 'menu' && !this.campaign;
     if (!covered) this.hello = null;
     this.audio.ambience(running);
-    if (running || this.campaign) this.audio.cast(this.campaign ? 'analyticals' : this.sim.players[ME].faction);
+    if ((running && !this.sight) || this.campaign) this.audio.cast(this.campaign ? 'analyticals' : this.sim.players[ME].faction);
     this.audio.music(this.phase === 'menu' ? 'theme' : this.phase === 'playing' ? this.sim.players[ME].faction : null, !this.paused);
     let fxDt = this.paused ? 0 : dt;
     if (running) {
@@ -463,10 +524,12 @@ export class Game {
         this.freeze -= dt;
         fxDt = 0;
       } else if (!this.held) {
-        this.acc += dt;
+        this.acc += dt * this.pace;
+        const began = performance.now();
         while (this.acc >= DT && this.freeze <= 0 && !this.held) {
           this.acc -= DT;
           this.step(true);
+          if (this.sight && performance.now() - began > WATCH_BUDGET) { this.acc = 0; break; }
         }
       }
       if (!this.held) this.scrollCamera(dt);
@@ -476,20 +539,24 @@ export class Game {
         if (this.overIn <= 0) this.finish();
       }
     }
+    // Who has stopped a match to talk about it still looks around.
+    else if (this.sight && this.phase === 'playing') this.scrollCamera(dt);
+    // The pictures keep pace with the match, or at four times the speed the sky would be full of old shots.
+    fxDt *= this.pace;
     this.fx.update(fxDt);
     if (this.stage?.lost) this.closeStage();
     this.stage?.update(fxDt);
     // Whoever asks for less motion gets a camera that stands still.
     if (this.calm?.matches) this.fx.shake = 0;
     this.comms.update(fxDt);
-    this.audio.speak(covered ? this.hello : this.campaign?.spoken ?? this.comms.spoken, covered ? this.setup.faction : this.sim.players[ME].faction);
+    this.audio.speak(covered ? this.hello : this.sight ? null : this.campaign?.spoken ?? this.comms.spoken, covered ? this.setup.faction : this.sim.players[ME].faction);
     this.audio.listenerX = this.camX + this.camera.w / 2;
     this.audio.listenerY = this.camY + this.camera.h / 2;
     if (now - this.lastPublish > 90) this.publish();
     if (covered) return;
     if (this.g && this.canvas) {
       this.updateHover();
-      this.renderer.render(this.g, this.sim, this.view(), this.fx, this.phase === 'playing' ? Math.min(1, this.acc / DT) : 1, fxDt);
+      this.renderer.render(this.g, this.seen, this.view(), this.fx, this.phase === 'playing' ? Math.min(1, this.acc / DT) : 1, fxDt);
       this.drawLessonMark(this.g, now);
       if (this.phase === 'playing' && this.campaign?.director) drawMarks(this.g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
     }
@@ -499,6 +566,7 @@ export class Game {
 
   /** One simulation tick plus everything that listens to it. */
   private step(present: boolean): void {
+    this.stand?.update(this.sim);
     this.ai?.update(this.sim);
     const razed = selfRazed(this.sim);
     this.sim.step();
@@ -507,6 +575,7 @@ export class Game {
     // The story goes first: what it lets happen is seen and heard like everything else of this tick.
     this.campaign?.observe();
     for (const ev of this.sim.events) {
+      if (this.sight && this.watch(ev)) continue;
       if (ev.e === 'notice' && ev.owner === ME) this.showNotice(explain(ev.code, this.sim.players[ME].faction));
       else if (ev.e === 'attacked' && ev.owner === ME) this.raiseAlert(ev.x, ev.y, ev.building);
       else if (ev.e === 'subside') this.warnOfSubsidence(ev.x, ev.y);
@@ -515,16 +584,27 @@ export class Game {
       else if (ev.e === 'ultimate') this.announce(ev.owner, ev.faction, ev.x, ev.y, present);
     }
     if (present) {
-      this.fx.consume(this.sim, ME);
-      this.stage?.consume(this.sim, ME);
-      this.audio.consume(this.sim, ME);
+      this.fx.consume(this.seen, ME, !!this.sight);
+      this.stage?.consume(this.seen, ME);
+      this.audio.consume(this.seen, this.sight ? null : ME);
     }
     // Whoever is gone leaves the panel, and so does an enemy that burrowed or walked into the fog.
-    for (const id of this.selection) { const e = this.sim.entity(id); if (!e || !this.sim.canSee(ME, e)) this.selection.delete(id); }
-    this.comms.observe(this.sim, this.selected(), this.sim.events);
-    this.radio(present);
+    for (const id of this.selection) { const e = this.sim.entity(id); if (!e || !this.seen.canSee(ME, e)) this.selection.delete(id); }
+    if (!this.sight) {
+      this.comms.observe(this.sim, this.selected(), this.sim.events);
+      this.radio(present);
+    }
     this.lesson?.observe({ selection: this.selection, aiming: this.mode.m === 'ultimate' });
     if (this.sim.winner !== null && this.overIn < 0) this.overIn = present ? 1.4 : 0.01;
+  }
+
+  /** What whoever watches is told, about both sides alike. True: nothing else of the event is for them. */
+  private watch(ev: SimEvent): boolean {
+    if (ev.e === 'hit') { this.scene = { x: ev.x, y: ev.y }; return true; }
+    if (ev.e === 'attacked') { this.scene = { x: ev.x, y: ev.y }; this.raiseAlert(ev.x, ev.y, ev.building, `${SIDE[ev.owner]} `); return true; }
+    if (ev.e === 'ultimate') { if (ULTIMATES[ev.faction].radius > 0) this.scene = { x: ev.x, y: ev.y }; return false; }
+    if (ev.e === 'subside') { this.scene = { x: ev.x, y: ev.y }; this.notice = { text: '過度抽水，井區地層下陷', until: performance.now() + 2200 }; return true; }
+    return ev.e === 'notice' || ev.e === 'placed';
   }
 
   /** Four corners around the place the lesson talks about. */
@@ -542,12 +622,12 @@ export class Game {
 
   /** Both sides hear of a launch; where it lands is told only when the spot is in sight. */
   private announce(owner: PlayerId, faction: FactionId, x: number, y: number, present: boolean): void {
-    const { name, radius } = ULTIMATES[faction], global = radius === 0, seen = this.sim.fog[ME].visibleAt(x, y);
-    this.cast = { text: owner === ME ? `我方施放「${name}」` : `敵方施放「${name}」${seen || global ? '' : '，落點不明'}`, faction, until: performance.now() + 3200 };
+    const { name, radius } = ULTIMATES[faction], global = radius === 0, seen = this.seen.fog[ME].visibleAt(x, y);
+    this.cast = { text: this.sight ? `${SIDE[owner]} 施放「${name}」` : owner === ME ? `我方施放「${name}」` : `敵方施放「${name}」${seen || global ? '' : '，落點不明'}`, faction, until: performance.now() + 3200 };
     const { camX, camY, w, h } = this.view();
     const onScreen = x > camX && x < camX + w && y > camY && y < camY + h;
     // One that covers the whole map happens wherever its owner looks.
-    if (present && (owner === ME ? global || onScreen : seen && onScreen)) this.freeze = Math.max(this.freeze, CAST_HITSTOP);
+    if (present && (owner === ME || this.sight ? global || onScreen : seen && onScreen)) this.freeze = Math.max(this.freeze, CAST_HITSTOP);
     this.publish();
   }
 
@@ -555,7 +635,7 @@ export class Game {
     this.phase = 'over';
     this.mode = { m: 'none' };
     this.campaign?.close();
-    this.audio.result(this.campaign ? this.campaign.director?.outcome === 'won' : this.sim.winner === ME);
+    this.audio.result(this.campaign ? this.campaign.director?.outcome === 'won' : this.sight ? this.sim.winner !== 'draw' : this.sim.winner === ME);
     this.publish();
   }
 
@@ -590,8 +670,15 @@ export class Game {
   }
 
   private wellFacts(r: Resource): NonNullable<NonNullable<HudState['resource']>['well']> {
-    const head = this.sim.knownHead(ME, r), full = r.rich ? ECONOMY.richCarry : ECONOMY.carry;
+    const head = this.seen.knownHead(ME, r), full = r.rich ? ECONOMY.richCarry : ECONOMY.carry;
     return { head, full, load: Math.round(full * yieldAt(head)), river: r.recharge > AQUIFER.recharge, clay: r.clay };
+  }
+
+  private sideView(p: PlayerId): SideView {
+    const { sim } = this, { faction, data, compute } = sim.players[p];
+    let units = 0, workers = 0;
+    for (const u of sim.units.values()) if (u.owner === p) { units++; if (UNITS[u.type].role === 'worker') workers++; }
+    return { faction, data, compute, units, workers, ace: aceFor(sim, p) };
   }
 
   private capture(): HudState {
@@ -606,7 +693,7 @@ export class Game {
       seconds: Math.floor(sim.tick * DT), idle: this.idleWorkers().length,
       selected,
       resource: r ? { name: r.res === 'compute' ? '超算節點' : r.rich ? '高出水量觀測井群' : '觀測井群', amount: r.amount, max: r.max, well: r.res === 'data' ? this.wellFacts(r) : null } : null,
-      card: this.phase === 'playing' ? this.commands() : new Array<null>(9).fill(null),
+      card: this.phase === 'playing' && !this.sight ? this.commands() : new Array<null>(9).fill(null),
       ace: aceFor(sim, ME), hasAce: !this.campaign?.director?.mission.without.some((t) => t in BUILDINGS && BUILDINGS[t as BuildingType].role === 'ultimate'), aiming: this.mode.m === 'ultimate',
       cast: this.cast.until > now ? { text: this.cast.text, faction: this.cast.faction } : null,
       hint: this.mode.m === 'none' ? '' : HINT[this.mode.m],
@@ -617,6 +704,7 @@ export class Game {
       factions: [sim.players[0].faction, sim.players[1].faction],
       setup: this.setup, setupNote: this.setupNote,
       lesson: this.lesson?.view() ?? null, campaign: this.campaign?.view() ?? null,
+      watch: this.sight && this.phase !== 'menu' ? { speed: this.speed, sides: [this.sideView(0), this.sideView(1)], scene: !!this.scene } : null,
       winner: sim.winner, gaveUp: this.gaveUp, stats: [{ ...sim.players[0].stats }, { ...sim.players[1].stats }], hydro: this.hydro.view,
       revision: ++this.revision,
     };
@@ -637,10 +725,10 @@ export class Game {
     this.publish();
   }
 
-  private raiseAlert(x: number, y: number, building: boolean): void {
+  private raiseAlert(x: number, y: number, building: boolean, whose = ''): void {
     const now = performance.now();
     if (now - this.alert.last < 9000) { this.alert.x = x; this.alert.y = y; return; }
-    this.alert = { text: building ? '基地遇襲' : '工兵遇襲', until: now + 4200, x, y, last: now };
+    this.alert = { text: whose + (building ? '基地遇襲' : '工兵遇襲'), until: now + 4200, x, y, last: now };
   }
 
   togglePause(): void { if (this.phase === 'playing') { this.paused = !this.paused; this.audio.click(); this.publish(); } }
@@ -666,8 +754,7 @@ export class Game {
     this.resourceId = 0;
     this.buildPage = false;
     this.mode = { m: 'none' };
-    this.comms.open(this.sim, this.selected(), pointed);
-    this.radio();
+    if (!this.sight) { this.comms.open(this.sim, this.selected(), pointed); this.radio(); }
     this.publish();
   }
 
@@ -684,21 +771,30 @@ export class Game {
     this.centerOn(u.x, u.y);
   }
 
-  private pick(x: number, y: number): AnyEntity | null {
+  /** `slack`: px of the world by which a click may miss a unit. */
+  private pick(x: number, y: number, slack = 9): AnyEntity | null {
     let best: AnyEntity | null = null, bestD = Infinity;
     for (const u of this.sim.units.values()) {
-      if (!this.sim.canSee(ME, u)) continue;
+      if (!this.seen.canSee(ME, u)) continue;
       const d = Math.hypot(u.x - x, (u.y - 6) - y);
-      if (d < u.r + 9 && d < bestD) { best = u; bestD = d; }
+      if (d < u.r + slack && d < bestD) { best = u; bestD = d; }
     }
     if (best) return best;
     const inside = (e: { tx: number; ty: number; w: number; h: number }, up: number): boolean =>
       x >= e.tx * TILE && x < (e.tx + e.w) * TILE && y >= e.ty * TILE - up && y < (e.ty + e.h) * TILE;
-    for (const b of this.sim.buildings.values()) if (this.sim.canSee(ME, b) && inside(b, 12)) return b;
+    for (const b of this.sim.buildings.values()) if (this.seen.canSee(ME, b) && inside(b, 12)) return b;
     for (const r of this.sim.resources.values()) {
-      if (this.sim.fog[ME].at(r.tx, r.ty) !== Fog.UNEXPLORED && inside(r, 10)) return r;
+      if (this.seen.fog[ME].at(r.tx, r.ty) !== Fog.UNEXPLORED && inside(r, 10)) return r;
     }
     return null;
+  }
+
+  /** Whoever watches looks at anything, one at a time. */
+  private inspect(x: number, y: number, finger: boolean): void {
+    const e = this.pick(x, y) ?? (finger ? this.pick(x, y, FINGER / this.camera.zoom) : null);
+    if (e) this.audio.tick();
+    this.select(e && e.kind !== 'resource' ? [e.id] : []);
+    if (e?.kind === 'resource') { this.resourceId = e.id; this.publish(); }
   }
 
   private clickSelect(x: number, y: number, shift: boolean, sameType: boolean): void {
@@ -741,7 +837,6 @@ export class Game {
   }
 
   private smartOrder(x: number, y: number, queued: boolean): void {
-    const { sim } = this;
     const own = this.ownUnits();
     const e = this.pick(x, y);
     if (own.length === 0) {
@@ -755,23 +850,23 @@ export class Game {
 
     if (e && e.kind !== 'resource' && e.owner !== ME) {
       this.feedback(e.x, e.y, 'attack');
-      sim.issue({ c: 'attack', player: ME, units, target: e.id, queued });
+      this.issue({ c: 'attack', player: ME, units, target: e.id, queued });
       return;
     }
     const source = e?.kind === 'resource' ? e.id : e?.kind === 'building' && e.owner === ME && e.done ? e.node : 0;
     if (source && workers.length > 0) {
       this.feedback(x, y, 'gather');
-      sim.issue({ c: 'gather', player: ME, units: workers, target: source, queued });
-      if (rest.length > 0) sim.issue({ c: 'move', player: ME, units: rest, x, y, queued });
+      this.issue({ c: 'gather', player: ME, units: workers, target: source, queued });
+      if (rest.length > 0) this.issue({ c: 'move', player: ME, units: rest, x, y, queued });
       return;
     }
     if (e?.kind === 'building' && e.owner === ME && workers.length > 0) {
-      if (!e.done && !BUILDINGS[e.type].selfBuild) { this.feedback(x, y, 'gather'); sim.issue({ c: 'construct', player: ME, units: workers, target: e.id, queued }); return; }
-      if (BUILDINGS[e.type].role === 'hall' && own.some((u) => u.cargo)) { this.feedback(x, y, 'gather'); sim.issue({ c: 'return', player: ME, units: workers, queued }); return; }
+      if (!e.done && !BUILDINGS[e.type].selfBuild) { this.feedback(x, y, 'gather'); this.issue({ c: 'construct', player: ME, units: workers, target: e.id, queued }); return; }
+      if (BUILDINGS[e.type].role === 'hall' && own.some((u) => u.cargo)) { this.feedback(x, y, 'gather'); this.issue({ c: 'return', player: ME, units: workers, queued }); return; }
     }
     if (this.repairOrder(e, x, y, queued)) return;
     this.feedback(x, y, 'move');
-    sim.issue({ c: 'move', player: ME, units, x, y, queued });
+    this.issue({ c: 'move', player: ME, units, x, y, queued });
   }
 
   /** Sends the selected welders to a damaged machine or building of ours. */
@@ -779,14 +874,14 @@ export class Game {
     const units = this.ownUnits().filter((u) => UNITS[u.type].role === 'worker' && UNITS[u.type].mechanical).map((u) => u.id);
     if (units.length === 0 || !e || e.kind === 'resource' || e.owner !== ME || e.hp >= e.maxHp || !repairable(e)) return false;
     this.feedback(x, y, 'gather');
-    this.sim.issue({ c: 'repair', player: ME, units, target: e.id, queued });
+    this.issue({ c: 'repair', player: ME, units, target: e.id, queued });
     return true;
   }
 
   private setRally(b: Building, x: number, y: number, e: AnyEntity | null): void {
     this.feedback(x, y, 'rally');
     const resource = e?.kind === 'resource' ? e.id : e?.kind === 'building' ? e.node : 0;
-    this.sim.issue({ c: 'rally', player: ME, building: b.id, x, y, resource });
+    this.issue({ c: 'rally', player: ME, building: b.id, x, y, resource });
   }
 
   /** Left click while a command is armed. */
@@ -797,12 +892,12 @@ export class Game {
     const { sim } = this;
     switch (mode.m) {
       case 'none': return;
-      case 'move': this.feedback(x, y, 'move'); sim.issue({ c: 'move', player: ME, units, x, y, queued }); break;
-      case 'patrol': this.feedback(x, y, 'move'); sim.issue({ c: 'patrol', player: ME, units, x, y, queued }); break;
+      case 'move': this.feedback(x, y, 'move'); this.issue({ c: 'move', player: ME, units, x, y, queued }); break;
+      case 'patrol': this.feedback(x, y, 'move'); this.issue({ c: 'patrol', player: ME, units, x, y, queued }); break;
       case 'amove':
         this.feedback(x, y, 'attack');
-        if (e && e.kind !== 'resource' && e.owner !== ME) sim.issue({ c: 'attack', player: ME, units, target: e.id, queued });
-        else sim.issue({ c: 'amove', player: ME, units, x, y, queued });
+        if (e && e.kind !== 'resource' && e.owner !== ME) this.issue({ c: 'attack', player: ME, units, target: e.id, queued });
+        else this.issue({ c: 'amove', player: ME, units, x, y, queued });
         break;
       case 'gather':
         this.smartOrder(x, y, queued);
@@ -815,12 +910,12 @@ export class Game {
         if (b) this.setRally(b, x, y, e);
         break;
       }
-      case 'cast': this.feedback(x, y, 'gather'); sim.issue({ c: 'cast', player: ME, units, x, y, queued }); break;
+      case 'cast': this.feedback(x, y, 'gather'); this.issue({ c: 'cast', player: ME, units, x, y, queued }); break;
       case 'ultimate': {
         const problem = ultimateProblem(sim, ME) ?? (sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED ? 'unexplored' : null);
         if (problem) { this.showNotice(NOTICE_TEXT[problem]); return; }
         this.fx.marker(x, y, 'attack');
-        sim.issue({ c: 'ultimate', player: ME, x, y });
+        this.issue({ c: 'ultimate', player: ME, x, y });
         this.mode = { m: 'none' };
         this.publish();
         return;
@@ -832,7 +927,7 @@ export class Game {
         if (sim.players[ME].compute < BUILDINGS[mode.type].compute) { this.showNotice(NOTICE_TEXT.noCompute); return; }
         this.audio.place();
         this.comms.order('MOVE', null);
-        sim.issue({ c: 'build', player: ME, units, type: mode.type, tx: p.tx, ty: p.ty, queued });
+        this.issue({ c: 'build', player: ME, units, type: mode.type, tx: p.tx, ty: p.ty, queued });
         break;
       }
     }
@@ -865,20 +960,19 @@ export class Game {
 
   /** Command card click or hotkey. */
   act(a: CardAction): void {
-    const { sim } = this;
     const units = this.ids();
     if (a.a !== 'cancel') this.audio.click();
     switch (a.a) {
       case 'aim': this.mode = { m: a.mode }; break;
       case 'order':
         this.comms.order('MOVE', null);
-        sim.issue({ c: a.c, player: ME, units });
+        this.issue({ c: a.c, player: ME, units });
         break;
       case 'toggle':
         this.comms.order('MOVE', null);
-        sim.issue({ c: 'toggleMode', player: ME, units: withStance(this.ownUnits(), a.stance) });
+        this.issue({ c: 'toggleMode', player: ME, units: withStance(this.ownUnits(), a.stance) });
         break;
-      case 'holdFire': this.comms.order('MOVE', null); sim.issue({ c: 'holdFire', player: ME, units, on: a.on }); break;
+      case 'holdFire': this.comms.order('MOVE', null); this.issue({ c: 'holdFire', player: ME, units, on: a.on }); break;
       case 'buildPage': this.buildPage = true; break;
       case 'place': this.mode = { m: 'build', type: a.type }; break;
       case 'train': this.train(a.type); break;
@@ -894,7 +988,7 @@ export class Game {
     const { why, global } = aceFor(this.sim, ME);
     if (why) { this.showNotice(why); return; }
     this.audio.click();
-    if (global) { this.sim.issue({ c: 'ultimate', player: ME, x: 0, y: 0 }); return; }
+    if (global) { this.issue({ c: 'ultimate', player: ME, x: 0, y: 0 }); return; }
     this.mode = this.mode.m === 'ultimate' ? { m: 'none' } : { m: 'ultimate' };
     this.publish();
   }
@@ -909,12 +1003,12 @@ export class Game {
     const button = this.commands().find((k) => k?.action.a === 'train' && k.action.type === type);
     const room = this.sim.bandwidthUsed(ME) + orderBandwidth(UNITS[type]) <= this.sim.bandwidthCap(ME);
     if (button && !button.poor && !button.locked && room && b.queue.length < ECONOMY.queueLimit) this.comms.order('MOVE', null);
-    this.sim.issue({ c: 'train', player: ME, building: b.id, type });
+    this.issue({ c: 'train', player: ME, building: b.id, type });
   }
 
   cancelQueued(building: number, index: number): void {
     this.audio.click();
-    this.sim.issue({ c: 'cancelTrain', player: ME, building, index });
+    this.issue({ c: 'cancelTrain', player: ME, building, index });
   }
 
   private cancel(): void {
@@ -923,8 +1017,8 @@ export class Game {
     if (this.buildPage) { this.buildPage = false; return; }
     const b = this.selected()[0];
     if (b?.kind !== 'building' || b.owner !== ME) return;
-    if (!b.done) this.sim.issue({ c: 'cancelBuild', player: ME, building: b.id });
-    else if (b.queue.length > 0) this.sim.issue({ c: 'cancelTrain', player: ME, building: b.id, index: b.queue.length - 1 });
+    if (!b.done) this.issue({ c: 'cancelBuild', player: ME, building: b.id });
+    else if (b.queue.length > 0) this.issue({ c: 'cancelTrain', player: ME, building: b.id, index: b.queue.length - 1 });
   }
 
   // ---- camera ------------------------------------------------------------------------------
@@ -954,7 +1048,7 @@ export class Game {
     if (k.has('ArrowUp') || k.has('KeyW')) dy--;
     if (k.has('ArrowDown') || k.has('KeyS')) dy++;
     // A quick move towards an edge ends outside the window; the view follows it for a while.
-    if ((this.mouse.inside || performance.now() - this.mouse.left < LEFT_FOR) && !this.drag && !this.grab) {
+    if (!this.sight && (this.mouse.inside || performance.now() - this.mouse.left < LEFT_FOR) && !this.drag && !this.grab) {
       dx += edgePush(this.mouse.clientX, window.innerWidth, this.mouse.zone);
       dy += edgePush(this.mouse.clientY, window.innerHeight, this.mouse.zone);
     }
@@ -971,15 +1065,15 @@ export class Game {
       if (c && wall) casting = { x, y, tiles: wallTiles(c.x, c.y, x, y, wall.tiles), inRange: Math.hypot(c.x - x, c.y - y) <= wall.castRange * TILE };
     }
     const striking = this.mouse.over && this.mode.m === 'ultimate' ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
-    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, selection: this.selection, hover: this.hover, drag: this.box(), placing, casting, striking };
+    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, drag: this.box(), placing, casting, striking };
   }
 
   private updateHover(): void {
-    const at = this.under(), e = this.mouse.over && !this.drag && !this.grab && this.mode.m !== 'build' ? this.pick(at.x, at.y) : null;
+    const at = this.under(), e = this.mouse.over && !this.byFinger && !this.drag && !this.grab && this.mode.m !== 'build' ? this.pick(at.x, at.y) : null;
     this.hover = e && e.kind !== 'resource' ? e.id : 0;
     if (!this.canvas) return;
     const attack = this.mode.m === 'amove' || this.mode.m === 'ultimate' || (e && e.kind !== 'resource' && e.owner !== ME && this.ownUnits().length > 0);
-    const cursor = this.grab ? 'grabbing' : this.mode.m === 'build' ? 'none' : attack ? 'crosshair' : this.mode.m !== 'none' ? 'cell' : 'default';
+    const cursor = this.grab || this.pointers.size > 0 ? 'grabbing' : this.sight ? (e ? 'pointer' : 'grab') : this.mode.m === 'build' ? 'none' : attack ? 'crosshair' : this.mode.m !== 'none' ? 'cell' : 'default';
     if (this.canvas.style.cursor !== cursor) this.canvas.style.cursor = cursor;
   }
 
@@ -989,7 +1083,8 @@ export class Game {
     const ac = new AbortController();
     const on = <K extends keyof WindowEventMap>(t: Window, k: K, f: (e: WindowEventMap[K]) => void): void =>
       t.addEventListener(k, f, { signal: ac.signal });
-    const active = (): boolean => this.phase === 'playing' && !this.paused && !this.held;
+    const active = (): boolean => this.phase === 'playing' && (!this.paused || !!this.sight) && !this.held;
+    if (typeof PointerEvent === 'function') this.bindWatching(canvas, ac.signal);
 
     // Sound needs a user gesture, and a match opened by address has had none yet.
     const wake = new AbortController();
@@ -999,6 +1094,7 @@ export class Game {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal: ac.signal });
     canvas.addEventListener('mousedown', (e) => {
       if (e.button === 0 && this.phase === 'playing' && !this.paused) this.campaign?.director?.hurry();
+      if (this.sight) { if (e.button === 1) e.preventDefault(); return; }
       if (!active()) return;
       this.trackMouse(e);
       const { x, y } = this.under();
@@ -1055,6 +1151,46 @@ export class Game {
     return () => ac.abort();
   }
 
+  /** A match that is watched: one finger or the left button moves the ground, two fingers also bring it closer, and a tap looks at something. */
+  private bindWatching(canvas: HTMLCanvasElement, signal: AbortSignal): void {
+    const { pointers } = this;
+    let tap: { x: number; y: number } | null = null;
+    const middle = (): { x: number; y: number; far: number } => {
+      const [a, b = a] = [...pointers.values()];
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, far: Math.hypot(a.x - b.x, a.y - b.y) };
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!this.sight || this.phase !== 'playing' || pointers.size > 1 || e.button > 1) return;
+      this.byFinger = e.pointerType !== 'mouse';
+      // Or the browser sends the same tap again as a click of the mouse.
+      if (this.byFinger) e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      tap = pointers.size === 0 && e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }, { signal });
+    canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') this.byFinger = false;
+      if (!pointers.has(e.pointerId)) return;
+      const before = middle();
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= STILL) return;
+      tap = null;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = middle(), r = canvas.getBoundingClientRect();
+      this.camera.moveBy(before.x - now.x, before.y - now.y);
+      if (pointers.size > 1 && before.far > 0 && now.far > 0) this.camera.zoomBy(now.far / before.far, now.x - r.left, now.y - r.top);
+    }, { signal });
+    const end = (e: PointerEvent): void => {
+      if (!pointers.delete(e.pointerId) || !tap || e.type !== 'pointerup' || !this.sight) return;
+      const r = canvas.getBoundingClientRect(), at = this.camera.toWorld(tap.x - r.left, tap.y - r.top);
+      tap = null;
+      this.inspect(at.x, at.y, this.byFinger);
+    };
+    for (const k of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(k, end, { signal });
+  }
+
+  /** The buttons beside the ground, for whoever has neither wheel nor two fingers free. */
+  zoomStep(closer: boolean): void { if (this.sight) this.camera.zoomBy(closer ? NOTCH ** 2 : NOTCH ** -2, this.camera.width / 2, this.camera.height / 2); }
+
   private trackMouse(e: MouseEvent): void {
     const r = this.canvas!.getBoundingClientRect();
     this.mouse.x = Math.max(0, Math.min(r.width, e.clientX - r.left));
@@ -1069,6 +1205,7 @@ export class Game {
   private keyDown(e: KeyboardEvent): void {
     if (this.phase !== 'playing') return;
     if (e.code === 'F10' || e.code === 'Pause') { e.preventDefault(); this.togglePause(); return; }
+    if (this.sight) { this.watchKey(e); return; }
     if (this.paused) { if (e.code === 'Escape') this.togglePause(); return; }
     if (this.held) {
       if (e.code === 'Escape') this.campaign?.director?.skipShots();
@@ -1099,6 +1236,14 @@ export class Game {
     if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) { e.preventDefault(); this.keys.add(e.code); }
   }
 
+  private watchKey(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // A button that has the focus is pressed with the space bar.
+    if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.toScene(); }
+    else if (e.code === 'Escape') this.select([]);
+    else if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) { e.preventDefault(); this.keys.add(e.code); }
+  }
+
   private controlGroup(n: number, assign: boolean, add: boolean): void {
     if (assign) {
       this.groups[n] = [...this.selection].filter((id) => this.sim.entity(id)?.owner === ME);
@@ -1123,13 +1268,13 @@ export class Game {
 
   /** Left button moves the camera (or aims an armed command), right button sends the selection. */
   minimapPointer(fx: number, fy: number, button: 0 | 2, first: boolean, queued: boolean): void {
-    if (this.phase !== 'playing' || this.paused || this.held) return;
+    if (this.phase !== 'playing' || (this.paused && !this.sight) || this.held) return;
     const x = Math.max(0, Math.min(1, fx)) * WORLD_W, y = Math.max(0, Math.min(1, fy)) * WORLD_H;
     if (button === 2) {
       const units = this.ids();
       if (!first || units.length === 0) return;
       this.feedback(x, y, 'move');
-      this.sim.issue({ c: 'move', player: ME, units, x, y, queued });
+      this.issue({ c: 'move', player: ME, units, x, y, queued });
       return;
     }
     if (first && (this.mode.m === 'amove' || this.mode.m === 'move' || this.mode.m === 'patrol' || this.mode.m === 'ultimate')) { this.aimedOrder(x, y, queued); return; }
@@ -1152,7 +1297,7 @@ export class Game {
       mg.fillRect(0, 0, w, h);
     }
     const sx = w / WORLD_W, sy = h / WORLD_H;
-    const { sim } = this;
+    const sim = this.seen;
     g.imageSmoothingEnabled = false;
     g.drawImage(this.miniTerrain, 0, 0);
     const fog = sim.fog[ME];
@@ -1160,15 +1305,15 @@ export class Game {
       g.fillStyle = r.res === 'data' ? (r.rich ? '#F1D27A' : '#7FC4EE') : '#A6DB5E';
       g.fillRect(Math.round(r.tx * TILE * sx), Math.round(r.ty * TILE * sy), Math.ceil(r.w * TILE * sx) - 1, Math.max(2, Math.ceil(r.h * TILE * sy) - 1));
     }
-    this.renderer.fog.drawTo(g, w, h);
-    const own = '#5BF0E2', foe = '#FF6A3D';
+    if (!this.sight) this.renderer.fog.drawTo(g, w, h);
+    const [own, foe] = SIDE_COLOR;
     for (const gh of fog.ghosts.values()) {
       g.fillStyle = foe;
       g.fillRect(Math.round(gh.tx * TILE * sx), Math.round(gh.ty * TILE * sy), Math.ceil(gh.w * TILE * sx), Math.ceil(gh.h * TILE * sy));
     }
     for (const b of sim.buildings.values()) {
-      if (b.owner !== ME) continue;
-      g.fillStyle = own;
+      if (b.owner !== ME && !this.sight) continue;
+      g.fillStyle = b.owner === ME ? own : foe;
       g.fillRect(Math.round(b.tx * TILE * sx), Math.round(b.ty * TILE * sy), Math.ceil(b.w * TILE * sx), Math.ceil(b.h * TILE * sy));
     }
     for (const u of sim.units.values()) {

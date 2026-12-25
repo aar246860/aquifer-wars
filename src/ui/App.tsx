@@ -8,6 +8,7 @@ import { ResultScreen } from './shell/ResultScreen';
 import { TitleScreen } from './shell/TitleScreen';
 import { VersusScreen } from './shell/VersusScreen';
 import './shell/shell.css';
+import { WatchBar, WatchDeck, ZoomButtons } from './Watch';
 import { TutorialPanel } from './TutorialPanel';
 import { CampaignPaused, CampaignScreens } from '../campaign/ui/Campaign';
 import { FieldPanel } from '../campaign/ui/FieldPanel';
@@ -45,12 +46,13 @@ export function App({ game }: { game: Game }): ReactElement {
   const hud = useSyncExternalStore(game.subscribe, game.getSnapshot);
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => game.attach(canvas.current!), [game]);
+  const { watch } = hud;
   return (
-    <div className="shell">
-      <TopBar game={game} hud={hud} />
+    <div className={watch ? 'shell watching' : 'shell'}>
+      {watch ? <WatchBar hud={hud} watch={watch} /> : <TopBar game={game} hud={hud} />}
       <main className="field">
         <canvas ref={canvas} data-testid="field" aria-label="戰場" />
-        {hud.phase === 'playing' && !hud.paused && (
+        {hud.phase === 'playing' && (!hud.paused || watch) && (
           <div className="messages" aria-live="polite">
             {hud.cast && <div className={`msg cast ${hud.cast.faction}`} data-testid="cast">{hud.cast.text}</div>}
             {hud.alert && <div className="msg alert" data-testid="alert">{hud.alert}<kbd>空白鍵</kbd></div>}
@@ -60,17 +62,18 @@ export function App({ game }: { game: Game }): ReactElement {
         )}
         {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}
         {hud.phase === 'playing' && !hud.paused && hud.campaign && <FieldPanel game={game} view={hud.campaign} />}
+        {watch && <ZoomButtons game={game} />}
       </main>
-      <footer className="console">
+      {watch ? <WatchDeck game={game} hud={hud} watch={watch} /> : <footer className="console">
         <Minimap game={game} />
         <CommsPortrait game={game} hud={hud} />
         <SelectionPanel game={game} hud={hud} />
         {hud.hasAce && <AceSlot game={game} hud={hud} />}
         <CommandCard game={game} hud={hud} />
-      </footer>
+      </footer>}
       {hud.campaign && hud.phase !== 'playing' && <CampaignScreens game={game} view={hud.campaign} />}
       {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} /> : <VersusScreen game={game} hud={hud} />)}
-      {hud.phase === 'playing' && hud.paused && (hud.campaign ? <CampaignPaused game={game} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} />)}
+      {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} />)}
       {hud.phase === 'over' && !hud.campaign && <ResultScreen game={game} hud={hud} />}
     </div>
   );

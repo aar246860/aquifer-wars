@@ -1,7 +1,8 @@
 import { WORLD_H, WORLD_W } from '../engine/constants';
 
 /** The furthest and the closest view; very wide windows may go closer. Further out than the map is never allowed, so no black bars appear. */
-const FURTHEST = 0.6, CLOSEST = 2;
+export const FURTHEST = 0.6;
+const CLOSEST = 2;
 /** Width of the battlefield, in world px, that a wide window starts with. */
 const STANDARD_WIDTH = 1500;
 /** One notch of the wheel. */
@@ -27,13 +28,15 @@ export class Camera {
   private ratio = 1;
   /** Closeness chosen by the player, as a multiple of `standard`. */
   private chosen = 1;
+  /** The furthest view of this match. Whoever only watches on a narrow screen may go further out. */
+  furthest = FURTHEST;
   private now = 1;
   private anchor = { x: 0, y: 0 };
   private vx = 0;
   private vy = 0;
 
   /** Zoom at which the map just fills the window, or the furthest one. */
-  private get least(): number { return Math.max(FURTHEST, this.width / WORLD_W, this.height / WORLD_H); }
+  private get least(): number { return Math.max(this.furthest, this.width / WORLD_W, this.height / WORLD_H); }
   /** On a dense display the same picture may use fewer CSS px. */
   private get standard(): number { return clamp(Math.max(1 / Math.max(1, this.ratio), this.width / STANDARD_WIDTH), this.least, this.most); }
   private get most(): number { return Math.max(CLOSEST, (1.5 * this.width) / STANDARD_WIDTH, this.least); }
@@ -59,6 +62,9 @@ export class Camera {
   }
 
   centerOn(x: number, y: number): void { this.x = x; this.y = y; }
+
+  /** As much of the map as there is room for, at once. */
+  overview(): void { this.chosen = this.least / this.standard; this.now = this.goal; }
 
   /** By a distance on the screen. */
   moveBy(sx: number, sy: number): void {

@@ -163,7 +163,7 @@ test('cover on a phone: one line says what the game needs; on a computer it is n
     await page.setViewportSize({ width: w, height: h });
     await open(page);
     const note = page.getByTestId('wants-mouse');
-    if (there) await expect(note).toHaveText('需要滑鼠與鍵盤，請改用電腦遊玩。');
+    if (there) await expect(note).toHaveText('親自指揮需要滑鼠與鍵盤；手機可由「自由對戰」選「電腦觀戰」。');
     await expect(note).toBeVisible({ visible: there });
     // No scroll bars, everything inside the window, and nothing on top of anything else.
     const bad = await page.evaluate(() => {

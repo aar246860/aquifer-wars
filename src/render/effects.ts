@@ -54,8 +54,8 @@ export class Effects {
     if (this.markers.length > 12) this.markers.shift();
   }
 
-  /** Reads one tick of events. Fights in the fog stay silent and dark. */
-  consume(sim: Sim, viewer: PlayerId): void {
+  /** Reads one tick of events. Fights in the fog stay silent and dark. `all`: the viewer watches both sides alike. */
+  consume(sim: Sim, viewer: PlayerId, all = false): void {
     const seen = (x: number, y: number): boolean => sim.fog[viewer].visibleAt(x, y);
     for (const ev of sim.events) {
       switch (ev.e) {
@@ -114,7 +114,7 @@ export class Effects {
           break;
         }
         case 'deposit':
-          if (ev.owner === viewer) this.labels.push({ x: ev.x, y: ev.y - 14, life: 0.8, text: `+${ev.amount}`, color: ev.res === 'data' ? '#BFE3F7' : '#C4EB8E' });
+          if (all || ev.owner === viewer) this.labels.push({ x: ev.x, y: ev.y - 14, life: 0.8, text: `+${ev.amount}`, color: ev.res === 'data' ? '#BFE3F7' : '#C4EB8E' });
           break;
         case 'mine':
           // Augers throw up slurry; the standpipe takes its sample without a splash.
@@ -145,7 +145,7 @@ export class Effects {
           break;
         case 'distill':
           if (seen(ev.x, ev.y)) this.points(ev.fx, ev.fy - 6, ev.x, ev.y - 10, 4);
-          if (ev.owner === viewer) this.labels.push({ x: ev.x, y: ev.y - 26, life: 0.6, text: `+${ev.amount}`, color: ev.res === 'data' ? '#BFE3F7' : '#C4EB8E' });
+          if (all || ev.owner === viewer) this.labels.push({ x: ev.x, y: ev.y - 26, life: 0.6, text: `+${ev.amount}`, color: ev.res === 'data' ? '#BFE3F7' : '#C4EB8E' });
           break;
         case 'ultimate':
           if (!seen(ev.x, ev.y)) break;
