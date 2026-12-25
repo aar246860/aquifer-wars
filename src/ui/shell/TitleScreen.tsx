@@ -31,6 +31,7 @@ export function TitleScreen({ game, hud }: { game: Game; hud: HudState }): React
       <div className="title-block">
         <h1>AQUIFER WARS</h1>
         <p>含水層只有一座，解法有四派。</p>
+        <p className="wants-mouse" data-testid="wants-mouse">需要滑鼠與鍵盤，請改用電腦遊玩。</p>
         <nav className="title-ways" aria-label="主選單">
           <button type="button" className="plate" data-testid="campaign" onClick={() => game.openCampaign()}><b>劇情戰役</b><span>{chapter}</span></button>
           <button type="button" className="plate lit" data-testid="versus" onClick={() => game.openVersus()}><b>自由對戰</b><span>選陣營、對手與地圖</span></button>

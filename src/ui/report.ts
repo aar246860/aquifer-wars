@@ -47,3 +47,6 @@ export async function copyText(text: string): Promise<boolean> {
     return done;
   }
 }
+
+/** Buildings each side has razed with its own hand. Only a resignation does that. */
+export const selfRazed = (sim: Sim): [number, number] => { const [a, b] = sim.players.map((p) => p.stats); return [a.buildingsLost - b.buildingsRazed, b.buildingsLost - a.buildingsRazed]; };

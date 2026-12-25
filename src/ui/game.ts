@@ -17,7 +17,7 @@ import { cased } from '../render/groundFx';
 import { Effects, type MarkerKind } from '../render/effects';
 import { WorldRenderer, type Placement, type View } from '../render/worldRenderer';
 import type { Stage } from '../render/stage2/stage';
-import { matchReport } from './report';
+import { matchReport, selfRazed } from './report';
 import { aceFor, type AceState } from './ace';
 import { Camera, NOTCH, edgePush } from './camera';
 import { cardFor, freeScrollKeys, withStance, type CardButton, type CardAction } from './commandCard';
@@ -58,7 +58,10 @@ export interface HudState {
   comms: CommsView;
   factions: [FactionId, FactionId];
   setup: MatchSetup; setupNote: string;
-  winner: Sim['winner']; stats: [Stats, Stats]; hydro: HydroView;
+  winner: Sim['winner'];
+  /** The loser still had buildings and gave up. */
+  gaveUp: boolean;
+  stats: [Stats, Stats]; hydro: HydroView;
   lesson: LessonView | null; campaign: CampaignView | null;
   revision: number;
 }
@@ -159,6 +162,7 @@ export class Game {
   private cast: { text: string; faction: FactionId; until: number } = { text: '', faction: 'analyticals', until: 0 };
   private readonly listeners = new Set<() => void>();
   private hydro = new Hydro();
+  private gaveUp = false;
   /** What somebody says who has just been chosen in the menu. */
   private hello: Spoken | null = null;
   private snap: HudState;
@@ -379,6 +383,7 @@ export class Game {
     this.seed = seed;
     this.sim = sim;
     this.hydro = new Hydro();
+    this.gaveUp = false;
     this.comms = new Comms(sim.players[ME].faction, ME, this.audio.voiceBook(sim.players[ME].faction));
     this.renderer = new WorldRenderer(sim);
     this.miniTerrain = null;
@@ -495,7 +500,9 @@ export class Game {
   /** One simulation tick plus everything that listens to it. */
   private step(present: boolean): void {
     this.ai?.update(this.sim);
+    const razed = selfRazed(this.sim);
     this.sim.step();
+    if (typeof this.sim.winner === 'number') { const loser = this.sim.winner === 0 ? 1 : 0; this.gaveUp ||= selfRazed(this.sim)[loser] > razed[loser]; }
     this.hydro.observe(this.sim);
     // The story goes first: what it lets happen is seen and heard like everything else of this tick.
     this.campaign?.observe();
@@ -610,7 +617,7 @@ export class Game {
       factions: [sim.players[0].faction, sim.players[1].faction],
       setup: this.setup, setupNote: this.setupNote,
       lesson: this.lesson?.view() ?? null, campaign: this.campaign?.view() ?? null,
-      winner: sim.winner, stats: [{ ...sim.players[0].stats }, { ...sim.players[1].stats }], hydro: this.hydro.view,
+      winner: sim.winner, gaveUp: this.gaveUp, stats: [{ ...sim.players[0].stats }, { ...sim.players[1].stats }], hydro: this.hydro.view,
       revision: ++this.revision,
     };
   }

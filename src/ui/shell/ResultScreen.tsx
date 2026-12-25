@@ -44,7 +44,7 @@ export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): Reac
       <div className={won ? 'result won' : 'result lost'} data-testid="result">
         <header>
           <h1>{hud.winner === 'draw' ? '同歸於盡' : TRIUMPH[won ? us : them]}</h1>
-          <p>{hud.winner === 'draw' ? '雙方建築同時歸零。' : won ? `勝利：${FACTION_NAME[them]}的建築已全數摧毀。` : '戰敗：我方建築已全數失守。'}　歷時 {clock(hud.seconds)}</p>
+          <p>{hud.winner === 'draw' ? '雙方建築同時歸零。' : won ? `勝利：${FACTION_NAME[them]}${hud.gaveUp ? '認輸' : '的建築已全數摧毀'}。` : `戰敗：我方${hud.gaveUp ? '認輸' : '建築已全數失守'}。`}　歷時 {clock(hud.seconds)}</p>
         </header>
         <dl className="water" data-testid="water">
           {water.map(([name, english, value, unit]) => <div key={name}><dt>{name}<small lang="en">{english}</small></dt><dd>{value}{unit && <small>{unit}</small>}</dd></div>)}

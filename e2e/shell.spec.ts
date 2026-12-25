@@ -132,6 +132,8 @@ for (const f of SIDES) for (const [name, loser] of [['won', 1], ['lost', 0]] as 
   await expect.poll(() => plate.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBe(1920);
   expect(await plate.getAttribute('src')).toContain(`result-${f}-${name}`);
   const water = page.getByTestId('water');
+  // The loser had buildings left, and gave up.
+  await expect(page.locator('.result header')).toContainText(name === 'won' ? /勝利：.+認輸。/ : '戰敗：我方認輸。');
   await expect(water).toContainText('含水層總抽水量（雙方合計）');
   await expect(water).toContainText('Total Aquifer Extraction (Combined)');
   expect(await page.evaluate(() => window.__AW__.getSnapshot().hydro.drawn)).toBeGreaterThan(50);
@@ -143,8 +145,39 @@ for (const f of SIDES) for (const [name, loser] of [['won', 1], ['lost', 0]] as 
   expect(await page.evaluate(() => window.__AW__.getSnapshot().hydro.drawn)).toBeLessThan(50);
 });
 
-test('result whose picture is missing stands on a plain sheet in the colour of the side', async ({ page }) => {
-  await page.route('**/result-agents-won*', (r) => (r.request().resourceType() === 'image' ? r.abort() : r.continue()));
+test('result: razed to the last building is not a resignation', async ({ page }) => {
+  for (const loser of [0, 1] as const) {
+    await open(page, 'debug&seed=4&faction=numerics&opponent=analyticals');
+    await page.evaluate(async (who) => {
+      const { kill } = await import(/* @vite-ignore */ '/src/engine/combat.ts' as string) as typeof import('../src/engine/combat'), { sim } = window.__AW__, step = sim.step.bind(sim);
+      window.__AW__.fastForward(48);
+      sim.step = () => { for (const b of [...sim.buildings.values()]) if (b.owner === who) kill(sim, b, who === 0 ? 1 : 0); step(); };
+      window.__AW__.fastForward(48);
+    }, loser);
+    await expect(page.locator('.result header')).toContainText(loser ? '數摧毀。' : '戰敗：我方建築已全數失守。');
+  }
+});
+
+test('cover on a phone: one line says what the game needs; on a computer it is not there', async ({ page }) => {
+  for (const [w, h, there] of [[390, 844, true], [844, 390, true], [899, 700, true], [900, 700, false], [1024, 640, false], [1280, 800, false]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await open(page);
+    const note = page.getByTestId('wants-mouse');
+    if (there) await expect(note).toHaveText('需要滑鼠與鍵盤，請改用電腦遊玩。');
+    await expect(note).toBeVisible({ visible: there });
+    // No scroll bars, everything inside the window, and nothing on top of anything else.
+    const bad = await page.evaluate(() => {
+      const d = document.documentElement, all = [...document.querySelectorAll<HTMLElement>('.title button, .title-block > h1, .title-block > p')].filter((e) => e.offsetWidth > 0).map((e) => ({ what: e.textContent, r: e.getBoundingClientRect(), cut: e.scrollWidth > e.clientWidth + 1 }));
+      return [...(d.scrollWidth > innerWidth || d.scrollHeight > innerHeight ? ['scrolls'] : []), ...all.filter(({ r, cut }) => cut || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight).map((a) => a.what),
+        ...all.flatMap((a, i) => all.slice(i + 1).filter((b) => a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1).map((b) => `${a.what} / ${b.what}`))];
+    });
+    expect(bad, `${w} x ${h}`).toEqual([]);
+    if (w !== 1280) await shot(page, `l2-cover-${w}x${h}`);
+  }
+});
+
+test('result whose picture cannot be shown stands on a plain sheet in the colour of the side', async ({ page }) => {
+  await page.route('**/result-agents-won*', (r) => (r.request().resourceType() === 'image' ? r.fulfill({ status: 200, contentType: 'image/webp', body: 'nothing' }) : r.continue()));
   await open(page, 'debug&seed=4&faction=agents');
   await end(page, 1, 20);
   await expect(page.getByTestId('ending')).toHaveAttribute('data-picture', 'false');

@@ -6,7 +6,7 @@
 
 操作：左鍵框選，右鍵移動、採集與攻擊，`A` 加左鍵攻擊移動，`B` 建造，`U` 王牌，滾輪縮放。完整按鍵見封面的「操作說明」。
 
-本機執行：`npm ci`，再執行 `npm run dev`。推送到 `main` 時由 `.github/workflows/deploy-pages.yml` 建置並部署；子路徑以環境變數 `VITE_BASE=/aquifer-wars/` 指定，部署前可用 `node scripts/pages.mjs` 檢查。
+本機執行：`npm ci`，再執行 `npm run dev`。推送到 `main` 時由 `.github/workflows/deploy-pages.yml` 建置並部署；子路徑以環境變數 `VITE_BASE=/aquifer-wars/` 指定，部署前可用 `node scripts/pages.mjs` 檢查；它也會走完四派舞台與八張結算圖，後面加網址則檢查線上版。
 
 In English: a free browser RTS about a shared aquifer, made for groundwater outreach and teaching (open beta, interface in Traditional Chinese).
 
