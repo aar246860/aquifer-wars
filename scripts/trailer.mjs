@@ -329,9 +329,9 @@ async function agree(page, shot, name) {
 /** On the upright film every word and face has to stay clear of what Instagram lays over it. Returns how far they reach. */
 const reach = { top: Infinity, right: 0, bottom: 0 }, seen = { frames: 0, lines: 0 };
 async function clear(page, t) {
-  const boxes = await page.evaluate(() => [...document.querySelectorAll('.cap, .name, .kin, .said, .comms, .gauge, #title, #call, .plate, .ask')].flatMap((e) => (e.matches('.kin') ? [e.querySelector('.row')] : [e])).filter((e) => e.offsetWidth > 0 && getComputedStyle(e).visibility !== 'hidden').map((e) => { const range = document.createRange(); range.selectNodeContents(e); const { top, right, bottom } = (e.id === 'call' || e.className === 'ask' ? range : e).getBoundingClientRect(); return { what: e.id || e.className || e.textContent, top, right, bottom, seen: Number(getComputedStyle(e).opacity) }; }));
+  const boxes = await page.evaluate(() => [...document.querySelectorAll('.cap, .name, .kin, .said, .comms, .gauge, #title, #call, .sign, .ask')].flatMap((e) => (e.matches('.kin') ? [e.querySelector('.row')] : [e])).filter((e) => e.offsetWidth > 0 && getComputedStyle(e).visibility !== 'hidden').map((e) => { const range = document.createRange(); range.selectNodeContents(e); const { top, right, bottom } = (e.id === 'call' || e.className === 'ask' ? range : e).getBoundingClientRect(); return { what: e.id || e.className || e.textContent, top, right, bottom, seen: Number(getComputedStyle(e).opacity) }; }));
   for (const b of boxes) {
-    if (b.seen < 0.02 || (b.what === 'title' || b.what === 'plate') && t < 38.7) continue;
+    if (b.seen < 0.02 || (b.what === 'title' || b.what === 'sign') && t < 38.7) continue;
     if (b.top < SAFE.top || b.right > SAFE.right || b.bottom > SAFE.bottom) throw new Error(`${t.toFixed(2)} s: ${JSON.stringify(b)} is outside the safe area`);
     reach.top = Math.min(reach.top, b.top); reach.right = Math.max(reach.right, b.right); reach.bottom = Math.max(reach.bottom, b.bottom);
   }
@@ -340,7 +340,7 @@ async function clear(page, t) {
 /** Every line of the English film is there as a whole in every frame, or not at all: no piece of it moves, fades or is cut off by itself, and
  *  none stands while two shots are `torn` into each other. Returns how many lines were seen. */
 async function whole(page, t, torn) {
-  const lines = await page.evaluate(() => [...document.querySelectorAll('.kin, .said, .plate, .ask')].filter((e) => e.offsetWidth > 0 && Number(getComputedStyle(e).opacity) > 0).map((e) => {
+  const lines = await page.evaluate(() => [...document.querySelectorAll('.kin, .said, .sign, .ask')].filter((e) => e.offsetWidth > 0 && Number(getComputedStyle(e).opacity) > 0).map((e) => {
     const inside = [...e.querySelectorAll('*')].filter((x) => x.localName !== 'u'), box = (e.querySelector('.row') ?? e).getBoundingClientRect(), style = getComputedStyle(e), wide = new DOMMatrix(style.transform).a;
     const loose = inside.some((x) => { const s = getComputedStyle(x); return x.style.opacity !== '' || x.style.transform !== '' || s.clipPath !== 'none' || s.maskImage !== 'none' || (s.overflow !== 'visible' && x.localName !== 'svg'); });
     return { text: e.textContent.trim(), loose: loose || style.clipPath !== 'none' || inside.some((x) => x.localName === 'b'), wide, off: box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight };

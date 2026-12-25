@@ -19,7 +19,7 @@ export const OVERLAY_EN = ({ upright, bottom, captions, intros, color, flashes, 
   const line = (c, cls, tint, widest, most) => { const e = add(cls); e.style.setProperty('--c', color[tint]); return { ...c, e, ...spell(e, c.text, widest, most) }; };
   const words = [...captions.map((c) => line(c, `kin${c.low ? ' low' : ''}`, c.of ?? 'plain', upright ? 880 : 1500, upright ? 150 : 132)), ...intros.map((c) => line({ ...c, from: c.show + 0.1, to: c.off ?? c.to }, 'kin tag', c.faction, upright ? 880 : 1100, upright ? 150 : 120))];
   const said = intros.map((c) => { const e = add('said', c.said); e.style.setProperty('--c', color[c.faction]); return { ...c, e, from: c.show + 0.25, to: c.off ?? c.to }; });
-  const scrim = title ? add('scrim') : null, plate = title ? add('plate', title.plate) : null, ask = title ? add('ask', call) : null, flash = add('flash'), night = title ? add('night') : null, face = document.querySelector('.comms'), gauges = [];
+  const scrim = title ? add('scrim') : null, plate = title ? add('sign', title.plate) : null, ask = title ? add('ask', call) : null, flash = add('flash'), night = title ? add('night') : null, face = document.querySelector('.comms'), gauges = [];
   // Labels on the battlefield are written on canvases. What is not in the list and not in English is left out, and reported.
   const proto = CanvasRenderingContext2D.prototype, say = (s) => labels[s] ?? (/[　-鿿＀-￯]/.test(s) ? ((window.__film.foreign = s), '') : s);
   for (const k of ['fillText', 'strokeText', 'measureText']) { const real = proto[k]; proto[k] = function (s, ...r) { return real.call(this, say(String(s)), ...r); }; }
@@ -59,10 +59,10 @@ export const STYLE_EN = `
   .kin .row { display: inline-block; word-spacing: .04em; padding: 0 .03em; }
   .kin u { display: block; height: .085em; margin-top: .07em; background: var(--c); transform-origin: 0 50%; box-shadow: 0 0 18px #000a; } .kin.tag { color: var(--c); }
   .said { transform-origin: 0 50%; font-size: 44px; font-weight: 600; line-height: 1.2; white-space: normal; background: #0a0e12d0; border-left: 6px solid var(--c); padding: 12px 22px 14px 18px; }
-  .scrim, .night { position: absolute; inset: 0; } .night { background: #000; } .plate, .ask { position: absolute; } .plate svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 12px 30px #000d); }
+  .scrim, .night { position: absolute; inset: 0; } .night { background: #000; } .sign, .ask { position: absolute; } .sign svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 12px 30px #000d); }
   .ask { text-align: center; white-space: nowrap; font-weight: 700; color: #F4CD5C; letter-spacing: 1px; text-shadow: 0 0 8px #000, 0 3px 14px #000; }
-  [data-shape=upright] .kin { left: 65px; top: 290px; font-stretch: 75%; } [data-shape=upright] .plate { left: 85px; top: 830px; width: 845px; } [data-shape=upright] .ask { left: 65px; width: 885px; top: 1090px; font-size: 41px; }
-  [data-shape=wide] .kin { left: 110px; top: 100px; } [data-shape=wide] .kin.low { left: auto; right: 110px; top: auto; bottom: 120px; } [data-shape=wide] .kin.tag { left: 500px; top: auto; bottom: 330px; } [data-shape=wide] .plate { left: 460px; top: 650px; width: 1000px; } [data-shape=wide] .ask { left: 0; right: 0; top: 912px; font-size: 48px; }
+  [data-shape=upright] .kin { left: 65px; top: 290px; font-stretch: 75%; } [data-shape=upright] .sign { left: 85px; top: 830px; width: 845px; } [data-shape=upright] .ask { left: 65px; width: 885px; top: 1090px; font-size: 41px; }
+  [data-shape=wide] .kin { left: 110px; top: 100px; } [data-shape=wide] .kin.low { left: auto; right: 110px; top: auto; bottom: 120px; } [data-shape=wide] .kin.tag { left: 500px; top: auto; bottom: 330px; } [data-shape=wide] .sign { left: 460px; top: 650px; width: 1000px; } [data-shape=wide] .ask { left: 0; right: 0; top: 912px; font-size: 48px; }
   [data-shape=upright] .scrim { background: linear-gradient(#0000 33%, #05080ac0 46%, #05080ac0 61%, #05080a55 80%); } [data-shape=wide] .scrim { background: linear-gradient(#0000 46%, #05080a99 64%, #05080ae0 88%); }
   .en .comms { transform-origin: 0 100%; } .en[data-shape=upright] .comms { top: 446px !important; transform-origin: 0 0; } .en[data-shape=upright] .said { left: 443px; top: 446px; width: 440px; } .en[data-shape=wide] .said { left: 500px; bottom: 210px; }
 `;
