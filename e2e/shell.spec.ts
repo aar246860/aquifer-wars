@@ -214,7 +214,7 @@ for (const [w, h] of [[1280, 800], [1024, 640]]) test(`about, at ${w} x ${h}: wh
   await layoutIsSound(page);
   await page.getByTestId('about').click();
   const sheet = page.getByTestId('about-sheet');
-  await expect(sheet).toContainText('免費、無廣告');
+  await expect(sheet).toContainText('免費、免安裝');
   await expect(sheet).toContainText("延遲達西定律（Lagging Darcy's Law）");
   for (const [id, href] of [['about-home', 'https://aar246860.github.io/yflin_web/'], ['about-feedback', 'https://github.com/aar246860/aquifer-wars/issues']]) {
     const link = page.getByTestId(id);
