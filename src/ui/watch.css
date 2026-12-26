@@ -111,3 +111,9 @@
 }
 /* No keyboard, no key to name. */
 @media not all and (any-pointer: fine) { .watching .msg kbd { display: none; } }
+/* English words are longer: upright the ultimate gets a line of its own, on its side the marks give way. */
+@media (max-width: 899px) and (orientation: portrait) { :lang(en) .watch-side .watch-ace { grid-column: 1 / -1; } }
+@media (max-width: 899px) and (max-height: 560px) and (orientation: landscape) {
+  :lang(en) .watch-side dt :is(svg, img) { display: none; }
+  :lang(en) .watch-side dl > div { min-width: 30px; }
+}

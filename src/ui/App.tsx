@@ -15,16 +15,17 @@ import { WatchBar, WatchDeck, ZoomButtons } from './Watch';
 import { TutorialPanel } from './TutorialPanel';
 import { CampaignPaused, CampaignScreens } from '../campaign/ui/Campaign';
 import { FieldPanel } from '../campaign/ui/FieldPanel';
+import { t } from '../i18n';
 
 function Paused({ game, lesson, scrollKeys, guide }: { game: Game; lesson: boolean; scrollKeys: boolean; guide: boolean }): ReactElement {
   if (lesson) {
     return (
       <div className="overlay">
         <div className="sheet small">
-          <h2>已暫停</h2>
-          <button className="primary" autoFocus onClick={() => game.togglePause()}>繼續教學</button>
-          <button className="secondary" onClick={() => game.restart()}>重來本章</button>
-          <button className="secondary danger" data-testid="leave-lesson" onClick={() => game.leaveLesson()}>離開教學</button>
+          <h2>{t('已暫停')}</h2>
+          <button className="primary" autoFocus onClick={() => game.togglePause()}>{t('繼續教學')}</button>
+          <button className="secondary" onClick={() => game.restart()}>{t('重來本章')}</button>
+          <button className="secondary danger" data-testid="leave-lesson" onClick={() => game.leaveLesson()}>{t('離開教學')}</button>
         </div>
       </div>
     );
@@ -32,14 +33,14 @@ function Paused({ game, lesson, scrollKeys, guide }: { game: Game; lesson: boole
   return (
     <div className="overlay">
       <div className="sheet small">
-        <h2>已暫停</h2>
-        <button className="primary" autoFocus onClick={() => game.togglePause()}>繼續對戰</button>
-        <button className="secondary" onClick={() => game.restart()}>重新開始</button>
-        <button className="secondary" data-testid="scroll-keys" aria-pressed={scrollKeys} onClick={() => game.toggleScrollKeys()}>WASD 專用捲動：{scrollKeys ? '開' : '關'}</button>
-        <p className="build">{scrollKeys ? '攻擊移動改用 Q、停止 X、架設 Z' : '開啟後，攻擊移動改用 Q、停止 X、架設 Z'}</p>
-        <button className="secondary" data-testid="guide-toggle" aria-pressed={guide} onClick={() => game.setGuide(!guide)}>開局指引：{guide ? '開' : '關'}</button>
+        <h2>{t('已暫停')}</h2>
+        <button className="primary" autoFocus onClick={() => game.togglePause()}>{t('繼續對戰')}</button>
+        <button className="secondary" onClick={() => game.restart()}>{t('重新開始')}</button>
+        <button className="secondary" data-testid="scroll-keys" aria-pressed={scrollKeys} onClick={() => game.toggleScrollKeys()}>{t('WASD 專用捲動：')}{scrollKeys ? t('開') : t('關')}</button>
+        <p className="build">{scrollKeys ? t('攻擊移動改用 Q、停止 X、架設 Z') : t('開啟後，攻擊移動改用 Q、停止 X、架設 Z')}</p>
+        <button className="secondary" data-testid="guide-toggle" aria-pressed={guide} onClick={() => game.setGuide(!guide)}>{t('開局指引：')}{guide ? t('開') : t('關')}</button>
         <ReportButton game={game} />
-        <button className="secondary danger" data-testid="resign" onClick={() => game.resign()}>認輸</button>
+        <button className="secondary danger" data-testid="resign" onClick={() => game.resign()}>{t('認輸')}</button>
         <BuildLine game={game} />
       </div>
     </div>
@@ -64,11 +65,11 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
     <div className={watch ? 'shell watching' : 'shell'} data-side={hud.phase === 'menu' && !hud.campaign ? hud.setup.faction : hud.factions[watch && hud.winner === 1 ? 1 : 0]}>
       {watch ? <WatchBar hud={hud} watch={watch} /> : <TopBar game={game} hud={hud} />}
       <main className="field">
-        <canvas ref={canvas} data-testid="field" aria-label="戰場" />
+        <canvas ref={canvas} data-testid="field" aria-label={t('戰場')} />
         {hud.phase === 'playing' && (!hud.paused || watch) && (
           <div className="messages" aria-live="polite">
             {hud.cast && <div className={`msg cast ${hud.cast.faction}`} data-testid="cast">{hud.cast.text}</div>}
-            {hud.alert && <div className="msg alert" data-testid="alert">{hud.alert}<kbd>空白鍵</kbd></div>}
+            {hud.alert && <div className="msg alert" data-testid="alert">{hud.alert}<kbd>{t('空白鍵')}</kbd></div>}
             {hud.notice && <div className="msg notice" data-testid="notice">{hud.notice}{hud.noticeGo && <button type="button" className="plate small lit" data-testid="notice-go" onClick={() => game.followAdvice()}>{hud.noticeGo}</button>}</div>}
             {hud.hint && !hud.notice && <div className="msg hint">{hud.hint}</div>}
           </div>

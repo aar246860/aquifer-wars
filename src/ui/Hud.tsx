@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import { AQUIFER, ARMOR_MATRIX, BUILDINGS, CFL, ENKF, FACTION_NAME, NOISE, OOD, SUBSIDENCE, UNITS, VARIANCE, buildingFor, type BuildingType, type UnitType } from '../data';
+import { AQUIFER, ARMOR_MATRIX, CFL, ENKF, NOISE, OOD, SUBSIDENCE, VARIANCE, type BuildingType, type UnitType } from '../data';
+import { BUILDINGS, FACTION_NAME, UNITS, buildingFor } from '../i18n/names';
 import { onSunkenGround } from '../engine/aquifer';
 import type { Building, Unit } from '../engine/types';
 import { clock } from './report';
@@ -8,23 +9,24 @@ import { portrait } from '../render/sprites';
 import type { CardButton } from './commandCard';
 import type { Game, HudState } from './game';
 import { BandwidthMark, ComputeMark, DataMark, Icon } from './icons';
+import { OF, t } from '../i18n';
 
 export function TopBar({ game, hud }: { game: Game; hud: HudState }): ReactElement {
   const full = hud.used >= hud.cap;
   return (
     <header className="topbar">
       <div className="resources">
-        <span className="res" title="現地數據"><DataMark /><b data-testid="data">{hud.data}</b><i>數據</i></span>
-        <span className="res" title="算力經費"><ComputeMark /><b data-testid="compute">{hud.compute}</b><i>算力</i></span>
-        <span className={full ? 'res warn' : 'res'} title="研究頻寬"><BandwidthMark /><b data-testid="bandwidth">{Math.ceil(hud.used)}/{hud.cap}</b><i>頻寬</i></span>
+        <span className="res" title={t('現地數據')}><DataMark /><b data-testid="data">{hud.data}</b><i>{t('數據')}</i></span>
+        <span className="res" title={t('算力經費')}><ComputeMark /><b data-testid="compute">{hud.compute}</b><i>{t('算力')}</i></span>
+        <span className={full ? 'res warn' : 'res'} title={t('研究頻寬')}><BandwidthMark /><b data-testid="bandwidth">{Math.ceil(hud.used)}/{hud.cap}</b><i>{t('頻寬')}</i></span>
       </div>
       <div className="clock" data-testid="clock">{clock(hud.seconds)}</div>
       <div className="tools">
-        {hud.idle > 0 && <button className="tool idle" onClick={() => game.nextIdleWorker()} data-testid="idle">閒置工兵 <b>{hud.idle}</b><kbd>F1</kbd></button>}
-        <button className="tool" onClick={() => game.toggleMute()} aria-pressed={hud.muted}><Icon name={hud.muted ? 'mute' : 'sound'} size={16} />{hud.muted ? '開啟音效' : '靜音'}</button>
-        {hud.music !== null && <button className="tool" onClick={() => game.toggleMusic()} aria-pressed={!hud.music} data-testid="music"><Icon name={hud.music ? 'music' : 'silence'} size={16} />{hud.music ? '關閉音樂' : '開啟音樂'}</button>}
-        {hud.voice !== null && <button className="tool" onClick={() => game.toggleVoice()} aria-pressed={!hud.voice} data-testid="voice"><Icon name="voice" size={16} />{hud.voice ? '關閉語音' : '開啟語音'}</button>}
-        <button className="tool" onClick={() => game.togglePause()} data-testid="pause"><Icon name="pause" size={14} />暫停<kbd>F10</kbd></button>
+        {hud.idle > 0 && <button className="tool idle" onClick={() => game.nextIdleWorker()} data-testid="idle">{t('閒置工兵 ')}<b>{hud.idle}</b><kbd>F1</kbd></button>}
+        <button className="tool" onClick={() => game.toggleMute()} aria-pressed={hud.muted}><Icon name={hud.muted ? 'mute' : 'sound'} size={16} />{hud.muted ? t('開啟音效') : t('靜音')}</button>
+        {hud.music !== null && <button className="tool" onClick={() => game.toggleMusic()} aria-pressed={!hud.music} data-testid="music"><Icon name={hud.music ? 'music' : 'silence'} size={16} />{hud.music ? t('關閉音樂') : t('開啟音樂')}</button>}
+        {hud.voice !== null && <button className="tool" onClick={() => game.toggleVoice()} aria-pressed={!hud.voice} data-testid="voice"><Icon name="voice" size={16} />{hud.voice ? t('關閉語音') : t('開啟語音')}</button>}
+        <button className="tool" onClick={() => game.togglePause()} data-testid="pause"><Icon name="pause" size={14} />{t('暫停')}<kbd>F10</kbd></button>
       </div>
     </header>
   );
@@ -46,7 +48,7 @@ export function Minimap({ game }: { game: Game }): ReactElement {
     game.minimapPointer((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, e.button === 2 ? 2 : 0, first, e.shiftKey);
   };
   return (
-    <section className="panel mini" aria-label="小地圖">
+    <section className="panel mini" aria-label={t('小地圖')}>
       <canvas
         ref={ref} width={212} height={159} data-testid="minimap"
         onContextMenu={(e) => e.preventDefault()}
@@ -70,28 +72,28 @@ function Bar({ kind, value, max, label }: { kind: string; value: number; max: nu
 }
 
 const ORDER_TEXT: Record<string, string> = {
-  move: '移動中', amove: '攻擊移動', patrol: '巡邏中', attack: '攻擊中', hold: '原地警戒', gather: '採集中',
-  build: '前往工地', construct: '施工中', repair: '修復中', cast: '施放力場牆',
+  move: t('移動中'), amove: t('攻擊移動'), patrol: t('巡邏中'), attack: t('攻擊中'), hold: t('原地警戒'), gather: t('採集中'),
+  build: t('前往工地'), construct: t('施工中'), repair: t('修復中'), cast: t('施放力場牆'),
 };
 
 function unitStatus(u: Unit, tick: number): string {
-  if (u.mode === 'burrowing') return '潛地中';
-  if (u.mode === 'surfacing') return '鑽出中';
-  if (u.mode === 'burrowed') return u.exposed ? '潛地，已被敵方偵測' : u.target ? '潛地隱形，攻擊中' : '潛地隱形';
-  if (tick < u.resetUntil) return `先驗重置，移速 -${Math.round((1 - ENKF.resetSpeed) * 100)}%`;
-  if (u.stun > 0) return `數值發散，癱瘓 ${(u.stun / 24).toFixed(1)} 秒`;
-  if (u.recompile > 0) return `賈可比矩陣重組，${(u.recompile / 24).toFixed(1)} 秒後可開火`;
-  if (u.runaway > 0) return `幻覺失控，${(u.runaway / 24).toFixed(1)} 秒後恢復`;
-  if (u.mode === 'deploying') return '架設中';
-  if (u.mode === 'undeploying') return '解除架設中';
-  if (u.holdFire) return '停火散熱';
-  if (u.mode === 'siege') return '已架設';
+  if (u.mode === 'burrowing') return t('潛地中');
+  if (u.mode === 'surfacing') return t('鑽出中');
+  if (u.mode === 'burrowed') return u.exposed ? t('潛地，已被敵方偵測') : u.target ? t('潛地隱形，攻擊中') : t('潛地隱形');
+  if (tick < u.resetUntil) return t('先驗重置，移速 -{0}%', Math.round((1 - ENKF.resetSpeed) * 100));
+  if (u.stun > 0) return t('數值發散，癱瘓 {0} 秒', (u.stun / 24).toFixed(1));
+  if (u.recompile > 0) return t('賈可比矩陣重組，{0} 秒後可開火', (u.recompile / 24).toFixed(1));
+  if (u.runaway > 0) return t('幻覺失控，{0} 秒後恢復', (u.runaway / 24).toFixed(1));
+  if (u.mode === 'deploying') return t('架設中');
+  if (u.mode === 'undeploying') return t('解除架設中');
+  if (u.holdFire) return t('停火散熱');
+  if (u.mode === 'siege') return t('已架設');
   const o = u.orders[0]?.t;
   if (o) return ORDER_TEXT[o];
-  return u.target ? '交戰中' : '待命';
+  return u.target ? t('交戰中') : t('待命');
 }
 
-const ARMOR_TEXT = { light: '輕甲', heavy: '重甲', building: '建築' } as const;
+const ARMOR_TEXT = { light: t('輕甲'), heavy: t('重甲'), building: t('建築') } as const;
 
 /** What the story calls somebody or something, where it does not go by the name of its type. */
 type Alias = { name: string; text?: string } | undefined;
@@ -104,20 +106,20 @@ function UnitInfo({ u, mine, sunken, tick, alias, side }: { u: Unit; mine: boole
   return (
     <>
       <div className="facts">
-        <h2>{alias?.name ?? d.name}<small>{side && `${side}・`}{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
-        {d.shield > 0 && <Bar kind="shield" label="護盾" value={u.shield} max={u.maxShield} />}
+        <h2>{alias?.name ?? d.name}<small>{side && `${side}${OF}`}{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
+        {d.shield > 0 && <Bar kind="shield" label={t('護盾')} value={u.shield} max={u.maxShield} />}
         {d.siege && <Bar kind={u.heat > CFL.warn || u.stun > 0 ? 'heat hot' : 'heat'} label="CFL" value={u.heat} max={CFL.max} />}
-        <Bar kind={u.hp / u.maxHp > 0.3 ? 'hp' : 'hp low'} label="結構" value={u.hp} max={u.maxHp} />
-        {d.wall && mine && <Bar kind="energy" label="能量" value={Math.floor(u.energy)} max={d.wall.maxEnergy} />}
-        {d.ood && <Bar kind={u.ood > OOD.warn || u.runaway > 0 ? 'ood hot' : 'ood'} label="幻覺" value={u.runaway > 0 ? OOD.max : u.ood} max={OOD.max} />}
-        <p className="status">{mine ? unitStatus(u, tick) : '敵方單位'}{tick < u.noisyUntil ? `；雜訊霧，攻速 -${Math.round((1 - NOISE.rate) * 100)}%` : ''}{sunken ? '；地層下陷，移速 -40%' : ''}</p>
+        <Bar kind={u.hp / u.maxHp > 0.3 ? 'hp' : 'hp low'} label={t('結構')} value={u.hp} max={u.maxHp} />
+        {d.wall && mine && <Bar kind="energy" label={t('能量')} value={Math.floor(u.energy)} max={d.wall.maxEnergy} />}
+        {d.ood && <Bar kind={u.ood > OOD.warn || u.runaway > 0 ? 'ood hot' : 'ood'} label={t('幻覺')} value={u.runaway > 0 ? OOD.max : u.ood} max={OOD.max} />}
+        <p className="status">{mine ? unitStatus(u, tick) : t('敵方單位')}{tick < u.noisyUntil ? t('；雜訊霧，攻速 -{0}%', Math.round((1 - NOISE.rate) * 100)) : ''}{sunken ? t('；地層下陷，移速 -40%') : ''}</p>
       </div>
       <dl className="stats">
-        <div><dt>攻擊</dt><dd>{w.damage}{d.variance ? ` ±${Math.round((VARIANCE.max - 1) * 100)}%` : ''}{w.type === 'siege' ? ' 穿甲' : ' 普通'}{w.splash ? '・濺射' : ''}</dd></div>
-        <div><dt>射程</dt><dd>{w.range.toFixed(1)} 格</dd></div>
-        <div><dt>冷卻</dt><dd>{w.cooldown.toFixed(2).replace(/0$/, '')} 秒</dd></div>
-        <div><dt>護甲</dt><dd>{ARMOR_TEXT[d.armor]}</dd></div>
-        <div className="wide"><dt>相剋</dt><dd>{w.type === 'siege' && !w.shieldBonus ? `輕甲 ${siege.light * 100}%、重甲與建築 ${siege.heavy * 100}%` : d.counter}</dd></div>
+        <div><dt>{t('攻擊')}</dt><dd>{w.damage}{d.variance ? ` ±${Math.round((VARIANCE.max - 1) * 100)}%` : ''}{w.type === 'siege' ? t(' 穿甲') : t(' 普通')}{w.splash ? t('・濺射') : ''}</dd></div>
+        <div><dt>{t('射程')}</dt><dd>{w.range.toFixed(1)}{t(' 格')}</dd></div>
+        <div><dt>{t('冷卻')}</dt><dd>{w.cooldown.toFixed(2).replace(/0$/, '')}{t(' 秒')}</dd></div>
+        <div><dt>{t('護甲')}</dt><dd>{ARMOR_TEXT[d.armor]}</dd></div>
+        <div className="wide"><dt>{t('相剋')}</dt><dd>{w.type === 'siege' && !w.shieldBonus ? t('輕甲 {0}%、重甲與建築 {1}%', siege.light * 100, siege.heavy * 100) : d.counter}</dd></div>
       </dl>
     </>
   );
@@ -129,15 +131,15 @@ function BuildingInfo({ b, mine, game, alias, side }: { b: Building; mine: boole
   return (
     <>
       <div className="facts">
-        <h2>{alias?.name ?? d.name}<small>{side && `${side}・`}{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
-        {d.shield > 0 && <Bar kind="shield" label="護盾" value={b.shield} max={b.maxShield} />}
-        <Bar kind={b.hp / b.maxHp > 0.3 ? 'hp' : 'hp low'} label="結構" value={b.hp} max={b.maxHp} />
-        {!b.done && <Bar kind="energy" label="施工" value={Math.floor(b.progress * 100)} max={100} />}
-        {b.done && <p className="status">{alias?.text ?? (mine ? d.blurb : '敵方建築')}</p>}
+        <h2>{alias?.name ?? d.name}<small>{side && `${side}${OF}`}{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
+        {d.shield > 0 && <Bar kind="shield" label={t('護盾')} value={b.shield} max={b.maxShield} />}
+        <Bar kind={b.hp / b.maxHp > 0.3 ? 'hp' : 'hp low'} label={t('結構')} value={b.hp} max={b.maxHp} />
+        {!b.done && <Bar kind="energy" label={t('施工')} value={Math.floor(b.progress * 100)} max={100} />}
+        {b.done && <p className="status">{alias?.text ?? (mine ? d.blurb : t('敵方建築'))}</p>}
       </div>
       {mine && b.done && d.produces.length > 0 && (
         <div className="queue">
-          <div className="queue-head">{q ? `${UNITS[q.type].name}　${Math.ceil(q.left / 24)} 秒` : '生產佇列'}</div>
+          <div className="queue-head">{q ? t('{0}　{1} 秒', UNITS[q.type].name, Math.ceil(q.left / 24)) : t('生產佇列')}</div>
           <div className="queue-track"><span style={{ width: q ? `${(1 - q.left / q.total) * 100}%` : '0%' }} /></div>
           <div className="queue-slots">
             {Array.from({ length: 5 }, (_, i) => {
@@ -145,7 +147,7 @@ function BuildingInfo({ b, mine, game, alias, side }: { b: Building; mine: boole
               const face = it && <img src={portrait(it.type, 40)} alt={UNITS[it.type].name} width={40} height={40} />;
               if (side && it) return <span key={i} className="slot" title={UNITS[it.type].name}>{face}</span>;
               return it
-                ? <button key={i} className="slot" title={`取消 ${UNITS[it.type].name}`} onClick={() => game.cancelQueued(b.id, i)}>{face}</button>
+                ? <button key={i} className="slot" title={t('取消 {0}', UNITS[it.type].name)} onClick={() => game.cancelQueued(b.id, i)}>{face}</button>
                 : <span key={i} className="slot empty">{i + 1}</span>;
             })}
           </div>
@@ -156,8 +158,8 @@ function BuildingInfo({ b, mine, game, alias, side }: { b: Building; mine: boole
 }
 
 function wellText({ head, load, full, river, clay }: NonNullable<NonNullable<HudState['resource']>['well']>): string {
-  const now = head < AQUIFER.fullYield ? `水位不足，每趟帶回 ${load} 數據（滿載 ${full}）。` : `每趟帶回 ${load} 數據，水位低於 ${AQUIFER.fullYield} 會減少。`;
-  return `${now}${river ? '河川補注 2.5 倍。' : ''}${clay ? `緊鄰黏土，水位低於 ${SUBSIDENCE.below} 會下陷。` : ''}`;
+  const now = head < AQUIFER.fullYield ? t('水位不足，每趟帶回 {0} 數據（滿載 {1}）。', load, full) : t('每趟帶回 {0} 數據，水位低於 {1} 會減少。', load, AQUIFER.fullYield);
+  return `${now}${river ? t('河川補注 2.5 倍。') : ''}${clay ? t('緊鄰黏土，水位低於 {0} 會下陷。', SUBSIDENCE.below) : ''}`;
 }
 
 /** Three rows of eleven; the last place is taken by the number of those left out. */
@@ -177,7 +179,7 @@ export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): Re
     body = (
       <div className="multi">
         <div className="multi-head">
-          <b>{selected.length} 個單位</b>
+          <b>{selected.length}{t(' 個單位')}</b>
           {[...counts].map(([t, n]) => <span key={t}>{(UNITS[t as UnitType] ?? BUILDINGS[t as BuildingType]).name} {n}</span>)}
         </div>
         <div className="grid" data-testid="multi">
@@ -195,21 +197,21 @@ export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): Re
   } else if (resource) {
     body = (
       <div className="facts">
-        <h2>{resource.name}<small>中立資源</small></h2>
-        {resource.well && <Bar kind={resource.well.head < AQUIFER.fullYield ? 'head low' : 'head'} label="水位" value={resource.well.head} max={AQUIFER.full} />}
-        <Bar kind="energy" label="儲量" value={resource.amount} max={resource.max} />
-        <p className="status">{resource.well ? wellText(resource.well) : watch ? '陣營在此建造採集建築後，工兵即可獲取算力經費。' : `在此建造${buildingFor(hud.factions[0], 'extractor').name}後，工兵即可獲取算力經費。`}</p>
+        <h2>{resource.name}<small>{t('中立資源')}</small></h2>
+        {resource.well && <Bar kind={resource.well.head < AQUIFER.fullYield ? 'head low' : 'head'} label={t('水位')} value={resource.well.head} max={AQUIFER.full} />}
+        <Bar kind="energy" label={t('儲量')} value={resource.amount} max={resource.max} />
+        <p className="status">{resource.well ? wellText(resource.well) : watch ? t('陣營在此建造採集建築後，工兵即可獲取算力經費。') : t('在此建造{0}後，工兵即可獲取算力經費。', buildingFor(hud.factions[0], 'extractor').name)}</p>
       </div>
     );
   } else {
-    body = <p className="nothing">{watch ? '點選任一單位、建築或井群，查看它的狀態。' : '拖曳框選單位，右鍵下達命令。'}</p>;
+    body = <p className="nothing">{watch ? t('點選任一單位、建築或井群，查看它的狀態。') : t('拖曳框選單位，右鍵下達命令。')}</p>;
   }
   return (
-    <section className="panel info" aria-label="選取資訊" data-testid="info" data-empty={!one && selected.length === 0 && !resource}>
+    <section className="panel info" aria-label={t('選取資訊')} data-testid="info" data-empty={!one && selected.length === 0 && !resource}>
       <div className="info-body">{body}</div>
-      {!watch && <nav className="groups" aria-label="編隊">
+      {!watch && <nav className="groups" aria-label={t('編隊')}>
         {hud.groups.map((n, i) => (
-          <button key={i} disabled={n === 0} onClick={() => game.recallGroup(i)} title={`編隊 ${i + 1}（Ctrl+${i + 1} 設定）`}>{i + 1}<b>{n > 0 ? n : ''}</b></button>
+          <button key={i} disabled={n === 0} onClick={() => game.recallGroup(i)} title={t('編隊 {0}（Ctrl+{1} 設定）', i + 1, i + 1)}>{i + 1}<b>{n > 0 ? n : ''}</b></button>
         ))}
       </nav>}
     </section>
@@ -238,7 +240,7 @@ export function CommandCard({ game, hud }: { game: Game; hud: HudState }): React
   const [tip, setTip] = useState<number | null>(null);
   const shown = tip === null ? null : hud.card[tip];
   return (
-    <section className="panel card" aria-label="指令" onMouseLeave={() => setTip(null)}>
+    <section className="panel card" aria-label={t('指令')} onMouseLeave={() => setTip(null)}>
       {shown && <Tooltip b={shown} />}
       <div className="card-grid">
         {hud.card.map((b, i) => (b ? (

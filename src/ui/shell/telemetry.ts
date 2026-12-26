@@ -5,6 +5,7 @@
 import type { FactionId } from '../../data';
 import { NUMBERS, WORDS } from '../../render/lettering';
 import { LAYERS, RANGE, WELL, equipotential, kriging, network, streamline, theis, variogram, where } from './telemetry.models';
+import { t as say } from '../../i18n';
 
 export interface Cell { x: number; y: number; s: number; level: number }
 export const FINEST = 5;
@@ -41,7 +42,7 @@ function paintMesh(g: CanvasRenderingContext2D, w: number, h: number, t: number)
   }
   g.fillStyle = '#FFF1D6'; g.beginPath(); g.arc(at.x * a, at.y * a, 2.2, 0, 7); g.fill();
   g.restore();
-  const x = h + 14, wide = w - x - 2, tone = cfl > 0.85 ? AMBER : GREEN, rows: [string, string][] = [['格數', String(cells.length)], ['最細格', `1/${2 ** FINEST}`], ['時間步長', halvings ? `1/${2 ** halvings} 秒` : '1 秒'], ['CFL', cfl.toFixed(2)]];
+  const x = h + 14, wide = w - x - 2, tone = cfl > 0.85 ? AMBER : GREEN, rows: [string, string][] = [[say('格數'), String(cells.length)], [say('最細格'), `1/${2 ** FINEST}`], [say('時間步長'), halvings ? say('1/{0} 秒', 2 ** halvings) : say('1 秒')], ['CFL', cfl.toFixed(2)]];
   g.textBaseline = 'middle';
   rows.forEach(([name, value], i) => {
     const y = 9 + i * 19;
@@ -110,7 +111,7 @@ function paintNetwork(g: CanvasRenderingContext2D, w: number, h: number, t: numb
     values.forEach((layer, l) => layer.forEach((v, i) => { const [x, y] = spot(l, i), k = Math.min(1, Math.abs(v)); g.fillStyle = '#12180A'; g.strokeStyle = '#B9EE4F'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 4.4, 0, 7); g.fill(); g.stroke(); g.fillStyle = v > 0 ? `rgba(200,250,90,${k})` : `rgba(130,175,255,${k})`; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }));
   });
   const x = h + 14, wide = w - x - 2, tone = trust < 0.5 ? '#FF7A5C' : trust < 0.8 ? AMBER : '#C8FA5A';
-  table(g, x, wide, [['網路預測', says.toFixed(2)], ['解析解', truth.toFixed(2)], ['誤差', Math.abs(says - truth).toFixed(2), tone], [trust < 0.5 ? '校正區外' : '校正區內', `${Math.round(trust * 100)}%`, tone]], '#AEBE8E', '#EAFBC4');
+  table(g, x, wide, [[say('網路預測'), says.toFixed(2)], [say('解析解'), truth.toFixed(2)], [say('誤差'), Math.abs(says - truth).toFixed(2), tone], [trust < 0.5 ? say('校正區外') : say('校正區內'), `${Math.round(trust * 100)}%`, tone]], '#AEBE8E', '#EAFBC4');
   // Confidence, with the mark below which the answer is not to be trusted.
   const y = 9 + 4 * 19, n = 16;
   for (let i = 0; i < n; i++) { g.fillStyle = i / n < trust * open ? tone : 'rgba(255,255,255,.12)'; g.fillRect(x + (i * wide) / n, y - 4, wide / n - 2, 10); }
@@ -131,7 +132,7 @@ function paintKriging(g: CanvasRenderingContext2D, w: number, h: number, t: numb
     g.strokeStyle = '#3DDC9C'; g.lineWidth = 1.4; g.beginPath(); g.arc(peak[0] * a, peak[1] * a, 3 + 3 * (1 - age), 0, 7); g.stroke();
   });
   const x = h + 14, wide = w - x - 2;
-  table(g, x, wide, [['鑽孔', String(holes.length)], ['最大變異數', largest.toFixed(2), '#3DDC9C'], ['平均變異數', mean.toFixed(2)]], '#B3A4CF', '#EFE6FF');
+  table(g, x, wide, [[say('鑽孔'), String(holes.length)], [say('最大變異數'), largest.toFixed(2), '#3DDC9C'], [say('平均變異數'), mean.toFixed(2)]], '#B3A4CF', '#EFE6FF');
   // The variogram with its range, and the swarm's wave on the way out from where it began.
   const top = 58, tall = h - top - 3;
   g.strokeStyle = 'rgba(180,150,240,.25)'; g.lineWidth = 1; g.strokeRect(x + 0.5, top + 0.5, wide - 1, tall - 1);

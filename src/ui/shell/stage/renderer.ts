@@ -4,7 +4,8 @@ import {
 } from 'three';
 import { build, scrap, uniforms, weigh, type Figure } from '../../../comms/bust/figure';
 import { BLUR, BRIGHT, GRAIN, SCREEN } from '../../../comms/bust/shaders';
-import { FACTION_NAME, type FactionId } from '../../../data';
+import type { FactionId } from '../../../data';
+import { FACTION_NAME } from '../../../i18n/names';
 import { actOf, SPINS, type Act, type Pose } from './acts';
 import { loadActor, type Actor } from './assets';
 import { COMPOSE, HALL, HERO } from './shaders';

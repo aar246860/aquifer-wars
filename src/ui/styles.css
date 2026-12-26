@@ -364,3 +364,10 @@ button.slot:not(:disabled):hover { --rim: #FF6A5A; --fill: #3A1714; }
   .info-body > .facts h2 { line-height: 1.2; }
 }
 @media (prefers-reduced-motion: reduce) { .guide, .guide.finished, .cmd.glow::after, .curtain-line i, .msg.alert, .bar.heat.hot .fill, .thumb-heat .hot, .ace.ready .ace-button { animation: none; } :is(.cmd, .tool, .ace-button, .primary, .secondary, .plate, .watch-button, .watch-zoom button, .lever)::after { content: none; } .cmd:is(.poor, .locked)::after, .ace:is(.barracks, .building) .ace-button::after { content: ''; } }
+
+/* ---- English: longer words in the same places ---- */
+:lang(en) .bar { grid-template-columns: 54px 1fr 68px; }
+:lang(en) .facts h2 { font-size: 17px; }
+:lang(en) .facts h2 small { font-size: 11px; }
+:lang(en) .ace-detail { max-width: 108px; line-height: 13px; text-align: center; white-space: normal; }
+:lang(en) .watch-button { padding-inline: var(--sp-8); font-size: 13px; }

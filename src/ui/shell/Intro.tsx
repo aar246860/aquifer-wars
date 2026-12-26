@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { FADE, FILM, PATIENCE, markIntroSeen } from './film';
+import { t } from '../../i18n';
 
 /**
  * The opening film over the cover. It is put on the page only when it is going to play, and leaves nothing behind.
@@ -62,18 +63,18 @@ export function Intro({ loud, onEnd }: { loud: boolean; onEnd: () => void }): Re
 
   const sound = (): void => { const v = film.current!; v.muted = !v.muted; setMuted(v.muted); };
   return (
-    <dialog ref={box} className={leaving ? 'intro leaving' : 'intro'} data-testid="intro" aria-label="開場動畫" onCancel={(e) => { e.preventDefault(); leave.current(); }}>
+    <dialog ref={box} className={leaving ? 'intro leaving' : 'intro'} data-testid="intro" aria-label={t('開場動畫')} onCancel={(e) => { e.preventDefault(); leave.current(); }}>
       <video ref={film} data-testid="intro-film" playsInline preload="metadata" disablePictureInPicture onEnded={() => leave.current()} onError={() => leave.current()}>
         {/* The last one is reached when no other could be played. */}
         {FILM.map(({ src, type }, i) => <source key={src} src={src} type={type} onError={i === FILM.length - 1 ? () => leave.current() : undefined} />)}
       </video>
-      {!ready && <p className="intro-wait" role="status">正在載入開場動畫…</p>}
+      {!ready && <p className="intro-wait" role="status">{t('正在載入開場動畫…')}</p>}
       <div className="intro-keys">
         <button type="button" className="plate small" data-testid="intro-sound" onClick={sound}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path className="body" d="M3 9h4l6-5v16l-6-5H3z" />{muted ? <path d="M16 9l6 6M22 9l-6 6" /> : <path d="M16 9q2.5 3 0 6M19 6q5 6 0 12" />}</svg>
-          <b>{muted ? '開啟音效' : '靜音'}</b><span role="status">{muted ? '目前靜音' : '音效已開啟'}</span>
+          <b>{muted ? t('開啟音效') : t('靜音')}</b><span role="status">{muted ? t('目前靜音') : t('音效已開啟')}</span>
         </button>
-        <button type="button" className="plate small lit" data-testid="intro-skip" onClick={() => leave.current()}><b>略過（Esc）</b></button>
+        <button type="button" className="plate small lit" data-testid="intro-skip" onClick={() => leave.current()}><b>{t('略過（Esc）')}</b></button>
       </div>
       <div className="intro-line" aria-hidden="true"><i ref={line} /></div>
     </dialog>

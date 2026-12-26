@@ -4,6 +4,7 @@ import type { Sim } from '../engine/sim';
 import { drawSpike, type Spike } from './stochasticFx';
 import { clearSpot, freeSpot, type Rect } from './statusTags';
 import { NUMBERS } from './lettering';
+import { t } from '../i18n';
 
 interface Particle {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
@@ -22,7 +23,7 @@ interface Label { x: number; y: number; life: number; text: string; color: strin
 interface Echo { x: number; y: number; life: number; amount: number }
 interface Decal { x: number; y: number; r: number; seed: number }
 
-const MISS = 'MISS / 雜訊';
+const MISS = t('MISS / 雜訊');
 /** 12 px monospace; Chinese characters are square. */
 const textWidth = (s: string): number => [...s].reduce((w, c) => w + (c > '\u2E80' ? 12 : 7), 0);
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);

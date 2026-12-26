@@ -4,9 +4,10 @@ import type { Sim } from '../engine/sim';
 import type { PlayerId, Resource } from '../engine/types';
 import { FogMap } from '../map/fog';
 import type { MatchSetup } from './setup';
+import { t } from '../i18n';
 
 /** The two sides of a match that nobody plays. */
-export const SIDE = ['陣營 A', '陣營 B'] as const;
+export const SIDE = [t('陣營 A'), t('陣營 B')] as const;
 export const SPEEDS = [1, 2, 4] as const;
 export type Speed = (typeof SPEEDS)[number];
 

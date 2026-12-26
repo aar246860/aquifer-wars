@@ -1,19 +1,21 @@
 import type { Difficulty } from '../ai';
-import { FACTION_NAME, type FactionId } from '../data';
+import type { FactionId } from '../data';
+import { FACTION_NAME } from '../i18n/names';
 import type { MapId } from '../map/mapData';
+import { t } from '../i18n';
 
 export type { Difficulty, MapId };
 export interface MatchSetup { faction: FactionId; opponent: FactionId; map: MapId; difficulty: Difficulty; /** The computer plays both sides, and the user watches. */ spectate?: boolean }
 
 export const FACTIONS = Object.keys(FACTION_NAME) as FactionId[];
 export const MAPS: Record<MapId, { name: string; text: string }> = {
-  standard: { name: '標準對稱場', text: '兩側相同，高出水量井群在中央斷層帶。' },
-  river: { name: '河川補注走廊', text: '兩座橋渡河；近河井群補注 2.5 倍。' },
-  fault: { name: '高異質斷層帶', text: '中央走廊護盾上限降為 70%，兩側可繞行。' },
+  standard: { name: t('標準對稱場'), text: t('兩側相同，高出水量井群在中央斷層帶。') },
+  river: { name: t('河川補注走廊'), text: t('兩座橋渡河；近河井群補注 2.5 倍。') },
+  fault: { name: t('高異質斷層帶'), text: t('中央走廊護盾上限降為 70%，兩側可繞行。') },
 };
 export const DIFFICULTIES: Record<Difficulty, { name: string; text: string }> = {
-  easy: { name: '簡單', text: '進攻晚、兵力少' },
-  standard: { name: '標準', text: '約四分鐘後進攻' },
+  easy: { name: t('簡單'), text: t('進攻晚、兵力少') },
+  standard: { name: t('標準'), text: t('約四分鐘後進攻') },
 };
 
 const RIVAL: Record<FactionId, FactionId> = { analyticals: 'numerics', numerics: 'analyticals', agents: 'numerics', stochastics: 'numerics' };
@@ -48,30 +50,30 @@ export function parseSetup(search: string): UrlSetup {
 
   const faction = side(q.get('faction')), direct = isFaction(faction);
   if (direct) setup = choose({ ...setup, opponent: RIVAL[faction] }, { faction });
-  else if (faction !== null) notes.push('網址指定的陣營不存在，請重新選擇');
+  else if (faction !== null) notes.push(t('網址指定的陣營不存在，請重新選擇'));
 
   const opponent = side(q.get('opponent'));
   if (isFaction(opponent) && opponent !== setup.faction) setup = { ...setup, opponent };
-  else if (opponent !== null) notes.push(`${isFaction(opponent) ? '雙方不能同派' : '網址指定的對手不存在'}，對手改為${FACTION_NAME[setup.opponent]}`);
+  else if (opponent !== null) notes.push(t('{0}，對手改為{1}', isFaction(opponent) ? t('雙方不能同派') : t('網址指定的對手不存在'), FACTION_NAME[setup.opponent]));
 
   const map = q.get('map');
   if (map !== null) {
-    if (!Object.hasOwn(MAPS, map)) notes.push(`網址指定的地圖不存在，改用${MAPS.standard.name}`);
+    if (!Object.hasOwn(MAPS, map)) notes.push(t('網址指定的地圖不存在，改用{0}', MAPS.standard.name));
     else setup = { ...setup, map: map as MapId };
   }
 
   const difficulty = q.get('difficulty');
   if (difficulty !== null) {
-    if (!Object.hasOwn(DIFFICULTIES, difficulty)) notes.push(`網址指定的難度不存在，改用${DIFFICULTIES.standard.name}`);
+    if (!Object.hasOwn(DIFFICULTIES, difficulty)) notes.push(t('網址指定的難度不存在，改用{0}', DIFFICULTIES.standard.name));
     else setup = { ...setup, difficulty: difficulty as Difficulty };
   }
 
   const mode = q.get('mode');
   if (mode === 'spectate') setup = { ...setup, spectate: true };
-  else if (mode !== null) notes.push('網址指定的模式不存在，改為親自指揮');
+  else if (mode !== null) notes.push(t('網址指定的模式不存在，改為親自指揮'));
 
   const text = q.get('seed');
   const seed = text !== null && /^\d{1,9}$/.test(text) ? Number(text) : 0;
-  if (text !== null && seed === 0) notes.push('網址的亂數種子無效，改用隨機種子');
+  if (text !== null && seed === 0) notes.push(t('網址的亂數種子無效，改用隨機種子'));
   return { setup, seed, direct, notes };
 }

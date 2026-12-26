@@ -5,7 +5,8 @@ import { BUST_OF } from '../comms/bust/cast';
 import { LivePortrait } from '../comms/bust/live';
 import { shelf } from '../comms/bust/shelf';
 import { PortraitRenderer } from '../comms/portraitRenderer';
-import { AQUIFER, BUILDINGS, ECONOMY, FIELD_NAME, ULTIMATES, UNITS, buildingFor, orderBandwidth, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
+import { AQUIFER, ECONOMY, orderBandwidth, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
+import { BUILDINGS, FIELD_NAME, ULTIMATES, UNITS, buildingFor } from '../i18n/names';
 import { DT, MAP_H, MAP_W, TICK_RATE, TILE, WORLD_H, WORLD_W } from '../engine/constants';
 import { wallTiles } from '../engine/behavior';
 import { Sim } from '../engine/sim';
@@ -34,6 +35,7 @@ import { Lesson, type LessonView } from './tutorial';
 import type { Line } from '../campaign/cast';
 import { drawMarks, markMinimap } from '../campaign/marks';
 import { Campaign, type CampaignView } from '../campaign/session';
+import { NEXT, fill, t } from '../i18n';
 
 export type Phase = 'menu' | 'playing' | 'over';
 export type CursorMode =
@@ -119,21 +121,20 @@ export const CURTAIN = { longest: 5000, shortest: 700, smooth: 8, steady: 40 } a
 export type StageMode = 'on' | 'off' | 'force';
 
 const NOTICE_TEXT: Record<Notice, string> = {
-  noData: '現地數據不足', noCompute: '算力經費不足', noBandwidth: '研究頻寬不足，需要更多',
-  queueFull: '生產佇列已滿', badSite: '此處無法建造', needField: '必須建於',
-  needNode: '必須建於超算節點上', enemyOnSite: '建造位置遭敵軍佔據', tooCloseToWells: '主堡離資源太近',
-  needTech: '尚未解鎖前置科技', noEnergy: '能量不足', onCooldown: '技能冷卻中',
-  runaway: '代理幻覺失控，暫時不聽指令', deployed: '攻城車架設中，無法移動', unexplored: '尚未探勘此區域',
-  burrowed: '潛伏者潛地中，需先鑽出才能移動', noSeed: '選取的種子體皆已指派建造任務',
-  onlyOne: '終極建築同時限建一座', needUltimate: '需要先建成終極建築', noCharge: '蒸餾充能不足',
+  noData: t('現地數據不足'), noCompute: t('算力經費不足'), noBandwidth: t('研究頻寬不足，需要更多{0}'),
+  queueFull: t('生產佇列已滿'), badSite: t('此處無法建造'), needField: t('必須建於{0}內'),
+  needNode: t('必須建於超算節點上'), enemyOnSite: t('建造位置遭敵軍佔據'), tooCloseToWells: t('主堡離資源太近'),
+  needTech: t('尚未解鎖前置科技'), noEnergy: t('能量不足'), onCooldown: t('技能冷卻中'),
+  runaway: t('代理幻覺失控，暫時不聽指令'), deployed: t('攻城車架設中，無法移動'), unexplored: t('尚未探勘此區域'),
+  burrowed: t('潛伏者潛地中，需先鑽出才能移動'), noSeed: t('選取的種子體皆已指派建造任務'),
+  onlyOne: t('終極建築同時限建一座'), needUltimate: t('需要先建成終極建築'), noCharge: t('蒸餾充能不足'),
 };
 /** What the player reads when a command is refused. */
-const explain = (code: Notice, faction: FactionId): string =>
-  NOTICE_TEXT[code] + (code === 'noBandwidth' ? buildingFor(faction, 'supply').name : code === 'needField' ? `${FIELD_NAME[faction]}內` : '');
+const explain = (code: Notice, faction: FactionId): string => fill(NOTICE_TEXT[code], code === 'noBandwidth' ? buildingFor(faction, 'supply').name : FIELD_NAME[faction]);
 const HINT: Record<string, string> = {
-  move: '移動：左鍵指定目的地', amove: '攻擊移動：左鍵指定目的地或敵人', patrol: '巡邏：左鍵指定折返點',
-  gather: '採集：左鍵指定資源', repair: '修復：左鍵指定機械單位或建築', rally: '集結點：左鍵指定位置',
-  cast: '邊界力場牆：左鍵指定位置', ultimate: '王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消', build: '建造：左鍵放置，右鍵或 Esc 取消',
+  move: t('移動：左鍵指定目的地'), amove: t('攻擊移動：左鍵指定目的地或敵人'), patrol: t('巡邏：左鍵指定折返點'),
+  gather: t('採集：左鍵指定資源'), repair: t('修復：左鍵指定機械單位或建築'), rally: t('集結點：左鍵指定位置'),
+  cast: t('邊界力場牆：左鍵指定位置'), ultimate: t('王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消'), build: t('建造：左鍵放置，右鍵或 Esc 取消'),
 };
 
 export class Game {
@@ -328,7 +329,7 @@ export class Game {
   /** Straight into a match from the address bar. The browser allows sound only after the first click or key. */
   startDirect(notes: readonly string[]): void {
     this.begin();
-    if (notes.length > 0) { this.notice = { text: notes.join('；'), until: performance.now() + 6000 }; this.publish(); }
+    if (notes.length > 0) { this.notice = { text: notes.join(NEXT), until: performance.now() + 6000 }; this.publish(); }
   }
 
   /** A new match with the same factions from a clean state: nothing of the old one survives except the mute setting. */
@@ -342,7 +343,7 @@ export class Game {
 
   setSetup(setup: MatchSetup): void { this.setup = setup; this.setupNote = ''; this.publish(); }
   /** What the address asked for and could not have is told where it can be chosen. */
-  noteInMenu(notes: readonly string[]): void { this.setupNote = notes.join('；'); if (notes.length > 0 || this.setup.spectate) this.page = 'versus'; this.publish(); }
+  noteInMenu(notes: readonly string[]): void { this.setupNote = notes.join(NEXT); if (notes.length > 0 || this.setup.spectate) this.page = 'versus'; this.publish(); }
 
   private turnTo(page: Page): void { this.audio.unlock(); this.audio.click(); this.page = page; this.hello = null; this.publish(); }
   openTitle(): void { this.turnTo('title'); }
@@ -687,7 +688,7 @@ export class Game {
     if (ev.e === 'hit') { this.scene = { x: ev.x, y: ev.y }; return true; }
     if (ev.e === 'attacked') { this.scene = { x: ev.x, y: ev.y }; this.raiseAlert(ev.x, ev.y, ev.building, `${SIDE[ev.owner]} `); return true; }
     if (ev.e === 'ultimate') { if (ULTIMATES[ev.faction].radius > 0) this.scene = { x: ev.x, y: ev.y }; return false; }
-    if (ev.e === 'subside') { this.scene = { x: ev.x, y: ev.y }; this.notice = { text: '過度抽水，井區地層下陷', until: performance.now() + 2200 }; return true; }
+    if (ev.e === 'subside') { this.scene = { x: ev.x, y: ev.y }; this.notice = { text: t('過度抽水，井區地層下陷'), until: performance.now() + 2200 }; return true; }
     return ev.e === 'notice' || ev.e === 'placed';
   }
 
@@ -740,7 +741,7 @@ export class Game {
   /** Both sides hear of a launch; where it lands is told only when the spot is in sight. */
   private announce(owner: PlayerId, faction: FactionId, x: number, y: number, present: boolean): void {
     const { name, radius } = ULTIMATES[faction], global = radius === 0, seen = this.seen.fog[ME].visibleAt(x, y);
-    this.cast = { text: this.sight ? `${SIDE[owner]} 施放「${name}」` : owner === ME ? `我方施放「${name}」` : `敵方施放「${name}」${seen || global ? '' : '，落點不明'}`, faction, until: performance.now() + 3200 };
+    this.cast = { text: this.sight ? t('{0} 施放「{1}」', SIDE[owner], name) : owner === ME ? t('我方施放「{0}」', name) : seen || global ? t('敵方施放「{0}」', name) : t('敵方施放「{0}」，落點不明', name), faction, until: performance.now() + 3200 };
     const { camX, camY, w, h } = this.view();
     const onScreen = x > camX && x < camX + w && y > camY && y < camY + h;
     // One that covers the whole map happens wherever its owner looks.
@@ -811,9 +812,9 @@ export class Game {
       loading: !!this.curtain,
       guide: this.guide && this.guideOn && this.phase === 'playing' && (!this.guide.finished || now - this.guideDone < GUIDE_DONE) ? this.guide.view(sim, this.attackKey) : null, guideOn: this.guideOn,
       glow: this.lesson?.glow ?? advice?.glow ?? [],
-      noticeGo: helping && advice?.go && this.notice.until > now ? ('building' in advice.go ? '選取建築' : '選取工兵') : '',
+      noticeGo: helping && advice?.go && this.notice.until > now ? ('building' in advice.go ? t('選取建築') : t('選取工兵')) : '',
       selected,
-      resource: r ? { name: r.res === 'compute' ? '超算節點' : r.rich ? '高出水量觀測井群' : '觀測井群', amount: r.amount, max: r.max, well: r.res === 'data' ? this.wellFacts(r) : null } : null,
+      resource: r ? { name: r.res === 'compute' ? t('超算節點') : r.rich ? t('高出水量觀測井群') : t('觀測井群'), amount: r.amount, max: r.max, well: r.res === 'data' ? this.wellFacts(r) : null } : null,
       card: this.phase === 'playing' && !this.sight ? this.commands() : new Array<null>(9).fill(null),
       ace: aceFor(sim, ME), hasAce: !this.campaign?.director?.mission.without.some((t) => t in BUILDINGS && BUILDINGS[t as BuildingType].role === 'ultimate'), aiming: this.mode.m === 'ultimate',
       cast: this.cast.until > now ? { text: this.cast.text, faction: this.cast.faction } : null,
@@ -835,7 +836,7 @@ export class Game {
   private warnOfSubsidence(x: number, y: number): void {
     for (const u of this.sim.units.values()) {
       if (u.owner !== ME || u.orders[0]?.t !== 'gather' || Math.hypot(u.x - x, u.y - y) > AQUIFER.influence * TILE) continue;
-      this.showNotice('過度抽水，井區地層下陷');
+      this.showNotice(t('過度抽水，井區地層下陷'));
       return;
     }
   }
@@ -847,7 +848,7 @@ export class Game {
     const without: readonly string[] = this.campaign?.director?.mission.without ?? [], advice = this.lesson || without.includes(buildingFor(faction, 'extractor').id) ? null : computeAdvice(sim, ME);
     if (advice) this.help = { advice, until: performance.now() + HELP_FOR };
     const short = Math.ceil(asked - compute);
-    this.showNotice(`${NOTICE_TEXT.noCompute}${advice ? `。${advice.text}` : short > 0 ? `，還差 ${short}` : ''}`, advice ? HELP_FOR : undefined);
+    this.showNotice(advice ? t('{0}。{1}', NOTICE_TEXT.noCompute, advice.text) : short > 0 ? t('{0}，還差 {1}', NOTICE_TEXT.noCompute, short) : NOTICE_TEXT.noCompute, advice ? HELP_FOR : undefined);
   }
 
   private showNotice(text: string, ms = 2200): void {
@@ -859,7 +860,7 @@ export class Game {
   private raiseAlert(x: number, y: number, building: boolean, whose = ''): void {
     const now = performance.now();
     if (now - this.alert.last < 9000) { this.alert.x = x; this.alert.y = y; return; }
-    this.alert = { text: whose + (building ? '基地遇襲' : '工兵遇襲'), until: now + 4200, x, y, last: now };
+    this.alert = { text: whose + (building ? t('基地遇襲') : t('工兵遇襲')), until: now + 4200, x, y, last: now };
   }
 
   togglePause(): void { if (this.phase === 'playing' && !this.curtain) { this.paused = !this.paused; this.audio.click(); this.publish(); } }
@@ -1051,7 +1052,7 @@ export class Game {
         this.smartOrder(x, y, queued);
         break;
       case 'repair':
-        if (!this.repairOrder(e, x, y, queued)) { this.showNotice('此目標無法修復，或結構完好'); return; }
+        if (!this.repairOrder(e, x, y, queued)) { this.showNotice(t('此目標無法修復，或結構完好')); return; }
         break;
       case 'rally': {
         const b = this.selected().find((k): k is Building => k.kind === 'building');

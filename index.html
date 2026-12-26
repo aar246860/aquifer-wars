@@ -18,6 +18,16 @@
   </head>
   <body>
     <div id="root"><p class="boot">正在生成地層…</p></div>
+    <script>
+      // The same rule as languageFor in src/i18n/index.ts, for the line that stands here until the game has loaded.
+      (function () {
+        var q = new URLSearchParams(location.search), kept = null;
+        try { kept = localStorage.getItem('aquifer_wars_lang_v1'); } catch (e) { /* refused */ }
+        if (q.has('campaign') || q.get('lang') === 'zh' || (q.get('lang') !== 'en' && kept !== 'en')) return;
+        document.documentElement.lang = 'en';
+        document.querySelector('.boot').textContent = 'Building the strata...';
+      })();
+    </script>
     <script type="module" src="/src/ui/main.tsx"></script>
   </body>
 </html>
