@@ -31,6 +31,8 @@ export interface SimOptions {
   empty?: boolean;
   /** How the ground water is calculated. */
   physics?: PhysicsMode;
+  /** Relaxation time of the ground-water flux in days, for `pde2d`. */
+  tauQ?: number;
 }
 
 const freshStats = () => ({
@@ -86,7 +88,7 @@ export class Sim {
     }
     this.wells = [...this.resources.values()].filter((r) => r.res === 'data');
     this.interference = interference(this.wells);
-    this.physics = createPhysics(opts.physics ?? 'legacy', this);
+    this.physics = createPhysics(opts.physics ?? 'legacy', this, opts.tauQ);
     if (!opts.empty) {
       for (const p of this.players) {
         const at = this.layout.starts[p.id];

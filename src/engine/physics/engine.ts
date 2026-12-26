@@ -1,5 +1,5 @@
 import type { Sim } from '../sim';
-import type { AquiferField } from './field';
+import type { AquiferField } from './pde2d';
 
 /** `legacy`: one level per well, after the rules of the game. `pde2d`: the head field of the whole map, from the groundwater flow equation. */
 export type PhysicsMode = 'legacy' | 'pde2d';
