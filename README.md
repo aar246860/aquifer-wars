@@ -23,7 +23,7 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `npm run e2e` | Playwright 1280×800，截圖存於 `artifacts/screenshots/` |
 | `npm run build` | 型別檢查並輸出 `dist/` |
 | `npm run beta` | 封測版：單一 `dist-beta/index.html`，點兩下即可開啟 |
-| `node scripts/balance.mjs 101-108,201-208,301-308 balance` | 電腦對電腦的平衡統計，三批種子共 864 場：四派所有對陣、三張地圖、先後手互換 |
+| `node scripts/balance.mjs 101-108,201-208,301-308 balance` | 電腦對電腦的平衡統計，三批種子共 864 場：四派所有對陣、三張地圖、先後手互換；最後加 `pde2d` 則改用真實 PDE 水文模式 |
 | `node scripts/cover.mjs` | 產生舊版兩派構圖的 1200×630 圖 `artifacts/cover.png`（網頁分享圖改用 `public/og-cover.jpg`，來源見 `assets/shell/SOURCES.md`）。場景是 `scripts/cover.glsl`，由顯示卡即時繪製，不用外部圖片，也不放進遊戲 |
 | `python scripts/fonts.py <源樣明體> <思源黑體> <Oxanium>` | 重做 `assets/fonts/` 的字型子集與 `src/ui/fonts.css`；改了畫面文字而 `tests/fonts.test.ts` 報缺字時執行 |
 | `node scripts/cursors.mjs` | 重畫 `assets/cursors/` 的滑鼠指標（32 px 與 64 px）；熱點座標寫在 `src/ui/cursors.css` |
@@ -48,6 +48,8 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `map=standard\|river\|fault` | 標準對稱場、河川補注走廊、高異質斷層帶 |
 | `seed=N` | 固定亂數種子 |
 | `difficulty=easy\|standard` | 電腦難度，預設標準 |
+| `physics=legacy\|pde2d` | 地下水模式，預設 `legacy`；只影響自由對戰與電腦觀戰，教學與戰役一律 `legacy` |
+| `tau=2` | 只用於 `pde2d`：通量鬆弛時間（小時，0 至 12），預設 0 即達西定律 |
 | `stage2=off\|force` | `off` 強制使用舊的 2D 畫面；`force` 在沒有顯示卡時也用 2.5D（測試與錄影用，很慢） |
 | `debug&scenario=portraits-preview` | 16 尊 3D 頭像預覽，可切換四派主力或單一派系：七種狀態、警告原因、播錄音、新舊切換、量測耗時；加 `battle=agents` 等場景名稱可疊在實際戰場上 |
 | `scenario=stage2-slice` | 解析派對攻城車的光影試驗場，按 `U` 可放王牌 |
@@ -153,6 +155,8 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 - 參考圖中數值派總部的正確名稱是 `RIG COMMANDER`。
 
 ## 含水層
+
+自由對戰與電腦觀戰另有「真實 PDE 水文模式」，逐格求解二維瞬變地下水流；方程式、參數、驗證與限制見 `docs/aquifer-pde2d.md`。以下是預設的標準模式：
 
 - 每口數據井有水位 0–100，每 tick 補注並扣除 6 格內所有「正在抽水」工兵的疊加洩降，敵我都算。單趟載量在水位 50 以上為全額，往下線性減到一半。儲量與水位分開計算；算力節點不受影響。
 - `river` 近河 4 格內的井補注 2.5 倍。河道不可通行、不可建造，視線與射擊可越過；兩座橋可通行但不可建造。
