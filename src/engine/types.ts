@@ -72,6 +72,8 @@ export interface Unit {
   noisyUntil: number; resetUntil: number;
   /** Thrown up: ticks until it is back on the ground. */
   air: number;
+  /** Marked by the other side: whoever stands near it when it falls is hit as well. `gen` counts how often the mark was handed on. */
+  mark: Mark | null;
   /** Burrowed, but found by a detector of the other side. */
   exposed: boolean;
   cargo: { res: ResKind; amount: number } | null;
@@ -137,8 +139,10 @@ export type Ultimate = { id: number; owner: PlayerId; x: number; y: number; at: 
   /** Covers the whole map; `wells` are the ones it looks through. */
   | { k: 'enkf'; until: number; wells: number[] });
 
-/** Something on its way under the ground: aimed at tick `at`, breaks out at tick `due`. */
-export interface Strike { k: 'karst'; id: number; owner: PlayerId; by: number; x0: number; y0: number; x: number; y: number; at: number; due: number }
+export interface Mark { owner: PlayerId; by: number; until: number; gen: number }
+
+/** Something on its way under the ground: aimed at tick `at`, breaks out at tick `due`. Or a mark that lost its bearer and is about to discharge. */
+export interface Strike { k: 'karst' | 'graph'; gen: number; id: number; owner: PlayerId; by: number; x0: number; y0: number; x: number; y: number; at: number; due: number }
 
 export interface Projectile {
   id: number; owner: PlayerId;
@@ -191,7 +195,7 @@ export type Command =
 export type Notice =
   | 'noData' | 'noCompute' | 'noBandwidth' | 'queueFull' | 'badSite' | 'needField'
   | 'needNode' | 'enemyOnSite' | 'tooCloseToWells' | 'needTech' | 'noEnergy' | 'onCooldown'
-  | 'deployed' | 'burrowed' | 'noSeed' | 'unexplored' | 'runaway' | 'onlyOne' | 'needUltimate' | 'noCharge';
+  | 'deployed' | 'burrowed' | 'noSeed' | 'unexplored' | 'runaway' | 'onlyOne' | 'needUltimate' | 'noCharge' | 'noTarget';
 
 /** What happened during a tick. Audio and particles read these; the simulation never does. */
 export type SimEvent =
@@ -212,6 +216,11 @@ export type SimEvent =
   | { e: 'mode'; id: number; x: number; y: number; mode: UnitMode }
   | { e: 'wall'; x: number; y: number; id: number }
   | { e: 'wallHit'; x: number; y: number }
+  | { e: 'reflect'; x: number; y: number; tx: number; ty: number; id: number }
+  /** An arc and everybody it went through, the one who sent it first. */
+  | { e: 'arc'; x: number; y: number; id: number; owner: PlayerId; to: { id: number; x: number; y: number }[]; blocked: boolean }
+  | { e: 'mark'; x: number; y: number; id: number; owner: PlayerId; gen: number }
+  | { e: 'chain'; x: number; y: number; owner: PlayerId; gen: number; to: { id: number; x: number; y: number }[] }
   | { e: 'wallDown'; x: number; y: number }
   | { e: 'runaway'; id: number; x: number; y: number }
   | { e: 'misfire'; id: number; x0: number; y0: number; x1: number; y1: number }

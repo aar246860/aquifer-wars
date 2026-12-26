@@ -80,7 +80,9 @@ const prism = (frame: number): Solid[] => {
 export const GUARD_FRAMES = 8;
 const HEX = (r: number): [number, number][] => Array.from({ length: 6 }, (_, i) => [Math.cos((i / 6) * TAU) * r, Math.sin((i / 6) * TAU) * r]);
 
-export const AGENT_UNIT_MODELS: Record<Extract<UnitType, 'crawler' | 'blackbox' | 'pinn'>, UnitModel> = {
+export const NODE_FRAMES = 8;
+
+export const AGENT_UNIT_MODELS: Record<Extract<UnitType, 'crawler' | 'blackbox' | 'pinn' | 'graph'>, UnitModel> = {
   crawler: {
     half: 30,
     body: (f) => [
@@ -122,6 +124,22 @@ export const AGENT_UNIT_MODELS: Record<Extract<UnitType, 'crawler' | 'blackbox' 
       rod([16, 0, 21], [21, 0, 21], 3.4, PH, false, 1.6),
       bit(21, 0, 21, 2.6, LMH),
     ],
+  },
+  // A core that six observation points circle, all linked with their neighbours. Eight pictures take it on by one third.
+  graph: {
+    half: 48, symmetric: true,
+    body: (f) => {
+      const p = [0, 1, 2, 3, 4, 5].map((i): [number, number, number] => { const a = (i / 6 + f / NODE_FRAMES / 3) * TAU; return [Math.cos(a) * 18, Math.sin(a) * 18, i % 2 ? 33 : 17]; });
+      return [
+        plate(HEX(12), 2, 5, { c: OBM }, 0.8),
+        ...seam(HEX(10), 7, 0.8, LM),
+        ...p.map((a, i): Solid => rod(a, p[(i + 1) % 6], 1, OBL)),
+        ...p.map((a): Solid => rod([0, 0, 25], a, 1, PH)),
+        { k: 'cyl', at: [0, 0, 20], r: 6.5, h: 10, c: OB, n: 8 },
+        ...p.map(([x, y, z]): Solid => bit(x, y, z, 5, LMH)),
+      ];
+    },
+    turret: () => [bit(0, 0, 31, 5, LMH)],
   },
 };
 

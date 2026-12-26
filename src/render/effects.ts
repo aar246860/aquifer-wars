@@ -18,12 +18,12 @@ interface Laser { x0: number; y0: number; x1: number; y1: number; life: number; 
 interface Cells { x: number; y: number; life: number; seed: number }
 interface Ring { x: number; y: number; life: number; max: number; r0: number; r1: number; color: string; width: number }
 interface Flash { x: number; y: number; life: number; r: number }
-interface Label { x: number; y: number; life: number; text: string; color: string }
+interface Label { x: number; y: number; life: number; text: string; color: string; chain?: boolean; /** px, 12 if it says nothing. */ size?: number }
 /** Damage put off: one translucent number per unit that keeps counting. */
 interface Echo { x: number; y: number; life: number; amount: number }
 interface Decal { x: number; y: number; r: number; seed: number }
 
-const MISS = t('MISS / 雜訊'), AIR = t('半空 +50%');
+const MISS = t('MISS / 雜訊'), AIR = t('半空 +50%'), BACK = t('反射');
 /** 12 px monospace; Chinese characters are square. */
 const textWidth = (s: string): number => [...s].reduce((w, c) => w + (c > '\u2E80' ? 12 : 7), 0);
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -46,6 +46,7 @@ export class Effects {
   /** Turret recoil: id -> seconds left. */
   readonly recoil = new Map<number, number>();
   shake = 0;
+  private chain = { n: 0, left: 0 };
 
   /** Reads one tick of events. Fights in the fog stay silent and dark. `all`: the viewer watches both sides alike. */
   consume(sim: Sim, viewer: PlayerId, all = false): void {
@@ -84,7 +85,25 @@ export class Effects {
           if (!seen(ev.x, ev.y)) break;
           if (ev.shield) this.rings.push({ x: ev.x, y: ev.y - 6, life: 0.22, max: 0.22, r0: 12, r1: 21, color: '#2EC4B6', width: 2 });
           else this.sparks(ev.x, ev.y, '#FFB45C', 4, 60);
-          if (ev.air && this.labels.filter((l) => l.text === AIR).length < 3 && !this.labels.some((l) => l.text === AIR && Math.hypot(l.x - ev.x, l.y - ev.y + 74) < 34)) this.labels.push({ x: ev.x, y: ev.y - 74, life: 0.8, text: AIR, color: '#FFD84A' });
+          if (ev.air && this.labels.filter((l) => l.text === AIR).length < 3 && !this.labels.some((l) => l.text === AIR && Math.hypot(l.x - ev.x, l.y - ev.y + 92) < 60)) this.labels.push({ x: ev.x, y: ev.y - 92, life: 0.8, text: AIR, color: '#FFD84A' });
+          break;
+        case 'arc':
+          if (!seen(ev.x, ev.y)) break;
+          for (const [i, p] of ev.to.entries()) { const from = i ? ev.to[i - 1] : { x: ev.x, y: ev.y - 14 }; this.lasers.push({ x0: from.x, y0: from.y - 8, x1: p.x, y1: p.y - 8, life: 0.2, max: 0.2, kind: 'points' }); }
+          break;
+        case 'chain': {
+          if (!seen(ev.x, ev.y)) break;
+          for (const p of ev.to) this.lasers.push({ x0: ev.x, y0: ev.y - 8, x1: p.x, y1: p.y - 8, life: 0.3, max: 0.3, kind: 'ray' });
+          this.rings.push({ x: ev.x, y: ev.y, life: 0.3, max: 0.3, r0: 8, r1: 70, color: '#B8F53A', width: 3 });
+          // One count for everything that goes off in quick succession.
+          this.chain = { n: this.chain.left > 0 ? this.chain.n + 1 : 1, left: 1.2 };
+          if (this.chain.n > 1) { this.labels = this.labels.filter((l) => !l.chain); this.labels.push({ x: ev.x, y: ev.y - 96, life: 1, text: t('連鎖 {0} 次', this.chain.n), color: ev.owner === viewer ? '#D8FF6A' : '#FF8A7D', chain: true, size: Math.min(26, 13 + this.chain.n * 1.5) }); }
+          break;
+        }
+        case 'reflect':
+          if (!seen(ev.x, ev.y)) break;
+          this.lasers.push({ x0: ev.x, y0: ev.y - 10, x1: ev.tx, y1: ev.ty - 8, life: 0.2, max: 0.2, kind: 'ray' });
+          if (!this.labels.some((l) => l.text === BACK && Math.hypot(l.x - ev.tx, l.y - ev.ty) < 90)) this.labels.push({ x: ev.tx, y: ev.ty - 34, life: 0.9, text: BACK, color: '#FFD84A' });
           break;
         case 'erupt':
           if (!seen(ev.x, ev.y)) break;
@@ -301,6 +320,7 @@ export class Effects {
   }
 
   update(dt: number): void {
+    this.chain.left -= dt;
     const alive = <T extends { life: number }>(list: T[]): T[] => list.filter((p) => (p.life -= dt) > 0);
     this.particles = alive(this.particles);
     if (this.particles.length > 900) this.particles.splice(0, this.particles.length - 900);
@@ -478,11 +498,13 @@ export class Effects {
         const w = textWidth(MISS) + 4, r = clearSpot({ x: Math.round(l.x - w / 2), y: Math.round(l.y) - 11, w, h: 14 }, [...busy, ...bodies]);
         if (r) { busy.push(r); l.x = r.x + w / 2; l.y = r.y + 11; }
         spot = r && [l.x, l.y];
-      } else spot = place(l.text, l.x, Math.round(l.y - (0.8 - l.life) * 26), 0);
+      } else if (l.size) spot = [Math.round(l.x), Math.round(l.y - (0.8 - l.life) * 26)];
+      else spot = place(l.text, l.x, Math.round(l.y - (0.8 - l.life) * 26), 0);
+      g.font = `700 ${l.size ?? 12}px ${NUMBERS}`;
       if (!spot) continue;
       const [x, y] = spot;
       g.globalAlpha = Math.min(1, l.life * 3);
-      if (l.text === MISS) { g.strokeStyle = '#0D1013'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeText(l.text, x, y); }
+      if (l.text === MISS || l.chain) { g.strokeStyle = '#0D1013'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeText(l.text, x, y); }
       g.fillStyle = '#0D1013';
       g.fillText(l.text, x + 1, y + 1);
       g.fillStyle = l.color;

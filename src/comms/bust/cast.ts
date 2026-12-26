@@ -3,7 +3,7 @@ import type { Rank } from '../machine';
 
 type V3 = readonly [number, number, number];
 /** The new units share the face of the tactical rank. */
-export type BustId = Exclude<UnitType, 'karst'> | 'axiom' | 'command' | 'datalake' | 'prior';
+export type BustId = Exclude<UnitType, 'karst' | 'graph'> | 'axiom' | 'command' | 'datalake' | 'prior';
 /** Whose face belongs to a rank: worker, line, tactical, command. */
 export const BUST_OF: Record<FactionId, Record<Rank, BustId>> = {
   analyticals: { worker: 'probe', line: 'theis', tactical: 'mirror', command: 'axiom' },

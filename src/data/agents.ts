@@ -40,7 +40,7 @@ export const AGENT_BUILDINGS: readonly BuildingDef[] = [
   {
     id: 'proxyPrinter', faction: 'agents', name: '代理模型列印廠', role: 'barracks',
     data: 150, compute: 0, buildTime: 32, hp: 700, shield: 0, bandwidth: 0, w: 3, h: 3, sight: 8,
-    produces: ['blackbox', 'pinn'], requires: ['tokenCache'], needsField: false, selfBuild: false, hotkey: 'G',
+    produces: ['blackbox', 'pinn', 'graph'], requires: ['tokenCache'], needsField: false, selfBuild: false, hotkey: 'G',
     blurb: '兵營。快速列印黑盒代理機與物理守恆守衛。',
   },
   {
@@ -75,6 +75,15 @@ export const AGENT_UNITS: readonly UnitDef[] = [
     speed: 2.3, sight: 9, radius: 15, turretRate: 0.35, detect: 6, mechanical: false, hotkey: 'C', requires: ['featureWell'],
     blurb: '半徑 5.5 格的校正環清除友軍幻覺；對解析派護盾傷害 +25%。', counter: '黑盒大軍的錨點，優先保護',
     calibration: 5.5,
+  },
+  {
+    id: 'graph', faction: 'agents', name: '圖神經節點', role: 'tactical',
+    data: 110, compute: 60, bandwidth: 2, buildTime: 14, hp: 95, shield: 0, armor: 'light',
+    weapon: { damage: 17, type: 'normal', range: 5, cooldown: 1.35, delivery: 'arc', chain: { reach: 2.2, shares: [1, 0.7, 0.5, 0.35] } },
+    speed: 2.6, sight: 9, radius: 13, turretRate: 0.9, mechanical: false, hotkey: 'F', requires: ['featureWell'],
+    blurb: '電光在相鄰的敵軍之間連續命中四次。', counter: '剋制密集陣形；部隊保持距離即可避開',
+    skill: { kind: 'graph', name: '連鎖標記', text: '標記一名敵軍；目標被擊毀時，電光命中相鄰敵軍，標記也會延續。', cooldown: 10, range: 7, radius: 2.4, damage: 24 },
+    research: { cite: 'Pang, Du & Zheng (2024), Water Resources Research', doi: '10.1029/2023WR035278', plain: '觀測井連成一張圖，神經網路就能推算物質的來源。' },
   },
 ];
 

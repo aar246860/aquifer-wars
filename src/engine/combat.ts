@@ -1,4 +1,4 @@
-import { AIRBORNE, ARMOR_MATRIX, BUILDINGS, CFL, ENKF, NOISE, SHIELD, THM, UNITS, type DamageType, type WeaponDef } from '../data';
+import { AIRBORNE, ARMOR_MATRIX, BUILDINGS, CFL, ENKF, GRAPH, NOISE, REFLECT, SHIELD, THM, UNITS, type DamageType, type WeaponDef } from '../data';
 import { distill, startRunaway } from './agents';
 import { DT, TILE, secs } from './constants';
 import { steer, turnTo, wrapAngle } from './movement';
@@ -70,6 +70,11 @@ export function kill(sim: Sim, e: Entity, by: PlayerId): void {
   if (e.kind === 'unit' && e.squad?.core === e.id) {
     for (const u of sim.units.values()) if (u.squad?.core === e.id && !u.dead && UNITS[u.type].ood) startRunaway(sim, u);
   }
+  // A mark outlives its bearer for a moment and then discharges into whoever stands near.
+  if (e.kind === 'unit' && e.mark && sim.tick < e.mark.until) {
+    const { owner, by: source, gen } = e.mark;
+    sim.strikes.push({ k: 'graph', gen, id: sim.newId(), owner, by: source, x0: e.x, y0: e.y, x: e.x, y: e.y, at: sim.tick, due: sim.tick + secs(GRAPH.delay) });
+  }
   const mine = sim.players[e.owner].stats, theirs = sim.players[by].stats;
   if (e.kind === 'unit') {
     mine.unitsLost++;
@@ -103,9 +108,14 @@ function wallOnSegment(sim: Sim, shooter: PlayerId, x0: number, y0: number, x1: 
 /** Where an enemy wall stops something that runs along the ground. */
 export const blockedAt = wallOnSegment;
 
-function hitWall(sim: Sim, hit: { wall: Wall; x: number; y: number }, damage: number): void {
+/** The wall takes it, and part of it comes back out of the mirror image. Whoever is under the ground has no image. */
+function hitWall(sim: Sim, hit: { wall: Wall; x: number; y: number }, damage: number, source: number): void {
   hit.wall.hp -= damage;
   sim.events.push({ e: 'wallHit', x: hit.x, y: hit.y });
+  const u = sim.units.get(source);
+  if (!u || u.dead || u.owner === hit.wall.owner || u.mode === 'burrowed') return;
+  sim.events.push({ e: 'reflect', x: hit.x, y: hit.y, tx: u.x, ty: u.y, id: u.id });
+  applyDamage(sim, u, damage * REFLECT, 'normal', 0, hit.wall.owner);
 }
 
 // ---- weapons -----------------------------------------------------------------------------------
@@ -144,10 +154,12 @@ function fire(sim: Sim, u: Unit, t: Entity): void {
   if (w.delivery === 'beam') {
     const hit = wallOnSegment(sim, u.owner, u.x, u.y, t.x, t.y);
     sim.events.push({ e: 'beam', x0: mx, y0: my, x1: hit ? hit.x : t.x, y1: hit ? hit.y : t.y, unit: u.type, blocked: hit !== null });
-    if (hit) hitWall(sim, hit, w.damage);
+    if (hit) hitWall(sim, hit, w.damage, u.id);
     else if (!astray(sim, t, u.id) && applyDamage(sim, t, w.damage, w.type, u.id, u.owner, w.shieldBonus) > 0) distill(sim, u, t);
   } else if (w.delivery === 'spike') {
     spike(sim, u, t, w);
+  } else if (w.delivery === 'arc') {
+    arc(sim, u, t, w);
   } else {
     sim.events.push({ e: 'shot', x: mx, y: my, angle: u.turret, kind: w.delivery, id: u.id });
     if (w.delivery === 'tool') {
@@ -164,6 +176,30 @@ function fire(sim: Sim, u: Unit, t: Entity): void {
   if (w.heat) addHeat(sim, u, w.heat);
 }
 
+/** From the target to the closest one that it has not been through yet, weaker every time. Nobody near, no jump. */
+function arc(sim: Sim, u: Unit, t: Entity, w: WeaponDef): void {
+  const wall = wallOnSegment(sim, u.owner, u.x, u.y, t.x, t.y);
+  if (wall) {
+    sim.events.push({ e: 'arc', x: u.x, y: u.y, id: u.id, owner: u.owner, to: [{ id: wall.wall.id, x: wall.x, y: wall.y }], blocked: true });
+    hitWall(sim, wall, w.damage, u.id);
+    return;
+  }
+  const { reach, shares } = w.chain!, way: Entity[] = [t];
+  while (way.length < shares.length) {
+    const from = way[way.length - 1];
+    let next: Unit | undefined, best = reach * TILE;
+    for (const o of sim.units.values()) {
+      if (o.owner === u.owner || o.dead || way.includes(o) || !sim.canSee(u.owner, o)) continue;
+      const d = sim.edgeDistance(from.x, from.y, o);
+      if (d < best) { best = d; next = o; }
+    }
+    if (!next) break;
+    way.push(next);
+  }
+  sim.events.push({ e: 'arc', x: u.x, y: u.y, id: u.id, owner: u.owner, to: way.map((e) => ({ id: e.id, x: e.x, y: e.y })), blocked: false });
+  way.forEach((e, i) => { if (!astray(sim, e, u.id) && applyDamage(sim, e, w.damage * shares[i], w.type, u.id, u.owner) > 0 && i === 0) distill(sim, u, e); });
+}
+
 /** Half the width of a spike, px. */
 const SPIKE = 4;
 
@@ -176,7 +212,7 @@ function spike(sim: Sim, u: Unit, t: Entity, w: WeaponDef): void {
   const reach = deep ? u.r + w.range * TILE + SPIKE : l;
   let x1 = u.x + (dx / l) * reach, y1 = u.y + (dy / l) * reach;
   const wall = wallOnSegment(sim, u.owner, u.x, u.y, x1, y1);
-  if (wall) { x1 = wall.x; y1 = wall.y; hitWall(sim, wall, damage); }
+  if (wall) { x1 = wall.x; y1 = wall.y; hitWall(sim, wall, damage, u.id); }
   const victims: Entity[] = [];
   if (!deep) { if (!wall) victims.push(t); } else {
     const length = Math.sqrt((x1 - u.x) ** 2 + (y1 - u.y) ** 2), steps = Math.max(1, Math.ceil(length / 6));
@@ -239,7 +275,7 @@ export function stepProjectiles(sim: Sim): void {
     }
     const wall = wallOnSegment(sim, p.owner, p.px, p.py, p.x, p.y);
     if (wall) {
-      hitWall(sim, wall, w.damage);
+      hitWall(sim, wall, w.damage, p.source);
       continue;
     }
     if (left > 0) { keep.push(p); continue; }

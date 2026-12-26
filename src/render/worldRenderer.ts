@@ -7,14 +7,14 @@ import { rooted, type Building, type Entity, type Notice, type PlayerId, type Pr
 import type { Effects } from './effects';
 import { hoverRing, strikeRing, type Feel } from './feel';
 import { FogLayer } from './fogLayer';
-import { boundingBox, calibrationRing, calibrationZone, glitch, oodBox, oodBoxRect, oodTag } from './agentFx';
+import { boundingBox, calibrationRing, calibrationRings, calibrationZone, glitch, oodBox, oodBoxRect, oodTag } from './agentFx';
 import { buildingFrame, isMined, isRunning } from './activity';
 import { FieldLayer } from './fieldLayer';
 import { pulseNodes, type Pt } from './fields';
 import { cellBlock, concentricRings, drawFlowNet, drawdownRipples, imageWellOutline, placeNet, projectionAreas, sawtooth, siegeMesh, type Ram, type WallNet } from './groundFx';
 import type { Sprite } from './mesh';
 import type { Stage } from './stage2/stage';
-import { GUARD_FRAMES } from './agentModels';
+import { GUARD_FRAMES, NODE_FRAMES } from './agentModels';
 import { AUGER_DOWN, PROBE_COMPUTE, PROBE_LOADED } from './models';
 import { buildingSprite, buildingParts, imageWellSprite, resourceSprite, rim, silhouette, unitSprite, wallSprite } from './sprites';
 import type { MapId } from '../map/mapData';
@@ -25,6 +25,8 @@ import { renderTerrain } from './terrain';
 import { assimilating, hotspots } from '../engine/stochastics';
 import { solverRuns } from '../engine/ultimates';
 import { CorrelationLayer, contourRing, drawAssimilation, drawHotspots, noiseFog, outline } from './stochasticFx';
+import { markable } from '../engine/skills';
+import { drawLinks, drawMark, markLeft, targets } from './markFx';
 import { aimPreview, drawStrike, type Aim } from './strikeFx';
 import { clipToSight, drawUltimate, isLocal, landingSpots, solverMark, ultimateArea } from './ultimateFx';
 
@@ -135,7 +137,7 @@ export class WorldRenderer {
       const rams = units.filter((u) => UNITS[u.type].siege && (u.mode === 'siege' || u.modeTimer > 0)).map((u) => ({
         u, x: px(u), y: py(u), k: u.mode === 'siege' ? 1 : u.mode === 'deploying' ? 1 - u.modeTimer / DEPLOY : u.modeTimer / DEPLOY,
       }));
-      const guards = units.filter((u) => UNITS[u.type].calibration).map((u) => ({ x: px(u), y: py(u), r: UNITS[u.type].calibration! * TILE }));
+      const guards = units.filter((u) => UNITS[u.type].calibration).map((u) => ({ x: px(u), y: py(u), r: UNITS[u.type].calibration! * TILE, chosen: view.selection.has(u.id) }));
       // Its lines run across the whole map. Only the caster sees them: they would give away every well it knows.
       const looking = sim.ultimates.find((f) => f.k === 'enkf' && (view.all || f.owner === player));
       const effects = sim.ultimates.filter(isLocal).filter((f) => { const a = ultimateArea(f); return a.x1 > camX && a.x0 < camX + w && a.y1 > camY && a.y0 < camY + h; });
@@ -158,14 +160,20 @@ export class WorldRenderer {
           f.restore();
         }
         for (const u of solving) solverMark(f, px(u), py(u), u.r, this.time);
-        for (const { x, y, r } of guards) calibrationRing(f, x, y, r, this.time);
+        calibrationRings(f, guards.filter((c) => !c.chosen), this.time);
+        for (const { x, y, r } of guards.filter((c) => c.chosen)) calibrationRing(f, x, y, r, this.time);
         this.projections(f, sim, rams, walls);
       });
       if (!stage) fx.drawImpacts(g);
       for (const p of sim.projectiles) if (p.kind === 'arty' && fog.visibleAt(p.x, p.y)) this.pulse(ground, p, (p.age - 1 + alpha) / p.life, false);
     }
     this.groundMarks(ground, sim, view, units, buildings, px, py);
-    for (const s of sim.strikes) if (onScreen(s.x, s.y, 320)) drawStrike(ground, s, sim.tick - 1 + alpha, sideOf(view, s.owner) === 0, view.all || s.owner === player ? null : fog);
+    // Marks, and the one that would get a mark now. `units` holds nobody the viewer cannot see.
+    const here = new Set(units), spot = (o: Unit): [number, number] => [px(o), py(o)], shown = (o: Unit): boolean => here.has(o);
+    const prey = view.aiming?.kind === 'graph' && view.aiming.ready ? markable(sim, player, view.aiming.x, view.aiming.y) : null;
+    const marks = [...units.filter((u) => u.mark).map((u) => ({ u, owner: u.mark!.owner })), ...(prey ? [{ u: prey, owner: player }] : [])].map(({ u, owner }) => ({ u, near: targets(sim, u, owner, shown), ours: sideOf(view, owner) === 0 }));
+    for (const { u, near, ours } of marks) drawMark(ground, u, near, spot, markLeft(u, sim.tick - 1 + alpha), ours, this.time);
+    for (const s of sim.strikes) if (s.k === 'karst' && onScreen(s.x, s.y, 320)) drawStrike(ground, s, sim.tick - 1 + alpha, sideOf(view, s.owner) === 0, view.all || s.owner === player ? null : fog);
 
     // Y-sorted sprites
     const items: { y: number; draw: () => void }[] = [];
@@ -198,6 +206,7 @@ export class WorldRenderer {
     for (const it of items) it.draw();
 
     const { placing } = view, planned = !!placing && !!stage?.plan(placing.type, placing.tx * TILE + BUILDINGS[placing.type].w * 16, placing.ty * TILE + BUILDINGS[placing.type].h * 16, placing.problem === null);
+    for (const { u, near, ours } of marks) if (stage) stage.links(...spot(u), near.map(spot), ours); else drawLinks(g, u, near, spot, ours, this.time);
     if (stage) stage.end(sim, player, alpha);
     else { this.projectiles(g, sim, view, alpha); fx.drawAir(g); }
     const bars = this.bars(g, sim, view, units, buildings, px, py);
@@ -217,7 +226,7 @@ export class WorldRenderer {
     view.feel?.draw(g);
     if (placing) this.placement(g, sim, view, placing, planned);
     if (view.casting) this.castPreview(g, view.casting);
-    if (view.aiming) aimPreview(g, view.aiming);
+    if (view.aiming) aimPreview(g, prey ? { ...view.aiming, x: px(prey), y: py(prey) } : view.aiming);
     if (view.striking) this.strikePreview(g, sim.players[player].faction, view.striking);
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (view.drag) {
@@ -539,6 +548,7 @@ export class WorldRenderer {
     if (u.type === 'karst') return { body: 0, turret: Math.floor(this.time * (u.moving || u.target ? 16 : 5)) % 3 };
     if (u.type === 'swarm') return { body: Math.floor(this.time * 6 + u.id) % 4, turret: 0 };
     if (u.type === 'crawler' || u.type === 'seed') return { body: u.moving ? 1 + (Math.floor(this.time * 12 + u.id) % 4) : 0, turret: 0 };
+    if (u.type === 'graph') return { body: Math.floor(this.time * (u.target || u.abilityCd > 200 ? 14 : 6) + u.id) % NODE_FRAMES, turret: 0 };
     if (u.type === 'pinn') return { body: Math.floor(this.time * 7) % GUARD_FRAMES, turret: 0 };
     if (u.type === 'blackbox') return { body: 0, turret: u.ood > OOD.warn || u.runaway > 0 ? 1 : 0 };
     return { body: 0, turret: u.type === 'mesh' && fx.recoil.has(u.id) ? 1 : 0 };
@@ -602,13 +612,14 @@ export class WorldRenderer {
       const drift = e.kind === 'unit' && (e.ood > 0 || e.runaway > 0);
       const special = e.kind === 'unit' && (e.recompile > 0 || e.delayed > 0 || e.squad !== null);
       // A soldier without a scratch carries a single thin line in the colour of the side: over the heads nothing hides it, however dense the crowd.
-      const whole = !hurt && !picked && !chosen && !heat && !drift && !special;
+      const marked = e.kind === 'unit' && e.mark !== null;
+      const whole = !hurt && !picked && !chosen && !heat && !drift && !special && !marked;
       if (whole && (e.kind !== 'unit' || UNITS[e.type].role === 'worker')) continue;
       // Units that come in crowds carry a smaller bar, so that the crowd stays visible.
       const small = e.kind === 'unit' && UNITS[e.type].bandwidth < 1;
       const w = e.kind === 'unit' ? (small ? 18 : Math.max(24, e.r * 2 + 6)) : e.w * TILE - 16;
       const x = Math.round((e.kind === 'unit' ? px(e) : e.x) - w / 2);
-      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : e.type === 'karst' ? 44 : e.r + 24) - this.flight(e).z * 0.7 : e.ty * TILE - 22);
+      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : e.type === 'karst' || e.type === 'graph' ? 44 : e.r + 24) - this.flight(e).z * 0.7 : e.ty * TILE - 22);
       const top = y - 1;
       const bar = (k: number, color: string, height: number): void => {
         g.fillStyle = INK;

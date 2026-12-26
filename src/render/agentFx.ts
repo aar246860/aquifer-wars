@@ -49,6 +49,24 @@ export function calibrationRing(g: G, x: number, y: number, r: number, time: num
   stroke(g, inner.ticks, LIME, 1.2, 0.7);
 }
 
+/** The same for a group: one quiet outline around all of them, or their circles would bury the units inside. */
+export function calibrationRings(g: G, rings: readonly { x: number; y: number; r: number }[], time: number): void {
+  if (rings.length === 0) return;
+  const area = new Path2D(), edge = new Path2D(), n = 60;
+  for (const c of rings) {
+    area.moveTo(c.x + c.r, c.y);
+    area.arc(c.x, c.y, c.r, 0, TAU);
+    for (let i = 0; i < n; i++) {
+      const a = time * 0.1 + (i / n) * TAU, m = a + TAU / n / 3, x = c.x + Math.cos(m) * c.r, y = c.y + Math.sin(m) * c.r;
+      if (rings.some((o) => o !== c && Math.hypot(o.x - x, o.y - y) < o.r)) continue;
+      edge.moveTo(c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * c.r);
+      edge.arc(c.x, c.y, c.r, a, a + (TAU / n) * 0.66);
+    }
+  }
+  g.globalAlpha = 0.045; g.fillStyle = LIME; g.fill(area);
+  stroke(g, edge, LIME, 1.6, 0.5);
+}
+
 /** Reach of a building's calibration field, shown while it matters. */
 export function calibrationZone(g: G, x: number, y: number, tiles: number): void {
   const p = new Path2D();

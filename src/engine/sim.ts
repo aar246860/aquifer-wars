@@ -113,7 +113,7 @@ export class Sim {
       orders: [], route: null, want: false, moving: false, stuck: 0, sampleX: x, sampleY: y, arrived: false,
       target: 0, anchorX: x, anchorY: y, cooldown: 0, lastCombat: -100000, lastShot: -100000,
       energy: d.wall?.startEnergy ?? 0, abilityCd: 0, heat: 0, stun: 0, ood: 0, runaway: 0, distillCd: 0, mode: 'normal', modeTimer: 0,
-      holdFire: false, delayed: 0, solving: false, recompile: 0, squad: null, push: null, noisyUntil: 0, resetUntil: 0, air: 0, exposed: false, cargo: null, lastResource: 0, dead: false,
+      holdFire: false, delayed: 0, solving: false, recompile: 0, squad: null, push: null, noisyUntil: 0, resetUntil: 0, air: 0, mark: null, exposed: false, cargo: null, lastResource: 0, dead: false,
     };
     this.units.set(u.id, u);
     return u;
@@ -395,7 +395,7 @@ export class Sim {
     return JSON.stringify({
       tick: this.tick, rng: this.rng.state, winner: this.winner,
       players: this.players.map((p) => [p.data, p.compute, p.charge, p.ultimateAt, p.stats]),
-      units: [...this.units.values()].map((u) => [u.id, u.type, u.x, u.y, u.facing, u.turret, u.hp, u.shield, u.heat, u.energy, u.ood, u.runaway, u.distillCd, u.mode, u.modeTimer, u.cooldown, u.stun, u.holdFire, u.delayed, u.solving, u.recompile, u.squad, u.push, u.orders, u.noisyUntil, u.resetUntil, u.exposed, u.air, u.abilityCd]),
+      units: [...this.units.values()].map((u) => [u.id, u.type, u.x, u.y, u.facing, u.turret, u.hp, u.shield, u.heat, u.energy, u.ood, u.runaway, u.distillCd, u.mode, u.modeTimer, u.cooldown, u.stun, u.holdFire, u.delayed, u.solving, u.recompile, u.squad, u.push, u.orders, u.noisyUntil, u.resetUntil, u.exposed, u.air, u.mark, u.abilityCd]),
       buildings: [...this.buildings.values()].map((b) => [b.id, b.type, b.tx, b.ty, b.hp, b.shield, b.progress, b.queue]),
       resources: [...this.resources.values()].map((r) => [r.id, r.amount, r.head, r.settled]),
       sinks: this.sinks, ultimates: this.ultimates, strikes: this.strikes,

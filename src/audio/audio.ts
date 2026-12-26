@@ -517,7 +517,30 @@ export class GameAudio {
         if (ev.shield) play('shield', 70, ev.x, ev.y, 0.25, (d, p) => this.tone(d, { type: 'sine', from: 1500, to: 2100, dur: 0.09, gain: 0.4 }, p));
         else if (sim.buildings.has(ev.id)) play('dent', 90, ev.x, ev.y, 0.4, (d, p) => { this.noise(d, { filter: 'lowpass', from: 700, to: 130, dur: 0.1, gain: 0.9 }, p); this.tone(d, { type: 'triangle', from: 130, to: 60, dur: 0.1, gain: 0.5 }, p); });
         break;
+      case 'arc':
+        // A crack for every jump, each a little higher.
+        play('arc', 60, ev.x, ev.y, 0.55, (d, p) => {
+          ev.to.forEach((_, i) => { this.noise(d, { filter: 'highpass', from: 5200, to: 2400, dur: 0.05, gain: 0.55 - i * 0.09, delay: i * 0.045 }, p); this.tone(d, { type: 'square', from: 900 + i * 260, to: 260, dur: 0.06, gain: 0.16, delay: i * 0.045 }, p); });
+          this.tone(d, { type: 'sawtooth', from: 140, to: 70, dur: 0.12, gain: 0.3 }, p);
+        });
+        break;
+      case 'mark':
+        if (ev.gen === 0) play('mark', 90, ev.x, ev.y, 0.6, (d, p) => { [1320, 990].forEach((f, i) => this.tone(d, { type: 'triangle', from: f, to: f, dur: 0.09, gain: 0.35, delay: i * 0.08 }, p)); });
+        break;
+      case 'chain':
+        // The same burst a third higher with every link: one can hear how long the chain gets.
+        play('chain', 40, ev.x, ev.y, 0.9, (d, p) => {
+          const k = 2 ** ((ev.gen * 4) / 12);
+          this.tone(d, { type: 'sine', from: 150 * k, to: 46, dur: 0.24, gain: 0.8 }, p);
+          this.noise(d, { filter: 'bandpass', from: 4200, to: 900, dur: 0.18, gain: 0.7 }, p);
+          this.tone(d, { type: 'triangle', from: 523 * k, to: 530 * k, dur: 0.2, gain: 0.32 }); this.tone(d, { type: 'triangle', from: 784 * k, to: 790 * k, dur: 0.16, gain: 0.2, delay: 0.04 });
+        });
+        break;
+      case 'reflect':
+        play('reflect', 90, ev.x, ev.y, 0.5, (d, p) => { this.tone(d, { type: 'sine', from: 2100, to: 3100, dur: 0.12, gain: 0.35 }, p); this.tone(d, { type: 'triangle', from: 1400, to: 2050, dur: 0.16, gain: 0.25, delay: 0.02 }, p); });
+        break;
       case 'skill':
+        if (ev.kind !== 'karst') break;
         // The head bites, and pressure builds up behind it.
         play('skill', 120, ev.x, ev.y, 0.75, (d, p) => {
           this.tone(d, { type: 'sawtooth', from: 62, to: 190, dur: 0.42, gain: 0.32 }, p);

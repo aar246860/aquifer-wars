@@ -24,7 +24,7 @@ const RAM = [34, 47] as const, FALL = 15;
 const MOUTH: Record<UnitType, { reach: number; z: number; kick: number; low?: boolean }> = {
   theis: { reach: 21, z: 17, kick: 5.5 }, probe: { reach: 18, z: 12, kick: 0, low: true }, mirror: { reach: 17, z: 9, kick: 3, low: true },
   mesh: { reach: 24, z: 30, kick: 2.6 }, karst: { reach: 27, z: 10, kick: -4 }, rover: { reach: 15, z: 10, kick: 0 }, upwind: { reach: 18, z: 10, kick: 3.4 },
-  crawler: { reach: 13, z: 12, kick: 0, low: true }, blackbox: { reach: 15, z: 17, kick: 4 }, pinn: { reach: 21, z: 21, kick: 3.5, low: true },
+  crawler: { reach: 13, z: 12, kick: 0, low: true }, blackbox: { reach: 15, z: 17, kick: 4 }, pinn: { reach: 21, z: 21, kick: 3.5, low: true }, graph: { reach: 0, z: 26, kick: 0 },
   seed: { reach: 17, z: 9, kick: 0, low: true }, swarm: { reach: 15, z: 7, kick: -5 }, lurker: { reach: 24, z: 8, kick: -4, low: true },
 };
 const CARGO: Partial<Record<UnitType, number>> = { rover: 19, crawler: 15.4, seed: 14 };
@@ -122,22 +122,41 @@ export class Stage {
   }
   private lamp(x: number, y: number, z: number, reach: number, color: Color, power: number): void { this.steady.push({ x, y, z, reach, color: [color[0] * power, color[1] * power, color[2] * power] }); }
   private spot(x: number, y: number, size: number, color: Color, a: number): void { this.puffs.push(x, y, size, 0, size, PUFF.flash, 0, 0, ...color, a); }
+  /** How every unit was drawn last. */
+  private readonly looks = new Map<number, { at: number; sprites: number[] }>();
   private hit(id: number): boolean { return this.action.time - (this.action.struck.get(id) ?? -9) < FLASH; }
 
   /** False for everything the atlas does not hold: that is drawn the old way. */
   unit(sim: Sim, u: Unit, x: number, y: number, p: Pose): boolean {
     // Nobody disappears behind water, whether it has thrown them up or not.
-    this.aloft = p.lift > 3 || this.action.hides(x, y);
+    // Nor in the light of a chain, and least of all whoever carries its mark.
+    const { time, chained } = this.action, from = this.sprites.length;
+    this.aloft = p.lift > 3 || this.action.hides(x, y) || !!u.mark || time - (chained.get(u.id) ?? -9) < 0.35;
     const known = this.figure(sim, u, x, y, p);
     this.aloft = false;
+    if (known) this.looks.set(u.id, { at: time, sprites: this.sprites.slice(from) });
     return known;
+  }
+
+  /** Threads of light from the bearer of a mark to everybody it would hit, with pulses that run outwards. */
+  links(x: number, y: number, near: readonly (readonly [number, number])[], ours: boolean): void {
+    const c: Color = ours ? TINT.agents[0] : [1, 0.12, 0.05], { time } = this.action;
+    y -= 10;
+    for (const [ox, oy] of near) {
+      const dx = ox - x, dy = oy - 8 - y;
+      this.puffs.push(x + dx / 2, y + dy / 2, dx / 2, dy / 2, 6.5, PUFF.beam, 0, 0, ...c, 0.75);
+      for (const shift of [0, 0.5]) { const t = (time * 1.6 + shift) % 1; this.spot(x + dx * t, y + dy * t, 8, c, 1.5 * Math.sin(Math.PI * t)); }
+      this.spot(ox, oy - 8, 9, c, 0.8);
+    }
+    // Three points circle the bearer: the sign of the node that marked it.
+    for (let i = 0; i < 3; i++) { const a = time * 3.2 + (i / 3) * TAU; this.spot(x + Math.cos(a) * 21, y + Math.sin(a) * 15, 8, c, 2.2); }
   }
 
   private figure(sim: Sim, u: Unit, x: number, y: number, p: Pose): boolean {
     const { type } = u, { action } = this, since = action.time - (action.fired.get(u.id) ?? -9), kick = recoil(since), flash = this.hit(u.id) ? 0.6 : 0, mouth = MOUTH[type], color = TINT[UNITS[type].faction][0];
     const armed = UNITS[type].role !== 'worker', ready = armed && u.target && sim.tick - u.lastCombat < TICK_RATE * 4 ? charge(u.cooldown / TICK_RATE) : 0, cos = Math.cos(p.turret), sin = Math.sin(p.turret);
     const calm: Look = p.tear > 0 ? { fade: 1, edge: p.foe ? FOE.edge : 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: p.foe ? FOE.sure : -1 } : p.foe ? { ...PLAIN, edge: FOE.edge } : PLAIN, look = p.light > 0 ? { ...calm, edge: lit(UNITS[type].faction, p.light) } : calm, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
-    if (!this.atlas.cuts.has(type === 'pinn' || type === 'swarm' ? `${type}/body/0` : `${type}/body/0/0`)) return false;
+    if (!this.atlas.cuts.has(type === 'pinn' || type === 'swarm' || type === 'graph' ? `${type}/body/0` : `${type}/body/0/0`)) return false;
     if (type === 'mesh') { this.mesh(u, x, y, p, kick, ready, flash, look); return true; }
     const back = mouth.kick * (kick - 0.3 * ready), tx = x - cos * back, ty = y - sin * back, sway = type === 'theis' ? p.float : 0, up = sin < -0.3;
     const body = `${type}/body/${type === 'lurker' ? (p.alt ? 1 : 0) : p.body}`, top = `${type}/turret/${type === 'lurker' || type === 'upwind' ? (p.alt ? 1 : 0) : type === 'rover' ? (p.top >= AUGER_DOWN ? 1 : 0) : type === 'blackbox' ? p.top : 0}`;
@@ -262,7 +281,10 @@ export class Stage {
       this.lamp(f.x, f.y, 60, reachOf(f) * 1.5, color, 1.1 + 0.35 * Math.sin(action.time * 5));
       if (f.k === 'thm' && Math.random() < action.dt * 9) { const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * reachOf(f); action.cloud(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 0, 1, 7, 0, 0, 0.1); action.spray(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 2, 0, Math.PI, 2, 60, EMBER); }
     }
+    // Marks light up the ground around their bearers.
+    for (const u of sim.units.values()) if (u.mark && sim.canSee(viewer, u)) this.lamp(u.x, u.y, 16, 110, u.mark.owner === viewer ? TINT.agents[0] : [1, 0.1, 0.04], 2 + 0.8 * Math.sin(action.time * 9));
     for (const s of sim.strikes) {
+      if (s.k !== 'karst') continue;
       // The crack stays in the ground, pit beside pit.
       const done = this.scored.get(s.id) ?? s.at;
       if (sim.tick > done && crackAt(s, done) < 1) {
@@ -275,6 +297,15 @@ export class Stage {
       }
       if (there && swell > 0) { this.lamp(s.x, s.y, 14, 170, WET, 6 * swell); if (Math.random() < action.dt * 70 * swell) { const a = rnd(0, TAU), r = rnd(4, 44); action.spray(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, 2, -Math.PI / 2, 0.8, 1, 90, WET); } }
     }
+    // Whoever has just fallen is still there for a moment, as a dark shape against the flash.
+    for (const f of action.fallen) {
+      const look = this.looks.get(f.id);
+      if (!look || (f.owner !== viewer && !sim.fog[viewer].visibleAt(f.x, f.y))) continue;
+      const s = look.sprites.slice();
+      for (let i = 0; i < s.length; i += 16) { s[i + 8] = 0; s[i + 9] = 0.1; s[i + 13] = f.owner === viewer ? 1 : FOE.edge; }
+      this.flying.push(...s);
+    }
+    for (const [id, l] of this.looks) if (action.time - l.at > 0.6) this.looks.delete(id);
     // The card takes only so many lights: what flashes comes before what always shines.
     const near = [...extra, ...action.lights(), ...this.steady].filter((l) => l.x > x - l.reach && l.x < x + w + l.reach && l.y > y - l.reach && l.y < y + h + l.reach);
     action.draw(this.puffs, near);

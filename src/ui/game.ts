@@ -127,7 +127,7 @@ export type StageMode = 'on' | 'off' | 'force';
 
 const NOTICE_TEXT: Record<Notice, string> = {
   noData: t('現地數據不足'), noCompute: t('算力經費不足'), noBandwidth: t('研究頻寬不足，需要更多{0}'),
-  queueFull: t('生產佇列已滿'), badSite: t('此處無法建造'), needField: t('必須建於{0}內'),
+  queueFull: t('生產佇列已滿'), badSite: t('此處無法建造'), noTarget: t('目標附近沒有可標記的敵軍'), needField: t('必須建於{0}內'),
   needNode: t('必須建於超算節點上'), enemyOnSite: t('建造位置遭敵軍佔據'), tooCloseToWells: t('主堡離資源太近'),
   needTech: t('尚未解鎖前置科技'), noEnergy: t('能量不足'), onCooldown: t('技能冷卻中'),
   runaway: t('代理幻覺失控，暫時不聽指令'), deployed: t('攻城車架設中，無法移動'), unexplored: t('尚未探勘此區域'),
@@ -673,7 +673,7 @@ export class Game {
       else if (ev.e === 'subside') this.warnOfSubsidence(ev.x, ev.y);
       else if (ev.e === 'placed' && ev.owner === ME && present) this.audio.place();
       else if (ev.e === 'death' && ev.building && BUILDINGS[ev.building].role === 'hall' && present) this.freeze = HALL_HITSTOP;
-      else if (ev.e === 'erupt' && ev.hits > 1 && present) this.hold(ev.x, ev.y);
+      else if (((ev.e === 'erupt' && ev.hits > 1) || (ev.e === 'chain' && ev.to.length > 1)) && present) this.hold(ev.x, ev.y);
       else if (ev.e === 'ultimate') this.announce(ev.owner, ev.faction, ev.x, ev.y, present);
     }
     if (present) {
@@ -1238,7 +1238,7 @@ export class Game {
     if (this.mouse.over && this.mode.m === 'skill') {
       // The one that would go: ready, and closest to the pointer.
       const able = this.ownUnits().filter((u) => UNITS[u.type].skill), far = (u: Unit): number => (skillReady(u) ? 0 : 1e9) + Math.hypot(u.x - x, u.y - y), u = able.length > 0 ? able.reduce((a, b) => (far(b) < far(a) ? b : a)) : null, s = u && UNITS[u.type].skill;
-      if (u && s) aiming = { from: { x: u.x, y: u.y }, x, y, range: s.range * TILE, radius: s.radius * TILE, ready: skillReady(u) };
+      if (u && s) aiming = { kind: s.kind, from: { x: u.x, y: u.y }, x, y, range: s.range * TILE, radius: s.radius * TILE, ready: skillReady(u) };
     }
     const striking = this.mouse.over && this.mode.m === 'ultimate' ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
     return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, resource: this.resourceId, feel: this.feel, boxed: this.boxing ? new Set(this.inBox(this.box()!)) : undefined, drag: this.box(), placing, casting, aiming, striking };

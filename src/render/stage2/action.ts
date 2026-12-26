@@ -15,12 +15,12 @@ export const TINT: Record<FactionId, readonly [Color, Color]> = { analyticals: [
 const TAU = Math.PI * 2;
 
 interface Glow { x: number; y: number; z: number; reach: number; color: Color; power: number; life: number; max: number }
-interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; color: Color; fall: number; point: boolean; /** A clod that turns over as it flies: how fast. */ rock?: number; /** A drop: a short streak in its own colour. */ wet?: boolean }
+interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; color: Color; fall: number; point: boolean; /** A clod that turns over as it flies: how fast. */ rock?: number; /** That clod is a square cell of a grid. */ cell?: boolean; /** A drop: a short streak in its own colour. */ wet?: boolean }
 interface Smoke { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; seed: number; tone: number }
 interface Flare { x: number; y: number; size: number; color: Color; life: number; max: number }
 interface Ring { x: number; y: number; from: number; to: number; color: Color; life: number; max: number }
-/** `stream` bends like a streamline, its `image` is broken, `points` and `ray` run straight, `wild` hits nothing. */
-type BeamKind = 'stream' | 'image' | 'points' | 'ray' | 'wild';
+/** `stream` bends like a streamline, its `image` is broken, `points` and `ray` run straight, `wild` hits nothing, an `arc` is jagged and never holds still. */
+type BeamKind = 'stream' | 'image' | 'points' | 'ray' | 'wild' | 'arc';
 interface Beam { kind: BeamKind; x0: number; y0: number; x1: number; y1: number; bow: number; color: Color; life: number; max: number }
 /** Column of water that shoots up, stands for a moment and falls together. */
 interface Jet { x: number; y: number; high: number; life: number; max: number; seed: number }
@@ -39,6 +39,13 @@ export class Action {
   readonly struck = new Map<number, number>();
   /** New holes and burns since the last picture. */
   decals: number[] = [];
+  /** When a chain last hit somebody, and who fell a moment ago. */
+  readonly chained = new Map<number, number>();
+  fallen: { id: number; owner: PlayerId; x: number; y: number; at: number }[] = [];
+  /** Where and when something went off, so that many at once do not add up to a white field. */
+  private booms: { x: number; y: number; at: number }[] = [];
+  /** Craters that are there already. */
+  private scars: { x: number; y: number; r: number }[] = [];
   private glows: Glow[] = [];
   private sparks: Spark[] = [];
   private smoke: Smoke[] = [];
@@ -51,6 +58,8 @@ export class Action {
   pools: { x: number; y: number; r: number; seed: number; life: number; max: number }[] = [];
   private blow = { at: -9, strength: 0, angle: 0 };
   private shots = 0;
+  /** What follows a moment later, like the next jump of an arc. */
+  private next: { at: number; run: () => void }[] = [];
   private viewer: PlayerId = 0;
 
   constructor(private readonly calm: () => boolean) {}
@@ -86,7 +95,7 @@ export class Action {
       case 'hit':
         this.struck.set(ev.id, this.time);
         if (ev.air) { this.ring(ev.x, ev.y - 40, 6, 30, GOLD, 0.24); this.flares.push({ x: ev.x, y: ev.y - 40, size: 26, color: GOLD, life: 0.09, max: 0.09 }); }
-        if (ev.shield) { this.flash(ev.x, ev.y, 14, 70, CYAN, 2.4, 0.16); this.ring(ev.x, ev.y - 8, 10, 22, CYAN, 0.2); } else { this.spray(ev.x, ev.y, 9, rnd(0, TAU), 1.4, 5, 150, HOT); this.flash(ev.x, ev.y, 12, 80, EMBER, 2.2, 0.1); }
+        if (ev.shield) { this.flash(ev.x, ev.y, 14, 70, CYAN, 2.4, 0.16); this.ring(ev.x, ev.y - 8, 10, 22, CYAN, 0.2); } else this.impact(sim, ev.id, ev.x, ev.y);
         break;
       case 'splash':
         this.blast(ev.x, ev.y, 1.15, true, [EMBER, HOT]);
@@ -94,7 +103,9 @@ export class Action {
         break;
       case 'death': {
         const faction = ev.building ? BUILDINGS[ev.building].faction : UNITS[ev.unit!].faction, hall = !!ev.building && BUILDINGS[ev.building].role === 'hall';
+        if (ev.unit) this.fallen.push({ id: ev.id, owner: ev.owner, x: ev.x, y: ev.y, at: this.time });
         this.blast(ev.x, ev.y, hall ? 4 : ev.building ? 2.6 : ev.unit === 'mesh' ? 1.7 : 0.85, false, TINT[faction], faction === 'agents');
+        this.dissolve(ev.x, ev.y, faction, ev.building ? 2.2 : UNITS[ev.unit!].armor === 'heavy' ? 1.4 : 1);
         if (ev.building) this.ring(ev.x, ev.y, 20, hall ? 260 : 130, TINT[faction][0], 0.5);
         break;
       }
@@ -138,7 +149,7 @@ export class Action {
       case 'complete': this.ring(ev.x, ev.y, 20, 84, [0.9, 0.95, 1], 0.5); this.flash(ev.x, ev.y, 40, 200, HOT, 4, 0.3); break;
       case 'compact': this.cloud(ev.x + rnd(-34, 34), ev.y + rnd(20, 40), 0, 1, 8, 0, 0, 0.1); this.spray(ev.x + rnd(-30, 30), ev.y + rnd(-10, 30), 4, 0, Math.PI, 5, 120, EMBER); this.flash(ev.x, ev.y, 20, 150, EMBER, 2.5, 0.2); break;
       case 'recompile': this.spray(ev.x, ev.y, 20, 0, Math.PI, 6, 80, EMBER); break;
-      case 'skill': { const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x), x = ev.x + Math.cos(a) * 26, y = ev.y + Math.sin(a) * 26; this.flash(x, y, 10, 150, WET, 6, 0.3); this.spray(x, y, 4, a + Math.PI, 0.9, 14, 200, HOT); this.cloud(x, y, 2, 5, 10, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.12); this.shake(1.6, a); break; }
+      case 'skill': if (ev.kind === 'graph') { const c = ev.owner === this.viewer ? LIME : RED; this.jump(ev.x, ev.y - 22, ev.tx, ev.ty - 8, c, 1); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, LIME, PALE); break; } else { const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x), x = ev.x + Math.cos(a) * 26, y = ev.y + Math.sin(a) * 26; this.flash(x, y, 10, 150, WET, 6, 0.3); this.spray(x, y, 4, a + Math.PI, 0.9, 14, 200, HOT); this.cloud(x, y, 2, 5, 10, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.12); this.shake(1.6, a); break; }
       case 'erupt': {
         const { x, y } = ev;
         this.jets.push({ x, y, high: 104, life: 0.8, max: 0.8, seed: Math.random() * 9 });
@@ -158,6 +169,33 @@ export class Action {
       case 'land': this.cloud(ev.x, ev.y, 0, ev.heavy ? 5 : 3, ev.heavy ? 10 : 7, rnd(-30, 30), rnd(-20, 20), 0.14); this.spray(ev.x, ev.y, 2, rnd(0, TAU), Math.PI, ev.heavy ? 9 : 5, 120, FOAM); this.ring(ev.x, ev.y, 6, ev.heavy ? 40 : 28, FOAM, 0.22); if (ev.heavy) this.shake(1.4, Math.PI / 2); break;
       case 'wall': this.ring(ev.x, ev.y, 10, 70, CYAN, 0.35); this.flash(ev.x, ev.y, 24, 200, CYAN, 5, 0.35); break;
       case 'wallHit': this.spray(ev.x, ev.y, 18, 0, Math.PI, 8, 130, CYAN); this.flash(ev.x, ev.y, 20, 80, CYAN, 2.6, 0.12); break;
+      case 'arc': {
+        this.fired.set(ev.id, this.time);
+        const color = LIME, up = 26 * LIFT;
+        let x = ev.x, y = ev.y - up;
+        this.flash(ev.x, ev.y, 26, 90, color, 1.6, 0.12);
+        ev.to.forEach((p, i) => { const [x0, y0] = [x, y], k = 1 - i * 0.22; this.later(i * 0.045, () => { this.jump(x0, y0, p.x, p.y - 8, color, k); }); x = p.x; y = p.y - 8; });
+        break;
+      }
+      case 'mark': { const c = ev.owner === this.viewer ? LIME : RED; if (ev.gen === 0) this.ring(ev.x, ev.y, 60, 12, c, 0.3); this.flash(ev.x, ev.y, 20, 80, c, 1.2, 0.3); break; }
+      case 'chain': {
+        // The bearer is gone; what it carried runs over to the next ones, brighter every time.
+        const c = ev.owner === this.viewer ? LIME : RED, k = 1 + ev.gen * 0.15, { x, y } = ev;
+        this.flash(x, y, 24, 110 * k, c, 1.5 * k, 0.24);
+        // One ring for all that goes off together; the way it takes is what should be seen.
+        if (this.crowd(x, y, 110) < 2) this.ring(x, y, 8, 77, c, 0.3);
+        ev.to.forEach((p, i) => this.later(i * 0.05, () => { this.chained.set(p.id, this.time); this.jump(x, y - 8, p.x, p.y - 8, c, 1); }));
+        this.shake(1.6 + ev.gen, rnd(0, TAU));
+        break;
+      }
+      case 'reflect': {
+        // The same shot once more, from the mirror image on the other side of the wall.
+        const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x);
+        this.beams.push({ kind: 'ray', x0: ev.x, y0: ev.y - 12, x1: ev.tx, y1: ev.ty - 8, bow: 0, color: GOLD, life: 0.22, max: 0.22 });
+        this.flash(ev.x, ev.y, 20, 140, GOLD, 5, 0.16); this.spray(ev.x, ev.y, 14, a, 0.5, 8, 260, GOLD); this.ring(ev.x, ev.y - 10, 4, 26, FOAM, 0.2);
+        this.flares.push({ x: ev.tx, y: ev.ty - 8, size: 22, color: GOLD, life: 0.12, max: 0.12 });
+        break;
+      }
       case 'wallDown': this.spray(ev.x, ev.y, 16, 0, Math.PI, 18, 140, CYAN); this.flash(ev.x, ev.y, 20, 120, CYAN, 4, 0.25); break;
       default: break;
     }
@@ -179,19 +217,70 @@ export class Action {
 
   /** Shell or wreck going off: light, glowing splinters, dark smoke, and a hole that stays. `points`: it comes apart into data. */
   private blast(x: number, y: number, k: number, shell: boolean, [color, second]: readonly [Color, Color], points = false): void {
-    this.flash(x, y, 20, 150 + 70 * k, color, 9 + 3 * k, 0.2 + 0.06 * k);
-    this.flares.push({ x, y: y - 6, size: 44 * k, color: HOT, life: 0.09, max: 0.09 });
-    const n = Math.round(20 * k);
+    const dim = 1 / (1 + 1.5 * this.crowd(x, y, 130));
+    this.booms.push({ x, y, at: this.time });
+    this.flash(x, y, 20, 150 + 70 * k, color, (9 + 3 * k) * dim, 0.2 + 0.06 * k);
+    this.flares.push({ x, y: y - 6, size: 44 * k * Math.sqrt(dim), color: HOT, life: 0.09, max: 0.09 });
+    const n = Math.round(20 * k * Math.max(0.45, dim));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU + rnd(-0.2, 0.2), v = 220 * Math.sqrt(k) * rnd(0.3, 1);
       if (points) this.mote(x, y, 6, Math.cos(a) * v, Math.sin(a) * v, rnd(30, 150), rnd(0.3, 0.7), i % 3 ? color : second, 260);
       else this.spray(x, y, 5, a, 0.12, 1, 270 * Math.sqrt(k), i % 2 ? color : shell ? HOT : second, 1.5);
     }
     this.cloud(x, y, 8, Math.round(8 * k), 12 * Math.sqrt(k), 0, 0, 0.035);
-    this.decals.push(x, y, (shell ? 25 : 28) * Math.sqrt(k), (shell ? 90 : 55) + Math.random() * 0.99);
     this.shake(Math.min(8, shell ? 3.4 : 2.2 * k), rnd(0, TAU));
+    // A crowd that falls in one place leaves a few craters, not a black field.
+    const wide = (shell ? 25 : 28) * Math.sqrt(k);
+    const near = this.scars.map((s) => Math.hypot(s.x - x, s.y - y) / Math.max(s.r, wide)).filter((d) => d < 5.5);
+    if (near.some((d) => d < 2.3) || near.length > 3) return;
+    this.scars.push({ x, y, r: wide });
+    if (this.scars.length > 240) this.scars.shift();
+    this.decals.push(x, y, wide * rnd(0.6, 1.1), (shell ? 90 : 55) + Math.random() * 0.99);
   }
 
+  /** How much has gone off close by within the last moment. */
+  private crowd(x: number, y: number, reach: number): number { return this.booms.filter((b) => this.time - b.at < 0.3 && Math.hypot(b.x - x, b.y - y) < reach).length; }
+
+  /** What a hit throws up shows whose it was. */
+  private impact(sim: Sim, id: number, x: number, y: number): void {
+    const hurt = sim.units.get(id) ?? sim.buildings.get(id), from: FactionId = hurt ? sim.players[hurt.owner === 0 ? 1 : 0].faction : 'numerics', [color, second] = TINT[from], a = rnd(0, TAU);
+    this.flash(x, y, 12, 80, color, 2.2, 0.1);
+    if (from === 'numerics') this.spray(x, y, 9, a, 1.4, 6, 170, HOT);
+    else if (from === 'analyticals') { this.ring(x, y - 8, 3, 15, color, 0.18); this.spray(x, y, 9, a, 1.4, 3, 130, second); }
+    else if (from === 'agents') for (let i = 0; i < 5; i++) this.mote(x, y, 8, rnd(-80, 80), rnd(-60, 60), rnd(20, 110), rnd(0.18, 0.4), i % 2 ? color : second, 300);
+    else for (let i = 0; i < 4; i++) this.shard(x, y, rnd(-90, 90), rnd(-70, 70), rnd(30, 120), i % 2 ? color : second, 0.6);
+  }
+
+  /** Every school leaves the field in its own way. */
+  private dissolve(x: number, y: number, faction: FactionId, k: number): void {
+    const n = Math.round(16 * k);
+    if (faction === 'analyticals') {
+      // Closed curves around a point that is no longer there, and splinters of glass.
+      for (let i = 0; i < 4; i++) this.later(i * 0.07, () => this.ring(x, y - 4, 4 + i * 2, (18 + i * 7) * k, i % 2 ? GOLD : CYAN, 0.5));
+      for (let i = 0; i < n; i++) { const a = rnd(0, TAU), v = rnd(40, 150); this.shard(x, y, Math.cos(a) * v, Math.sin(a) * v * 0.8, rnd(60, 200), i % 3 ? CYAN : GOLD, 0.9); }
+    } else if (faction === 'numerics') {
+      // It breaks along the grid: plates and cells that tumble.
+      for (let i = 0; i < n; i++) { const a = rnd(0, TAU), v = rnd(30, 140), c = i % 3 ? 0.09 : 0.5; this.shard(x, y, Math.cos(a) * v, Math.sin(a) * v * 0.8, rnd(90, 260), i % 3 ? [c, c * 1.1, c * 1.2] : EMBER, 1.1, true); }
+      this.cloud(x, y, 10, Math.round(5 * k), 13, 0, -12, 0.05);
+    } else if (faction === 'agents') {
+      // Nothing falls: the points are let go and rise.
+      for (let i = 0; i < n * 2; i++) this.mote(x + rnd(-15, 15) * k, y + rnd(-10, 10) * k, rnd(2, 30), rnd(-14, 14), rnd(-10, 10), rnd(24, 90), rnd(0.6, 1.3), i % 3 ? LIME : PALE, -30);
+    } else {
+      // Many possible places at once, and then none.
+      for (let i = 0; i < 5 * k; i++) { const a = rnd(0, TAU), r = rnd(8, 26) * k; this.later(i * 0.05, () => { const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; this.flash(px, py, 10, 60, i % 2 ? VIOLET : GREEN, 3, 0.25); for (let j = 0; j < 6; j++) { const b = rnd(0, TAU), v = rnd(20, 90); this.shard(px, py, Math.cos(b) * v, Math.sin(b) * v, rnd(40, 140), j % 2 ? VIOLET : GREEN, 0.8); } }); }
+    }
+  }
+  /** Splinter that turns over as it flies, in its own colour. */
+  private shard(x: number, y: number, vx: number, vy: number, vz: number, color: Color, size: number, cell = false): void { const life = rnd(0.45, 0.95); this.sparks.push({ x, y, z: 8, vx, vy, vz, life, max: life, size: size * rnd(2.4, 5), color, fall: 480, point: true, rock: rnd(-16, 16), cell }); }
+  private later(wait: number, run: () => void): void { if (wait <= 0) run(); else this.next.push({ at: this.time + wait, run }); }
+  /** Lightning from one to the next: each jump a little later, a little thinner. */
+  private jump(x0: number, y0: number, x1: number, y1: number, color: Color, k: number): void {
+    this.beams.push({ kind: 'arc', x0, y0, x1, y1, bow: 0.5 + 0.5 * k, color, life: 0.26, max: 0.26 });
+    // Little light: many of these land close together, and the victims have to stay in sight.
+    this.flash(x1, y1, 16, 50 + 20 * k, color, 0.4 + 0.5 * k, 0.16);
+    this.flares.push({ x: x1, y: y1, size: 5 + 5 * k, color, life: 0.1, max: 0.1 });
+    for (let i = 0; i < 2 + 3 * k; i++) this.mote(x1, y1, 4, rnd(-90, 90), rnd(-70, 70), rnd(30, 130), rnd(0.2, 0.5), i % 3 ? color : PALE, 300);
+  }
   private shake(strength: number, angle: number): void { if (strength >= this.blow.strength * Math.exp(-8 * (this.time - this.blow.at))) this.blow = { at: this.time, strength, angle }; }
   private flash(x: number, y: number, z: number, reach: number, color: Color, power: number, life: number): void { this.glows.push({ x, y, z, reach, color, power, life, max: life }); }
   private ring(x: number, y: number, from: number, to: number, color: Color, life: number): void { this.rings.push({ x, y, from, to, color, life, max: life }); }
@@ -214,6 +303,8 @@ export class Action {
 
   update(dt: number): void {
     this.time += dt; this.dt = dt;
+    const due = this.next.filter((n) => n.at <= this.time);
+    if (due.length > 0) { this.next = this.next.filter((n) => n.at > this.time); for (const n of due) n.run(); }
     const alive = <T extends { life: number }>(list: T[], most: number): T[] => { const left = list.filter((p) => (p.life -= dt) > 0); return left.length > most ? left.slice(left.length - most) : left; };
     this.glows = alive(this.glows, 28); this.sparks = alive(this.sparks, 700); this.smoke = alive(this.smoke, 140); this.flares = alive(this.flares, 60); this.beams = alive(this.beams, 80); this.rings = alive(this.rings, 40); this.rows = alive(this.rows, 30); this.jets = alive(this.jets, 12); this.pools = alive(this.pools, 14);
     for (const p of this.sparks) {
@@ -222,7 +313,8 @@ export class Action {
       if (p.z < 0) { p.z = 0; p.vz *= -0.35; p.vx *= 0.6; p.vy *= 0.6; }
     }
     for (const p of this.smoke) { p.x += (p.vx + 6) * dt; p.y += p.vy * dt; p.z += p.vz * dt; const k = Math.exp(-1.7 * dt); p.vx *= k; p.vy *= k; p.vz *= Math.exp(-0.7 * dt); }
-    for (const m of [this.fired, this.struck]) for (const [id, at] of m) if (this.time - at > 1) m.delete(id);
+    this.fallen = this.fallen.filter((f) => this.time - f.at < 0.26); this.booms = this.booms.filter((b) => this.time - b.at < 0.3);
+    for (const m of [this.fired, this.struck, this.chained]) for (const [id, at] of m) if (this.time - at > 1) m.delete(id);
   }
 
   lights(): Light[] { return this.glows.map((g) => { const k = (g.life / g.max) ** 1.5 * g.power; return { x: g.x, y: g.y, z: g.z, reach: g.reach, color: [g.color[0] * k, g.color[1] * k, g.color[2] * k] }; }); }
@@ -239,7 +331,8 @@ export class Action {
     for (const b of this.beams) this.stream(puffs, b);
     for (const p of this.sparks) {
       const k = p.life / p.max, l = 0.016, y = p.y - p.z * LIFT;
-      if (p.rock !== undefined) { const a = p.rock * (p.max - p.life), s = p.size; puffs.push(p.x, y, Math.cos(a) * s, Math.sin(a) * s, s * 0.8, PUFF.shard, 0, 0, ...p.color, Math.min(1, k * 4)); }
+      if (p.cell) { const a = p.rock! * (p.max - p.life), s = p.size; puffs.push(p.x, y, Math.cos(a) * s, Math.sin(a) * s, s * (0.35 + 0.65 * Math.abs(Math.cos(a * 1.7))), PUFF.point, 0, 0, ...p.color, Math.min(1, k * 4)); }
+      else if (p.rock !== undefined) { const a = p.rock * (p.max - p.life), s = p.size; puffs.push(p.x, y, Math.cos(a) * s, Math.sin(a) * s, s * 0.8, PUFF.shard, 0, 0, ...p.color, Math.min(1, k * 4)); }
       else if (p.wet) puffs.push(p.x, y, p.vx * 0.022 + 0.01, (p.vy - p.vz * LIFT) * 0.022, p.size, PUFF.streak, 0, 0, ...p.color, Math.min(1, k * 2.5));
       else if (p.point) puffs.push(p.x, y, p.size, 0, p.size, PUFF.point, 0, 0, ...p.color, Math.min(1, k * 2.4));
       else puffs.push(p.x, y, p.vx * l, (p.vy - p.vz * LIFT) * l, p.size, PUFF.streak, 0, 0, p.color[0] * 2.4, p.color[1] * (0.6 + 1.6 * k), p.color[2] * (0.4 + 1.6 * k), Math.min(1, k * 2));
@@ -280,6 +373,17 @@ export class Action {
       // Samples running down the line: no wave, no curve, just points.
       line(0, 2.2, 0.55 * k);
       for (let d = (1 - k) * 14, i = 0; d < len; d += 9, i++) puffs.push(b.x0 + ux * d, b.y0 + uy * d, 2.5, 0, 2.5, PUFF.point, 0, 0, ...(i % 2 ? b.color : PALE), Math.min(1, k * 1.6));
+    } else if (b.kind === 'arc') {
+      // Two strands that take a new way many times a second, around a bright core.
+      const beat = Math.floor(this.time * 30), n = Math.max(3, Math.round(len / 13));
+      for (const strand of [0, 1]) {
+        let x = b.x0, y = b.y0;
+        for (let i = 1; i <= n; i++) {
+          const t = i / n, off = i === n ? 0 : (roll(beat + strand * 57 + Math.round(b.x0), i * 3.1 + Math.round(b.y1)) - 0.5) * (strand ? 30 : 17) * Math.min(1, len / 60), u = b.x0 + (b.x1 - b.x0) * t - uy * off, v = b.y0 + (b.y1 - b.y0) * t + ux * off;
+          puffs.push((x + u) / 2, (y + v) / 2, (u - x) / 2 * 1.08, (v - y) / 2 * 1.08, (strand ? 2 : 5.2) * b.bow * (0.45 + 0.55 * k), PUFF.beam, 0, 0, ...b.color, Math.min(1.4, k * 2.6) * (strand ? 0.6 : 1));
+          x = u; y = v;
+        }
+      }
     } else if (b.kind === 'ray') {
       // The residual on either side shrinks to nothing.
       line(0, 8 * (0.4 + 0.6 * k), Math.min(1.2, k * 2.2)); line(8 * k, 1.8, 0.8 * k); line(-8 * k, 1.8, 0.8 * k);

@@ -28,6 +28,7 @@ export function updateUnit(sim: Sim, u: Unit): void {
   if (u.cooldown > 0) u.cooldown--;
   if (u.abilityCd > 0) u.abilityCd--;
   if (u.recompile > 0) u.recompile--;
+  if (u.mark && sim.tick >= u.mark.until) u.mark = null;
   if (d.wall) u.energy = Math.min(d.wall.maxEnergy, u.energy + d.wall.regen * DT);
   if (stepAir(sim, u) || stepHeat(sim, u)) return;
   if (d.faction === 'agents' && stepAgent(sim, u)) return;
@@ -134,7 +135,7 @@ function doSkill(sim: Sim, u: Unit, x: number, y: number): void {
   if (!s) { nextOrder(u); return; }
   if (u.abilityCd > 0) { sim.notice(u.owner, 'onCooldown'); nextOrder(u); return; }
   if ((x - u.x) ** 2 + (y - u.y) ** 2 > (s.range * TILE) ** 2) { steer(sim, u, x, y); if (u.arrived) nextOrder(u); return; }
-  castSkill(sim, u, x, y);
+  if (!castSkill(sim, u, x, y)) sim.notice(u.owner, 'noTarget');
   nextOrder(u);
 }
 

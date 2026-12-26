@@ -63,6 +63,15 @@ function guard(g, f) {
   facet(g, 'limeHi', HEX(2.6), 1, 36, 0.6, 39);
   gimbal(g, 21, 22, 0.42, -a, 1.35, 'lime', 'bone'); gimbal(g, 21, 16, -0.6, a, 1.15, 'limeHi', 'bone');
 }
+/** A core that six observation points circle, linked with it and with each other. Eight pictures take it on by one third: then it looks the same again. */
+function node(g, f) {
+  const p = [0, 1, 2, 3, 4, 5].map((i) => { const a = (i / 6 + f / 24) * TAU; return [Math.cos(a) * 19, Math.sin(a) * 19, i % 2 ? 35 : 17]; }), c = [0, 0, 26];
+  turned(g, 'slate', [0, 0, 1.5], [[0, 0], [9, 0], [13, 2.4], [13, 4], [7, 6.6], [0, 6.6]], 6); torus(g, 'lime', [0, 0, 4.8], 13.2, 0.8); bar(g, 'ash', [0, 0, 7], [0, 0, 19], 3, 2);
+  p.forEach((a, i) => { bar(g, 'ash', a, p[(i + 1) % 6], 0.9, 0.9, 8); bar(g, 'slate', c, a, 1.6, 1, 8); });
+  ball(g, 'obsidian', c, 8); for (const t of [0, Math.PI / 2]) torus(g, 'lime', c, 8, 0.8, [Math.PI / 2, t, 0]); torus(g, 'lime', c, 8, 0.8);
+  p.forEach((a, i) => { ball(g, i % 2 ? 'limeHi' : 'lime', a, i % 2 ? 3.4 : 3); torus(g, 'obsidian', a, i % 2 ? 4 : 3.6, 1.1); });
+}
+const spark = (g) => { ball(g, 'limeHi', [0, 0, 36.5], 2.2); };
 function emitter(g) {
   bar(g, 'ash', [9, 0, 21], [17, 0, 21], 2.6); bar(g, 'bone', [16, 0, 21], [21, 0, 21], 3.4, 1.7); for (const x of [12, 15]) torus(g, 'slate', [x, 0, 21], 2.7, 0.55, [0, Math.PI / 2, 0]); ball(g, 'limeHi', [21, 0, 21], 1.7);
 }
@@ -157,6 +166,8 @@ export default {
   'blackbox/body/0': { half: 30, turns: 16, build: () => group(brackets) },
   ...frames('blackbox/turret', 2, (wild) => ({ half: 42, turns: 32, build: () => group((g) => prism(g, !!wild)) })),
   ...frames('pinn/body', 8, (f) => ({ half: 48, build: () => group((g) => guard(g, f)) })),
+  ...frames('graph/body', 8, (f) => ({ half: 46, build: () => group((g) => node(g, f)) })),
+  'graph/turret/0': { half: 46, build: () => group(spark) },
   'pinn/turret/0': { half: 40, turns: 32, build: () => group(emitter), shade: () => stand(8, 8, 28) },
   ...building('datalake', 112, datalake, 6, cloud),
   ...building('tokenCache', 72, cacheBase, 8, slabs),

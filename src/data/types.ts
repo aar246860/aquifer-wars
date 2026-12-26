@@ -2,15 +2,15 @@ export type FactionId = 'analyticals' | 'numerics' | 'agents' | 'stochastics';
 export type DamageType = 'normal' | 'siege';
 export type ArmorType = 'light' | 'heavy' | 'building';
 
-export type UnitType = 'probe' | 'theis' | 'mirror' | 'rover' | 'upwind' | 'mesh' | 'crawler' | 'blackbox' | 'pinn' | 'seed' | 'swarm' | 'lurker' | 'karst';
+export type UnitType = 'probe' | 'theis' | 'mirror' | 'rover' | 'upwind' | 'mesh' | 'crawler' | 'blackbox' | 'pinn' | 'seed' | 'swarm' | 'lurker' | 'karst' | 'graph';
 export type BuildingType =
   | 'axiom' | 'boundary' | 'analyticExtractor' | 'darcy' | 'sanctum'
   | 'command' | 'server' | 'refinery' | 'fvm' | 'thmFoundry'
   | 'datalake' | 'tokenCache' | 'featureWell' | 'proxyPrinter' | 'orchestrator'
   | 'prior' | 'variogram' | 'sampler' | 'spawner' | 'assimilator';
 
-/** How damage travels. Every delivery except `tool` can be stopped by a boundary wall. A `spike` runs through the ground. */
-export type Delivery = 'tool' | 'beam' | 'bullet' | 'shell' | 'arty' | 'spike';
+/** How damage travels. Every delivery except `tool` can be stopped by a boundary wall. A `spike` runs through the ground, an `arc` jumps from one to the next. */
+export type Delivery = 'tool' | 'beam' | 'bullet' | 'shell' | 'arty' | 'spike' | 'arc';
 
 export interface WeaponDef {
   damage: number;
@@ -22,6 +22,8 @@ export interface WeaponDef {
   delivery: Delivery;
   /** Rings of splash, inner to outer: radius in tiles and share of the damage. */
   splash?: readonly { radius: number; share: number }[];
+  /** Jumps of an arc: tiles from one to the next at most, and the share of the damage for each that it reaches. */
+  chain?: { reach: number; shares: readonly number[] };
   /** CFL heat added by each shot. */
   heat?: number;
   /** Factor on damage to the shields of one faction, above or below 1; what spills over to the hull is not scaled. */
@@ -30,7 +32,7 @@ export interface WeaponDef {
 
 /** An aimed ability of the new units. The ground shows it before it happens. */
 export interface SkillDef {
-  kind: 'karst';
+  kind: 'karst' | 'graph';
   name: string;
   text: string;
   /** seconds */

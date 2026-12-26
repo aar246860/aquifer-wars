@@ -90,7 +90,7 @@ export function drawStrike(g: G, s: Strike, now: number, ours: boolean, fog: Fog
 }
 
 /** Aim of a skill: how far it reaches, which way the crack will run, and what it will hit. */
-export interface Aim { from: { x: number; y: number }; x: number; y: number; range: number; radius: number; ready: boolean }
+export interface Aim { kind: 'karst' | 'graph'; from: { x: number; y: number }; x: number; y: number; range: number; radius: number; ready: boolean }
 export function aimPreview(g: G, a: Aim): void {
   const near = Math.hypot(a.x - a.from.x, a.y - a.from.y) <= a.range, color = !a.ready ? '#98A2A8' : near ? OURS : '#F1D27A';
   g.save();

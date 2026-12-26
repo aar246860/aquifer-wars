@@ -61,7 +61,7 @@ kbd { font: 700 11px/1 var(--mono); color: var(--brass); }
 }
 .panel::before, .guide::before, .lesson::before, .mission::before, .radio::before, .tooltip::before, .msg::before, .room::before, .telemetry::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 2px solid transparent; border-image: var(--bolted) 16 / 16px; background: var(--obsidian); clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
 /* Glass only where there is ground behind it. */
-.guide::before, .lesson::before, .mission::before, .radio::before, .tooltip::before, .msg::before, .telemetry::before { backdrop-filter: blur(7px) saturate(1.2); }
+.guide::before, .lesson::before, .mission::before, .radio::before, .telemetry::before { backdrop-filter: blur(7px) saturate(1.2); }
 
 /* ---- slots: every button is a recess with two cut corners and a rim that tells its state ---- */
 :where(.cmd, .tool, .ace-button, .slot, .thumb, .groups button, .primary, .secondary, .option, .plate, .pick, .switch label, .ring b, .watch-button, .watch-zoom button, .lever) { --c: 7px; --rim: #46535D; --fill: linear-gradient(180deg, #0C1115, #1A2229 70%, #202A32); position: relative; isolation: isolate; }

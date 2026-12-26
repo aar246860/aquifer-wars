@@ -175,11 +175,18 @@ export class Compositor {
     }
   }
 
+  private warm = false;
   private full(): void { this.gl.bindVertexArray(this.plain); this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, 4); }
   private load(data: number[], fields = 12): number { const { gl } = this; gl.bindBuffer(gl.ARRAY_BUFFER, this.instances); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW); return data.length / fields; }
   private many(n: number, vao = this.crowd): void { this.gl.bindVertexArray(vao); this.gl.drawArraysInstanced(this.gl.TRIANGLE_STRIP, 0, 4, n); }
 
   render(f: Frame, width: number, height: number): void {
+    // The driver only finishes a program when something is drawn with it: once each in the first picture, far outside, or the first explosion would stutter.
+    if (!this.warm) {
+      this.warm = true;
+      const away = -1e6, sprite = [away, away, 1, 1, 0, 0, 0.001, 0.001, 0, 1, 0, 1, 0, 1, 0, 0];
+      f = { ...f, sprites: [...f.sprites, ...sprite], flying: [...f.flying, ...sprite], puffs: [...f.puffs, away, away, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0], decals: [...f.decals, away, away, 1, 1] };
+    }
     const { gl } = this, { shadow, g, lit, bloom } = this.resize(width, height), { view, wave } = f, world = [this.marks.w, this.marks.h], [albedo, normal, emissive, shade] = this.atlas;
     if (f.decals.length > 0) {
       const n = this.load(Array.from({ length: (f.decals.length / 4) * 12 }, (_, i) => (i % 12 < 4 ? f.decals[Math.floor(i / 12) * 4 + (i % 12)] : 0)));

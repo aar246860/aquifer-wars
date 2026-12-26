@@ -23,6 +23,7 @@ interface Raid { ids: number[]; state: 'go' | 'cool'; until: number }
  */
 export class AgentsAI extends AiPlayer {
   protected readonly heavy = 'pinn';
+  protected override readonly special = 'graph';
   protected override readonly screen = 5;
   protected override readonly moreBarracks = 1;
   raids = 0;

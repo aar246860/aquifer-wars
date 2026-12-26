@@ -245,7 +245,8 @@ describe('residual penetration of the guard', () => {
 
 describe('a faction that can be played', () => {
   it('prints in 65% of the average time of its counterparts', () => {
-    for (const [i, u] of AGENT_UNITS.entries()) {
+    // The graph node has no counterpart; its time is its own.
+    for (const [i, u] of AGENT_UNITS.filter((a) => a.id !== 'graph').entries()) {
       const mean = (ANALYTICAL_UNITS[i].buildTime + NUMERIC_UNITS[i].buildTime) / 2;
       expect(u.buildTime, u.id).toBeCloseTo(mean * PRINT_FACTOR, 9);
     }

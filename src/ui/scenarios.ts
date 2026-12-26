@@ -193,5 +193,23 @@ function buildKarstFoe(): Sim {
   return sim;
 }
 
-export const SCENARIOS: Record<'karst' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { karst: buildKarst, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
+/** Graph nodes against a dense crowd, opened with `?scenario=graph`. Seen by the analyticals: a boundary wall that sends fire back. */
+function buildGraph(faction: FactionId): Sim {
+  const mirror = faction === 'analyticals', sim = new Sim({ seed: 73, factions: mirror ? ['analyticals', 'numerics'] : ['agents', 'stochastics'] });
+  const at = (t: number): number => t * TILE;
+  const line = (owner: 0 | 1, type: Unit['type'], n: number, x: number, y: number, dx: number, dy: number): Unit[] =>
+    Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x) + (i % 2) * dx, at(y) + i * dy));
+  const mine = mirror ? [...line(0, 'mirror', 2, 16, 25, 0, 60), ...line(0, 'theis', 4, 17, 23.8, -30, 40)] : [...line(0, 'graph', 3, 16.6, 24, -20, 58), ...line(0, 'blackbox', 4, 15.2, 23.8, 0, 42), ...line(0, 'pinn', 1, 14, 26, 0, 0)];
+  const foes = mirror ? [...line(1, 'upwind', 8, 21.6, 23.2, 30, 24), ...line(1, 'mesh', 1, 24, 26, 0, 0)] : [...line(1, 'swarm', 9, 21, 23.2, 44, 21), ...line(1, 'swarm', 7, 23.7, 23.6, 38, 24), ...line(1, 'lurker', 2, 22.6, 29.4, 60, 10)];
+  for (const u of foes) u.facing = u.turret = Math.PI;
+  for (const u of mine) if (u.type === 'mirror') u.energy = 100;
+  sim.issue({ c: 'hold', player: 0, units: mine.map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: foes.map((u) => u.id) });
+  Object.assign(sim.players[0], { data: 400, compute: 300 });
+  sim.fog[0].reveal(at(20), at(26), 18);
+  for (let i = 0; i < 12; i++) sim.step();
+  return sim;
+}
+
+export const SCENARIOS: Record<'karst' | 'graph' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { karst: buildKarst, graph: buildGraph, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
 export type ScenarioId = keyof typeof SCENARIOS;

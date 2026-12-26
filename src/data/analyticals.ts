@@ -53,10 +53,11 @@ export const ANALYTICAL_UNITS: readonly UnitDef[] = [
     data: 125, compute: 100, bandwidth: 2, buildTime: 26, hp: 60, shield: 80, armor: 'light',
     weapon: { damage: 10, type: 'normal', range: 5.5, cooldown: 1.3, delivery: 'beam' },
     speed: 2.4, sight: 9, radius: 14, turretRate: 0.6, detect: 6, mechanical: false, hotkey: 'C', requires: ['analyticExtractor'],
-    blurb: '邊界力場牆：阻擋行軍並吸收砲火。', counter: '以力場牆切斷敵方步兵與攻城車',
+    blurb: '邊界力場牆：阻擋行軍並吸收砲火，四成傷害會反射回去。', counter: '以力場牆切斷敵方步兵與攻城車',
     wall: {
       energy: 50, maxEnergy: 100, startEnergy: 60, regen: 1,
       tiles: 3, duration: 8, cooldown: 14, hp: 240, castRange: 6,
     },
+    research: { cite: 'Lin et al. (2025), Advances in Water Resources', doi: '10.1016/j.advwatres.2025.104977', plain: '在邊界的另一側放一口鏡像的井，就能用公式計算地下水。' },
   },
 ];
