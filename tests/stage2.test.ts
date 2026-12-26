@@ -9,7 +9,7 @@ import { press, terrainMaps, warmth } from '../src/render/stage2/terrainMaps';
 const SETS = ['common', 'analyticals', 'numerics', 'agents', 'stochastics'] as const;
 const tables = Object.fromEntries(SETS.map((s) => [s, JSON.parse(readFileSync(`assets/stage2/${s}.json`, 'utf8')) as Table])) as Record<(typeof SETS)[number], Table>;
 /** Poses of the body, and of what stands on it, that the renderer may ask for. */
-const POSES: Record<keyof typeof UNITS, [number, number]> = { theis: [1, 1], probe: [7, 1], mirror: [1, 1], mesh: [2, 2], karst: [1, 1], rover: [1, 2], upwind: [1, 2], crawler: [5, 1], blackbox: [1, 2], pinn: [8, 1], graph: [8, 1], seed: [5, 1], swarm: [4, 1], lurker: [2, 2] };
+const POSES: Record<keyof typeof UNITS, [number, number]> = { theis: [1, 1], probe: [7, 1], mirror: [1, 1], mesh: [2, 2], karst: [1, 1], rover: [1, 2], upwind: [1, 2], crawler: [5, 1], blackbox: [1, 2], pinn: [8, 1], graph: [8, 1], tide: [8, 1], braid: [8, 1], seed: [5, 1], swarm: [4, 1], lurker: [2, 2] };
 
 const size = (file: string): [number, number] => {
   const b = readFileSync(file), kind = b.toString('latin1', 12, 16);

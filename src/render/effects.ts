@@ -105,6 +105,17 @@ export class Effects {
           this.lasers.push({ x0: ev.x, y0: ev.y - 10, x1: ev.tx, y1: ev.ty - 8, life: 0.2, max: 0.2, kind: 'ray' });
           if (!this.labels.some((l) => l.text === BACK && Math.hypot(l.x - ev.tx, l.y - ev.ty) < 90)) this.labels.push({ x: ev.tx, y: ev.ty - 34, life: 0.9, text: BACK, color: '#FFD84A' });
           break;
+        case 'tide':
+          if (!seen(ev.x, ev.y)) break;
+          this.rings.push({ x: ev.x, y: ev.y, life: 0.35, max: 0.35, r0: ev.phase === 'ebb' ? 100 : 10, r1: ev.phase === 'ebb' ? 10 : ev.phase === 'rise' ? 100 : 60, color: '#7DEBFF', width: 4 });
+          if (ev.phase === 'clash' && ev.ids.length > 1) this.labels.push({ x: ev.x, y: ev.y - 92, life: 1, text: t('集中 {0} 名', ev.ids.length), color: ev.owner === viewer ? '#8FF5E6' : '#FF8A7D', size: Math.min(26, 15 + ev.ids.length) });
+          break;
+        case 'stream': {
+          for (const a of ev.arms) if (a.tip && seen(a.x1, a.y1)) { this.rings.push({ x: a.x1, y: a.y1, life: 0.3, max: 0.3, r0: 5, r1: 38, color: '#6EF0B8', width: 3 }); this.sparks(a.x1, a.y1, '#8FE8D0', 8, 140); }
+          const last = ev.arms[Math.floor(ev.arms.length / 2)];
+          if (ev.level === 3 && seen(last.x0, last.y0)) this.labels.push({ x: last.x0, y: last.y0 - 60, life: 1.1, text: t('再分一次'), color: ev.owner === viewer ? '#8CFFC8' : '#FF8A7D', size: 20 });
+          break;
+        }
         case 'erupt':
           if (!seen(ev.x, ev.y)) break;
           this.flashes.push({ x: ev.x, y: ev.y, life: 0.06, r: 60 });

@@ -86,6 +86,17 @@ function spout(g) {
   bar(g, 'ivory', [12, 0, 9], [17, 0, 9], 1.9, 0.8); ball(g, 'cyan', [17, 0, 9], 1);
 }
 
+/** Column of water with a heavy float ring on three rods: the ring follows the water a quarter of a turn late. */
+function tide(g, f) {
+  const a = (f / 8) * TAU, level = 0.6 + 0.3 * Math.sin(a), z = 18 + Math.sin(a - Math.PI / 2) * 7.5;
+  turned(g, 'bronze', [0, 0, 0], [[0, 0], [19, 0], [19, 1.8], [17.4, 3.2], [13, 4], [11, 6], [0, 6]], 64); torus(g, 'brass', [0, 0, 2], 18.6, 0.8); torus(g, 'cyan', [0, 0, 4.4], 12.6, 0.6); bolts(g, round(9, 16, 3.4), 0.7, 0.9, 'brass');
+  standpipe(g, [0, 0, 6], 6.6, 34, level, TEAL, 1); cage(g, 'brass', [0, 0, 6], 7.3, 34, 4, 0.6); torus(g, 'brass', [0, 0, 7], 7.2, 0.9);
+  turned(g, 'ivory', [0, 0, 39.6], [[0, 0], [8.6, 0], [8.6, 1.8], [6.4, 3.8], [2.4, 4.6], [0, 4.6]], 40); torus(g, 'brass', [0, 0, 40.4], 8.4, 0.7);
+  for (const [x, y] of round(3, 16, 0, 0.5)) { bar(g, 'brass', [x, y, 2], [x, y, 35], 1.1); ball(g, 'ivory', [x, y, 36], 1.9); for (let i = 0; i < 6; i++) torus(g, 'ivory', [x, y, 7 + i * 4.6], 1.25, 0.3); }
+  turned(g, 'brass', [0, 0, z], [[12.6, 0], [19.4, 0], [19.8, 1.4], [19.4, 3.4], [12.6, 3.4], [12.6, 0]], 72); torus(g, mat('cyan', { emit: '#7DFFF2' }), [0, 0, z + 3.8], 16, 1.1); torus(g, 'bronze', [0, 0, z + 1.6], 19.8, 0.6);
+}
+const valve = (g) => { ball(g, mat('cyan', PALE), [0, 0, 46.6], 2.4); torus(g, 'brass', [0, 0, 45], 2, 0.5); };
+
 // ---- buildings ---------------------------------------------------------------------------------
 
 /** Brass datum column with a staff gauge and a standpipe. */
@@ -169,6 +180,8 @@ export default {
   'probe/turret/0': { half: 30, turns: 32, build: () => group(needle) },
   'mirror/body/0': { half: 44, turns: 32, build: () => group(mirror) },
   'mirror/turret/0': { half: 30, turns: 32, build: () => group(spout) },
+  ...frames('tide/body', 8, (f) => ({ half: 46, build: () => group((g) => tide(g, f)) })),
+  'tide/turret/0': { half: 46, build: () => group(valve) },
   ...building('axiom', 104, axiom, 8, (g, f) => cone(g, -f / 8)),
   ...building('boundary', 100, boundary, 10, headRings),
   ...building('analyticExtractor', 76, flowBase, 6, flow),

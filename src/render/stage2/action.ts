@@ -1,9 +1,10 @@
-import { BUILDINGS, UNITS, type FactionId } from '../../data';
+import { BUILDINGS, TIDE, UNITS, type FactionId } from '../../data';
 import type { Sim } from '../../engine/sim';
 import type { PlayerId, SimEvent } from '../../engine/types';
 import { LIFT } from './atlas';
 import type { Light } from './compositor';
 import { tremor } from './feel';
+import { TIDE_FAR, TIDE_R } from '../streamFx';
 import { PUFF } from './shaders';
 
 export type Color = readonly [number, number, number];
@@ -149,7 +150,46 @@ export class Action {
       case 'complete': this.ring(ev.x, ev.y, 20, 84, [0.9, 0.95, 1], 0.5); this.flash(ev.x, ev.y, 40, 200, HOT, 4, 0.3); break;
       case 'compact': this.cloud(ev.x + rnd(-34, 34), ev.y + rnd(20, 40), 0, 1, 8, 0, 0, 0.1); this.spray(ev.x + rnd(-30, 30), ev.y + rnd(-10, 30), 4, 0, Math.PI, 5, 120, EMBER); this.flash(ev.x, ev.y, 20, 150, EMBER, 2.5, 0.2); break;
       case 'recompile': this.spray(ev.x, ev.y, 20, 0, Math.PI, 6, 80, EMBER); break;
-      case 'skill': if (ev.kind === 'graph') { const c = ev.owner === this.viewer ? LIME : RED; this.jump(ev.x, ev.y - 22, ev.tx, ev.ty - 8, c, 1); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, LIME, PALE); break; } else { const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x), x = ev.x + Math.cos(a) * 26, y = ev.y + Math.sin(a) * 26; this.flash(x, y, 10, 150, WET, 6, 0.3); this.spray(x, y, 4, a + Math.PI, 0.9, 14, 200, HOT); this.cloud(x, y, 2, 5, 10, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.12); this.shake(1.6, a); break; }
+      case 'skill': if (ev.kind === 'graph') { const c = ev.owner === this.viewer ? LIME : RED; this.jump(ev.x, ev.y - 22, ev.tx, ev.ty - 8, c, 1); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, LIME, PALE); break; } else if (ev.kind === 'tide') { this.beams.push({ kind: 'stream', x0: ev.x, y0: ev.y - 40, x1: ev.tx, y1: ev.ty, bow: -18, color: CYAN, life: 0.35, max: 0.35 }); this.flash(ev.x, ev.y, 40, 110, CYAN, 2.4, 0.3); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, CYAN, FOAM); break; } else if (ev.kind === 'braid') { this.flash(ev.x, ev.y, 24, 120, GREEN, 2.6, 0.45); this.ring(ev.x, ev.y, 30, 6, GREEN, 0.4); for (let i = 0; i < 10; i++) this.shard(ev.x, ev.y, rnd(-70, 70), rnd(-60, 60), rnd(60, 150), i % 2 ? GREEN : VIOLET, 0.7); break; } else { const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x), x = ev.x + Math.cos(a) * 26, y = ev.y + Math.sin(a) * 26; this.flash(x, y, 10, 150, WET, 6, 0.3); this.spray(x, y, 4, a + Math.PI, 0.9, 14, 200, HOT); this.cloud(x, y, 2, 5, 10, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.12); this.shake(1.6, a); break; }
+      case 'tide': {
+        const { x, y } = ev, own = ev.owner === this.viewer, side = own ? CYAN : RED, R = TIDE_R + 26;
+        if (ev.phase === 'rise') {
+          // A wall of water runs outwards and carries everybody with it.
+          this.flash(x, y, 40, 190, CYAN, 2.4, 0.35);
+          for (const [i, c] of [side, FOAM].entries()) this.ring(x, y, 12, R + 8 - i * 12, c, 0.34 + i * 0.06);
+          for (let i = 0; i < 44; i++) { const a = (i / 44) * TAU + rnd(-0.05, 0.05), v = rnd(230, 330); this.drop(x + Math.cos(a) * 18, y + Math.sin(a) * 14, 4, Math.cos(a) * v, Math.sin(a) * v, rnd(60, 170)); }
+          for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; this.cloud(x + Math.cos(a) * 40, y + Math.sin(a) * 40, 0, 1, 9, Math.cos(a) * 130, Math.sin(a) * 130, 0.13); }
+          this.shake(1.6, -Math.PI / 2);
+        } else if (ev.phase === 'ebb') {
+          this.ring(x, y, TIDE_FAR, 14, side, TIDE.pull); this.ring(x, y, TIDE_FAR * 0.8, 8, FOAM, TIDE.pull);
+          for (let i = 0; i < 46; i++) { const a = rnd(0, TAU), r = TIDE_FAR * rnd(0.55, 1), v = r / TIDE.pull; this.mote(x + Math.cos(a) * r, y + Math.sin(a) * r, 4, -Math.cos(a) * v, -Math.sin(a) * v, rnd(10, 40), TIDE.pull * rnd(0.7, 1), i % 3 ? CYAN : FOAM, 60); }
+        } else {
+          // The more it has gathered, the higher the water jumps.
+          const n = ev.ids.length, k = Math.min(1, n / 7);
+          this.jets.push({ x, y, high: 46 + 60 * k, life: 0.6, max: 0.6, seed: Math.random() * 9 });
+          this.flash(x, y, 34, 130 + 90 * k, CYAN, 2 + 1.6 * k, 0.3);
+          this.ring(x, y, 8, 46 + 44 * k, side, 0.3); if (n > 2) this.later(0.06, () => this.ring(x, y, 8, 30 + 40 * k, GOLD, 0.34));
+          for (let i = 0; i < 18 + 26 * k; i++) { const a = rnd(0, TAU), v = rnd(40, 200); this.drop(x, y, 8, Math.cos(a) * v, Math.sin(a) * v * 0.8, rnd(120, 200 + 130 * k)); }
+          this.pools.push({ x, y, r: 34, seed: Math.random() * 99, life: 5, max: 5 });
+          this.shake(1.5 + 3.5 * k, -Math.PI / 2);
+        }
+        break;
+      }
+      case 'stream': {
+        const side = ev.owner === this.viewer ? GREEN : RED;
+        for (const a of ev.arms) {
+          const q = Math.atan2(a.y1 - a.y0, a.x1 - a.x0);
+          this.flash(a.x1, a.y1, 16, 90, GREEN, 1.6, 0.2);
+          for (let i = 0; i < 7; i++) { const t = rnd(0.2, 1), v = rnd(30, 130), s = q + (i % 2 ? 1 : -1) * rnd(0.6, 1.4); this.drop(a.x0 + (a.x1 - a.x0) * t, a.y0 + (a.y1 - a.y0) * t, 2, Math.cos(s) * v, Math.sin(s) * v, rnd(60, 170)); }
+          if (!a.tip) continue;
+          this.jets.push({ x: a.x1, y: a.y1, high: ev.arms.length > 4 ? 44 : 54, life: 0.5, max: 0.5, seed: Math.random() * 9 });
+          this.ring(a.x1, a.y1, 5, 38, side, 0.28);
+          for (let i = 0; i < 6; i++) this.mote(a.x1, a.y1, 10, rnd(-90, 90), rnd(-70, 70), rnd(60, 190), rnd(0.4, 0.8), i % 2 ? GREEN : VIOLET, 320);
+          this.pools.push({ x: a.x1, y: a.y1, r: 22, seed: Math.random() * 99, life: 4, max: 4 });
+        }
+        if (ev.arms.some((a) => a.tip)) this.shake(ev.rare ? 3.6 : 2.2, rnd(0, TAU));
+        break;
+      }
       case 'erupt': {
         const { x, y } = ev;
         this.jets.push({ x, y, high: 104, life: 0.8, max: 0.8, seed: Math.random() * 9 });
@@ -290,6 +330,16 @@ export class Action {
   /** A clod of earth. */
   private chunk(x: number, y: number, vx: number, vy: number, vz: number): void { const life = rnd(0.6, 1.1), dark = rnd(0.05, 0.13); this.sparks.push({ x, y, z: 4, vx, vy, vz, life, max: life, size: rnd(3, 8), color: [dark * 2.2, dark * 1.5, dark], fall: 560, point: true, rock: rnd(-14, 14) }); }
   private travel(x0: number, y0: number, x1: number, y1: number, n: number, a: Color, b: Color): void { for (let i = 0; i < n; i++) { const life = rnd(0.35, 0.6); this.mote(x0 + rnd(-6, 6), y0 + rnd(-6, 6), 8, (x1 - x0) / life, (y1 - y0) / life, 0, life, i % 3 ? a : b, 0); } }
+
+  /** What hangs in the air over a finished building, each school in its own way: rings that settle, sparks from the welding, points that rise, drifting spores. */
+  ambient(faction: FactionId, x: number, y: number, w: number, h: number): void {
+    const px = x + rnd(-0.5, 0.5) * w, py = y + rnd(-0.4, 0.5) * h, [a, b] = TINT[faction];
+    const float = (vx: number, vy: number, vz: number, life: number, fall: number, c: Color, dim: number): void => { this.sparks.push({ x: px, y: py, z: rnd(4, 26), vx, vy, vz, life, max: life, size: rnd(1.1, 1.9), color: [c[0] * dim, c[1] * dim, c[2] * dim], fall, point: true }); };
+    if (faction === 'analyticals') { const r = Math.max(w, h) * 0.62; this.ring(x, y + 6, r * 0.7, r, [a[0] * 0.3, a[1] * 0.3, a[2] * 0.3], 1.8); }
+    else if (faction === 'numerics') { if (Math.random() < 0.3) this.cloud(px, y - h * 0.2, 26, 1, 8, 8, -4, 0.09); for (let i = 0; i < 3; i++) float(rnd(-14, 20), rnd(-10, 4), rnd(30, 80), rnd(0.7, 1.5), 40, i ? a : b, 0.8); }
+    else if (faction === 'agents') for (let i = 0; i < 2; i++) float(0, 0, rnd(16, 34), rnd(1.4, 2.4), -6, i ? a : b, 0.7);
+    else { const q = this.time * 0.6 + x; for (let i = 0; i < 2; i++) float(Math.cos(q + i * 2) * 14, Math.sin(q * 1.3 + i) * 10, rnd(4, 14), rnd(1.6, 2.8), 0, i ? a : b, 0.8); }
+  }
 
   spray(x: number, y: number, z: number, angle: number, cone: number, n: number, speed: number, color: Color, size = 1.1): void {
     for (let i = 0; i < n; i++) { const a = angle + rnd(-cone, cone), v = speed * rnd(0.35, 1), life = rnd(0.16, 0.5); this.sparks.push({ x, y, z, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rnd(20, 150), life, max: life, size: size * rnd(0.7, 1.2), color, fall: 520, point: false }); }

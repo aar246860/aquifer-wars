@@ -211,5 +211,38 @@ function buildGraph(faction: FactionId): Sim {
   return sim;
 }
 
-export const SCENARIOS: Record<'karst' | 'graph' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { karst: buildKarst, graph: buildGraph, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
+/** The rise and ebb against a loose line, opened with `?scenario=tide`; as the numerics one stands in it. */
+function buildTide(faction: FactionId): Sim {
+  const foe = faction === 'numerics', sim = new Sim({ seed: 74, factions: foe ? ['numerics', 'analyticals'] : ['analyticals', 'numerics'] });
+  const { at, line } = lines(sim);
+  const mine = foe ? [...line(0, 'upwind', 8, 16.6, 24, 34, 22), ...line(0, 'mesh', 1, 14.6, 26, 0, 0)] : [...line(0, 'tide', 2, 17, 24.7, 0, 90), ...line(0, 'theis', 4, 15.2, 24, -26, 40), ...line(0, 'mirror', 1, 13.4, 26, 0, 0)];
+  const foes = foe ? line(1, 'tide', 2, 23, 24.6, 14, 74) : [...line(1, 'upwind', 9, 20.8, 23.6, 52, 20), ...line(1, 'karst', 1, 23.4, 25.6, 0, 0)];
+  return staged(sim, mine, foes, at);
+}
+
+/** The splitting stream against a dense block, opened with `?scenario=braid`; as the agents one stands in its way. */
+function buildBraid(faction: FactionId): Sim {
+  const foe = faction === 'agents', sim = new Sim({ seed: 75, factions: foe ? ['agents', 'stochastics'] : ['stochastics', 'agents'] });
+  const { at, line } = lines(sim);
+  const mine = foe ? [...line(0, 'blackbox', 8, 16.6, 23.8, 34, 22), ...line(0, 'pinn', 1, 15.2, 26, 0, 0)] : [...line(0, 'braid', 2, 16.8, 24.6, 0, 90), ...line(0, 'swarm', 8, 15, 23.4, -26, 24)];
+  const foes = foe ? line(1, 'braid', 2, 23, 24.6, 14, 74) : [...line(1, 'blackbox', 9, 20.4, 23.6, 50, 20), ...line(1, 'blackbox', 5, 23.2, 24, 40, 34), ...line(1, 'pinn', 1, 22, 28.2, 0, 0)];
+  return staged(sim, mine, foes, at);
+}
+
+const lines = (sim: Sim): { at: (t: number) => number; line: (owner: 0 | 1, type: Unit['type'], n: number, x: number, y: number, dx: number, dy: number) => Unit[] } => {
+  const at = (t: number): number => t * TILE;
+  return { at, line: (owner, type, n, x, y, dx, dy) => Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x) + (i % 2) * dx, at(y) + i * dy)) };
+};
+function staged(sim: Sim, mine: Unit[], foes: Unit[], at: (t: number) => number): Sim {
+  // They are slow to open fire, so that the skill is seen first.
+  for (const u of foes) { u.facing = u.turret = Math.PI; u.cooldown = 60; }
+  sim.issue({ c: 'hold', player: 0, units: mine.map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: foes.map((u) => u.id) });
+  Object.assign(sim.players[0], { data: 400, compute: 300 });
+  sim.fog[0].reveal(at(20), at(26), 18);
+  for (let i = 0; i < 12; i++) sim.step();
+  return sim;
+}
+
+export const SCENARIOS: Record<'tide' | 'braid' | 'karst' | 'graph' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { tide: buildTide, braid: buildBraid, karst: buildKarst, graph: buildGraph, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
 export type ScenarioId = keyof typeof SCENARIOS;

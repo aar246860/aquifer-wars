@@ -69,7 +69,7 @@ export const NUMERIC_UNITS: readonly UnitDef[] = [
     weapon: { damage: 16, type: 'normal', range: 1.3, cooldown: 1.1, delivery: 'tool' },
     speed: 2.6, sight: 8, radius: 14, turretRate: 0.4, mechanical: true, hotkey: 'F', requires: ['refinery'],
     blurb: '高壓地下水沿地面衝向目標後湧出，使整群敵軍升空 1 秒。', counter: '剋制密集陣形與潛伏者；看到地面發光就散開可破解',
-    skill: { kind: 'karst', name: '湧水衝擊', text: '水壓從地下衝向目標，湧出時使敵軍升空 1 秒；空中無法行動，受到的傷害 +50%。', cooldown: 11, range: 8, radius: 1.6, damage: 30 },
+    skill: { kind: 'karst', name: '湧水衝擊', text: '水壓從地下衝向目標，湧出時使敵軍升空 1 秒；空中無法行動，受到的傷害 +50%。', cooldown: 14, range: 8, radius: 1.6, damage: 24 },
     research: { cite: 'Gochenour et al. (2024), Water Resources Research', doi: '10.1029/2022WR034293', plain: '地下水壓升高時，上方的地面也會升高一點點。' },
   },
 ];

@@ -28,6 +28,7 @@ import { CorrelationLayer, contourRing, drawAssimilation, drawHotspots, noiseFog
 import { markable } from '../engine/skills';
 import { drawLinks, drawMark, markLeft, targets } from './markFx';
 import { aimPreview, drawStrike, type Aim } from './strikeFx';
+import { drawBraid, drawTide } from './streamFx';
 import { clipToSight, drawUltimate, isLocal, landingSpots, solverMark, ultimateArea } from './ultimateFx';
 
 export interface Placement { type: BuildingType; tx: number; ty: number; problem: Notice | null }
@@ -173,7 +174,7 @@ export class WorldRenderer {
     const prey = view.aiming?.kind === 'graph' && view.aiming.ready ? markable(sim, player, view.aiming.x, view.aiming.y) : null;
     const marks = [...units.filter((u) => u.mark).map((u) => ({ u, owner: u.mark!.owner })), ...(prey ? [{ u: prey, owner: player }] : [])].map(({ u, owner }) => ({ u, near: targets(sim, u, owner, shown), ours: sideOf(view, owner) === 0 }));
     for (const { u, near, ours } of marks) drawMark(ground, u, near, spot, markLeft(u, sim.tick - 1 + alpha), ours, this.time);
-    for (const s of sim.strikes) if (s.k === 'karst' && onScreen(s.x, s.y, 320)) drawStrike(ground, s, sim.tick - 1 + alpha, sideOf(view, s.owner) === 0, view.all || s.owner === player ? null : fog);
+    for (const s of sim.strikes) if (s.k !== 'graph' && onScreen(s.x, s.y, 340)) ({ karst: drawStrike, tide: drawTide, braid: drawBraid })[s.k](ground, s, sim.tick - 1 + alpha, sideOf(view, s.owner) === 0, view.all || s.owner === player ? null : fog);
 
     // Y-sorted sprites
     const items: { y: number; draw: () => void }[] = [];
@@ -548,6 +549,7 @@ export class WorldRenderer {
     if (u.type === 'karst') return { body: 0, turret: Math.floor(this.time * (u.moving || u.target ? 16 : 5)) % 3 };
     if (u.type === 'swarm') return { body: Math.floor(this.time * 6 + u.id) % 4, turret: 0 };
     if (u.type === 'crawler' || u.type === 'seed') return { body: u.moving ? 1 + (Math.floor(this.time * 12 + u.id) % 4) : 0, turret: 0 };
+    if (u.type === 'tide' || u.type === 'braid') return { body: Math.floor(this.time * (u.target || u.abilityCd > 200 ? 12 : 6) + u.id) % 8, turret: 0 };
     if (u.type === 'graph') return { body: Math.floor(this.time * (u.target || u.abilityCd > 200 ? 14 : 6) + u.id) % NODE_FRAMES, turret: 0 };
     if (u.type === 'pinn') return { body: Math.floor(this.time * 7) % GUARD_FRAMES, turret: 0 };
     if (u.type === 'blackbox') return { body: 0, turret: u.ood > OOD.warn || u.runaway > 0 ? 1 : 0 };
@@ -619,7 +621,7 @@ export class WorldRenderer {
       const small = e.kind === 'unit' && UNITS[e.type].bandwidth < 1;
       const w = e.kind === 'unit' ? (small ? 18 : Math.max(24, e.r * 2 + 6)) : e.w * TILE - 16;
       const x = Math.round((e.kind === 'unit' ? px(e) : e.x) - w / 2);
-      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : e.type === 'karst' || e.type === 'graph' ? 44 : e.r + 24) - this.flight(e).z * 0.7 : e.ty * TILE - 22);
+      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : ['karst', 'graph', 'tide', 'braid'].includes(e.type) ? 44 : e.r + 24) - this.flight(e).z * 0.7 : e.ty * TILE - 22);
       const top = y - 1;
       const bar = (k: number, color: string, height: number): void => {
         g.fillStyle = INK;

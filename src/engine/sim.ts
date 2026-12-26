@@ -191,7 +191,7 @@ export class Sim {
   /** px per tick, after terrain and stance. */
   speed(u: Unit): number {
     const d = UNITS[u.type];
-    if (rooted(u) || u.modeTimer > 0 || u.stun > 0 || u.runaway > 0 || u.air > 0) return 0;
+    if (rooted(u) || u.modeTimer > 0 || u.stun > 0 || u.runaway > 0 || u.air > 0 || u.push?.swept) return 0;
     let s = speedPerTick(u.squad?.core === u.id ? SQUAD.coreSpeed : d.speed);
     if (u.mode === 'implicit' && d.implicit) s *= d.implicit.speedFactor;
     if (d.armor === 'heavy' && this.nav.terrainAt(u.x, u.y) === Terrain.CLAY) s *= 0.7;

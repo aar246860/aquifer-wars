@@ -540,6 +540,9 @@ export class GameAudio {
         play('reflect', 90, ev.x, ev.y, 0.5, (d, p) => { this.tone(d, { type: 'sine', from: 2100, to: 3100, dur: 0.12, gain: 0.35 }, p); this.tone(d, { type: 'triangle', from: 1400, to: 2050, dur: 0.16, gain: 0.25, delay: 0.02 }, p); });
         break;
       case 'skill':
+        if (ev.kind === 'tide') play('tide', 120, ev.x, ev.y, 0.6, (d, p) => { this.tone(d, { type: 'sine', from: 130, to: 330, dur: 0.42, gain: 0.5 }, p); this.tone(d, { type: 'triangle', from: 262, to: 660, dur: 0.42, gain: 0.18 }, p); });
+        // Trickles that look for a way.
+        if (ev.kind === 'braid') play('braid', 120, ev.x, ev.y, 0.6, (d, p) => { [520, 690, 610, 830, 740].forEach((f, i) => this.tone(d, { type: 'sine', from: f, to: f * 1.5, dur: 0.06, gain: 0.3, delay: i * 0.09 }, p)); this.noise(d, { filter: 'bandpass', from: 700, to: 1900, dur: 0.5, gain: 0.3, q: 1.4 }, p); });
         if (ev.kind !== 'karst') break;
         // The head bites, and pressure builds up behind it.
         play('skill', 120, ev.x, ev.y, 0.75, (d, p) => {
@@ -548,6 +551,28 @@ export class GameAudio {
           this.noise(d, { filter: 'lowpass', from: 260, to: 90, dur: 0.75, gain: 0.8 }, p);
         });
         break;
+      case 'tide':
+        if (ev.phase === 'rise') play('rise', 120, ev.x, ev.y, 0.85, (d, p) => { this.noise(d, { filter: 'bandpass', from: 380, to: 2600, dur: 0.38, gain: 0.8, q: 0.7 }, p); this.tone(d, { type: 'sine', from: 90, to: 170, dur: 0.3, gain: 0.7 }, p); });
+        // The same rush backwards: it gets lower and faster until everything meets.
+        else if (ev.phase === 'ebb') play('ebb', 120, ev.x, ev.y, 0.8, (d, p) => { this.noise(d, { filter: 'bandpass', from: 2800, to: 260, dur: 0.44, gain: 0.8, q: 1.1 }, p); this.tone(d, { type: 'sine', from: 520, to: 70, dur: 0.42, gain: 0.45 }, p); });
+        else play('clash', 120, ev.x, ev.y, 1, (d, p) => {
+          const n = ev.ids.length;
+          this.tone(d, { type: 'sine', from: 140, to: 34, dur: 0.42, gain: 1 }, p); this.noise(d, { filter: 'lowpass', from: 2600, to: 200, dur: 0.24, gain: 0.8 }, p);
+          // One bell more for every two that were caught.
+          [523, 659, 784, 1047].slice(0, Math.floor(n / 2)).forEach((f, i) => this.tone(d, { type: 'triangle', from: f, to: f, dur: 0.28, gain: 0.24, delay: 0.04 + i * 0.05 }));
+        });
+        break;
+      case 'stream': {
+        const at = ev.arms[Math.floor(ev.arms.length / 2)];
+        // Every fork a step higher; the last one splashes.
+        play(`stream-${ev.level}`, 80, at.x0, at.y0, 0.8, (d, p) => {
+          this.noise(d, { filter: 'bandpass', from: 500 + ev.level * 420, to: 1500 + ev.level * 600, dur: 0.24, gain: 0.7, q: 0.9 }, p);
+          this.tone(d, { type: 'triangle', from: 294 * 1.335 ** ev.level, to: 300 * 1.335 ** ev.level, dur: 0.16, gain: 0.26 });
+          if (at.tip) { this.tone(d, { type: 'sine', from: 130, to: 42, dur: 0.3, gain: 0.85 }, p); this.noise(d, { filter: 'highpass', from: 2400, to: 1100, dur: 0.5, gain: 0.26 }, p); }
+          if (ev.level === 3) [784, 988, 1175, 1568].forEach((f, i) => this.tone(d, { type: 'triangle', from: f, to: f, dur: 0.18, gain: 0.24, delay: i * 0.06 }));
+        });
+        break;
+      }
       case 'erupt':
         // Thump, burst, and the water that comes down again; a rising call when several fly.
         play('erupt', 120, ev.x, ev.y, 1, (d, p) => {

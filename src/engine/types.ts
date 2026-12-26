@@ -67,7 +67,8 @@ export interface Unit {
   /** Member of an airdropped squad: when it dissolves, and the unit that keeps it sane. */
   squad: { until: number; core: number } | null;
   /** Being pushed back: px per tick and ticks left. */
-  push: { x: number; y: number; left: number } | null;
+  /** `swept`: carried along by water, so it cannot walk by itself. */
+  push: { x: number; y: number; left: number; swept?: boolean } | null;
   /** Ticks until which it fires slower, and until which a swarm has to find itself again. */
   noisyUntil: number; resetUntil: number;
   /** Thrown up: ticks until it is back on the ground. */
@@ -142,7 +143,9 @@ export type Ultimate = { id: number; owner: PlayerId; x: number; y: number; at: 
 export interface Mark { owner: PlayerId; by: number; until: number; gen: number }
 
 /** Something on its way under the ground: aimed at tick `at`, breaks out at tick `due`. Or a mark that lost its bearer and is about to discharge. */
-export interface Strike { k: 'karst' | 'graph'; gen: number; id: number; owner: PlayerId; by: number; x0: number; y0: number; x: number; y: number; at: number; due: number }
+/** Stretch of a stream that splits; `tip`: it ends there. */
+export interface Arm { x0: number; y0: number; x1: number; y1: number; level: number; tip: boolean }
+export interface Strike { k: 'karst' | 'graph' | 'tide' | 'braid'; /** Link of a chain, or the step that comes next. */ gen: number; way?: Arm[]; hit?: number[]; id: number; owner: PlayerId; by: number; x0: number; y0: number; x: number; y: number; at: number; due: number }
 
 export interface Projectile {
   id: number; owner: PlayerId;
@@ -240,6 +243,10 @@ export type SimEvent =
   | { e: 'mutate'; owner: PlayerId; x: number; y: number }
   | { e: 'skill'; owner: PlayerId; id: number; kind: SkillDef['kind']; x: number; y: number; tx: number; ty: number }
   | { e: 'erupt'; owner: PlayerId; x: number; y: number; hits: number; up: number[] }
+  /** The water rises and pushes, runs back and takes them along, and meets in the middle. */
+  | { e: 'tide'; owner: PlayerId; x: number; y: number; phase: 'rise' | 'ebb' | 'clash'; ids: number[] }
+  /** A stream has run through all arms of one level. */
+  | { e: 'stream'; owner: PlayerId; level: number; rare: boolean; arms: Arm[]; ids: number[] }
   | { e: 'land'; id: number; x: number; y: number; heavy: boolean }
   | { e: 'notice'; owner: PlayerId; code: Notice };
 

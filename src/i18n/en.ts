@@ -346,6 +346,7 @@ export const EN = {
   '升空，無法行動': 'In the air, cannot act',
   '半空 +50%': 'AIRBORNE +50%',
   '反射': 'REFLECTED',
+  '集中 {0} 名': '{0} CAUGHT', '再分一次': 'ONE MORE SPLIT',
   '連鎖 {0} 次': 'CHAIN x{0}',
   '目標附近沒有可標記的敵軍': 'No enemy to mark near that spot',
   '研究出處': 'Source',

@@ -22,7 +22,7 @@ export const ANALYTICAL_BUILDINGS: readonly BuildingDef[] = [
   {
     id: 'darcy', faction: 'analyticals', name: '達西定律門', role: 'barracks',
     data: 150, compute: 0, buildTime: 32, hp: 400, shield: 400, bandwidth: 0, w: 3, h: 3, sight: 8,
-    produces: ['theis', 'mirror'], requires: ['boundary'], needsField: true, selfBuild: true, hotkey: 'G',
+    produces: ['theis', 'mirror', 'tide'], requires: ['boundary'], needsField: true, selfBuild: true, hotkey: 'G',
     blurb: '兵營。生產 Theis 尖兵與鏡像井召喚師。',
   },
   {
@@ -59,5 +59,14 @@ export const ANALYTICAL_UNITS: readonly UnitDef[] = [
       tiles: 3, duration: 8, cooldown: 14, hp: 240, castRange: 6,
     },
     research: { cite: 'Lin et al. (2025), Advances in Water Resources', doi: '10.1016/j.advwatres.2025.104977', plain: '在邊界的另一側放一口鏡像的井，就能用公式計算地下水。' },
+  },
+  {
+    id: 'tide', faction: 'analyticals', name: '水頭延遲機', role: 'tactical',
+    data: 115, compute: 70, bandwidth: 2, buildTime: 24, hp: 80, shield: 70, armor: 'light',
+    weapon: { damage: 12, type: 'normal', range: 5, cooldown: 1.2, delivery: 'beam' },
+    speed: 2.5, sight: 8, radius: 14, turretRate: 0.6, mechanical: true, hotkey: 'F', requires: ['analyticExtractor'],
+    blurb: '推開敵軍，1 秒後再全部吸回中心，適合接上範圍攻擊。', counter: '剋制密集陣形；推開後立即離開範圍即可避開',
+    skill: { kind: 'tide', name: '水頭升降', text: '先推開範圍內的敵軍，1 秒後全部吸回中心；吸回的每名敵軍都會增加傷害。', cooldown: 12, range: 7, radius: 2.5, damage: 12 },
+    research: { cite: 'Lin & Kurylyk (2026), Journal of Hydrology', doi: '10.1016/j.jhydrol.2026.134913', plain: '水位隨時間升降時，水的前進會比水壓的變化慢一步，水位的升降也因此變小、變慢。' },
   },
 ];

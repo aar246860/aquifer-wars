@@ -1,9 +1,10 @@
-import { KARST, UNITS } from '../data';
+import { KARST, TIDE, UNITS, type SkillDef } from '../data';
 import { DT, TILE } from '../engine/constants';
 import type { FogMap } from '../map/fog';
 import { Prng } from '../engine/prng';
 import { crackAt } from '../engine/skills';
 import type { Strike } from '../engine/types';
+import { fan } from './streamFx';
 
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2, OURS = '#A8E8FF', THEIRS = '#FF2A20', INK = '#040302';
@@ -90,12 +91,14 @@ export function drawStrike(g: G, s: Strike, now: number, ours: boolean, fog: Fog
 }
 
 /** Aim of a skill: how far it reaches, which way the crack will run, and what it will hit. */
-export interface Aim { kind: 'karst' | 'graph'; from: { x: number; y: number }; x: number; y: number; range: number; radius: number; ready: boolean }
+export interface Aim { kind: SkillDef['kind']; from: { x: number; y: number }; x: number; y: number; range: number; radius: number; ready: boolean }
 export function aimPreview(g: G, a: Aim): void {
   const near = Math.hypot(a.x - a.from.x, a.y - a.from.y) <= a.range, color = !a.ready ? '#98A2A8' : near ? OURS : '#F1D27A';
   g.save();
   const circle = (x: number, y: number, r: number, w: number, dash: number[]): void => { g.setLineDash(dash); g.beginPath(); g.arc(x, y, r, 0, TAU); g.globalAlpha = 0.5; g.strokeStyle = '#0D1013'; g.lineWidth = w + 2; g.stroke(); g.globalAlpha = 0.95; g.strokeStyle = color; g.lineWidth = w; g.stroke(); };
   circle(a.from.x, a.from.y, a.range, 1.5, [10, 8]);
+  if (a.kind === 'braid') { g.restore(); fan(g, a.from.x, a.from.y, Math.atan2(a.y - a.from.y, a.x - a.from.x), a.range, color); return; }
+  if (a.kind === 'tide') circle(a.x, a.y, a.radius + TIDE.grab * TILE, 1.5, [6, 8]);
   g.setLineDash([12, 7]); g.beginPath(); g.moveTo(a.from.x, a.from.y); g.lineTo(a.x, a.y);
   g.globalAlpha = 0.5; g.strokeStyle = '#0D1013'; g.lineWidth = 6; g.stroke(); g.globalAlpha = 0.95; g.strokeStyle = color; g.lineWidth = 3; g.stroke();
   g.setLineDash([]); g.globalAlpha = 0.2; g.fillStyle = color; g.beginPath(); g.arc(a.x, a.y, a.radius, 0, TAU); g.fill();

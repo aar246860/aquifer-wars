@@ -133,6 +133,22 @@ export interface UnitModel {
 export const UNIT_MODELS: Record<UnitType, UnitModel> = {
   ...AGENT_UNIT_MODELS,
   ...STOCHASTIC_UNIT_MODELS,
+  // A column of water, and a float ring on three rods that follows it a quarter of a turn late.
+  tide: {
+    half: 48, symmetric: true,
+    body: (f) => {
+      const a = (f / 8) * Math.PI * 2, z = 17 + Math.sin(a - Math.PI / 2) * 7;
+      return [
+        { k: 'lathe', at: [0, 0, 1], profile: [[16, 0], [16, 2], [12, 4], [6, 6]], c: BR },
+        ...standpipe([0, 0, 6], 6, 32, 0.62 + 0.28 * Math.sin(a), CY, true, 16),
+        { k: 'cyl', at: [0, 0, 38], r: 7, h: 3, c: IV, n: 16 },
+        ...[0, 1, 2].map((i): Solid => { const t = (i / 3) * Math.PI * 2 + 0.5; return { k: 'tube', from: [Math.cos(t) * 15, Math.sin(t) * 15, 2], to: [Math.cos(t) * 15, Math.sin(t) * 15, 32], r: 1, c: BRD }; }),
+        { k: 'lathe', at: [0, 0, z], profile: [[17, 0], [17, 3], [13, 3], [13, 0]], c: BR, n: 36 },
+        { k: 'lathe', at: [0, 0, z + 3], profile: [[16, 0], [16, 1], [14, 1], [14, 0]], c: CY, n: 36, glow: true },
+      ];
+    },
+    turret: () => [{ k: 'cyl', at: [0, 0, 41], r: 2.4, h: 3, c: CY, glow: true }],
+  },
   // Armillary sphere around a standpipe.
   probe: {
     half: 28,

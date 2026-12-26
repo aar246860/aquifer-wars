@@ -7,6 +7,7 @@ import { AUGER_DOWN, WALL_LEVELS, WELL_LEVELS } from '../models';
 import { forgetRelief, terrainRelief } from '../terrain';
 import { crackAt } from '../../engine/skills';
 import { drawPool, headOf, swellOf } from '../strikeFx';
+import { TIDE_FAR, armAt, filled, stepOf } from '../streamFx';
 import { isLocal, reachOf } from '../ultimateFx';
 import { Action, EMBER, HOT, TINT, WET, rnd, type Color } from './action';
 import { LIFT, fetchAhead, loadAtlas, type Atlas } from './atlas';
@@ -24,7 +25,7 @@ const RAM = [34, 47] as const, FALL = 15;
 const MOUTH: Record<UnitType, { reach: number; z: number; kick: number; low?: boolean }> = {
   theis: { reach: 21, z: 17, kick: 5.5 }, probe: { reach: 18, z: 12, kick: 0, low: true }, mirror: { reach: 17, z: 9, kick: 3, low: true },
   mesh: { reach: 24, z: 30, kick: 2.6 }, karst: { reach: 27, z: 10, kick: -4 }, rover: { reach: 15, z: 10, kick: 0 }, upwind: { reach: 18, z: 10, kick: 3.4 },
-  crawler: { reach: 13, z: 12, kick: 0, low: true }, blackbox: { reach: 15, z: 17, kick: 4 }, pinn: { reach: 21, z: 21, kick: 3.5, low: true }, graph: { reach: 0, z: 26, kick: 0 },
+  crawler: { reach: 13, z: 12, kick: 0, low: true }, blackbox: { reach: 15, z: 17, kick: 4 }, pinn: { reach: 21, z: 21, kick: 3.5, low: true }, graph: { reach: 0, z: 26, kick: 0 }, tide: { reach: 0, z: 34, kick: 0 }, braid: { reach: 0, z: 30, kick: 0 },
   seed: { reach: 17, z: 9, kick: 0, low: true }, swarm: { reach: 15, z: 7, kick: -5 }, lurker: { reach: 24, z: 8, kick: -4, low: true },
 };
 const CARGO: Partial<Record<UnitType, number>> = { rover: 19, crawler: 15.4, seed: 14 };
@@ -156,7 +157,7 @@ export class Stage {
     const { type } = u, { action } = this, since = action.time - (action.fired.get(u.id) ?? -9), kick = recoil(since), flash = this.hit(u.id) ? 0.6 : 0, mouth = MOUTH[type], color = TINT[UNITS[type].faction][0];
     const armed = UNITS[type].role !== 'worker', ready = armed && u.target && sim.tick - u.lastCombat < TICK_RATE * 4 ? charge(u.cooldown / TICK_RATE) : 0, cos = Math.cos(p.turret), sin = Math.sin(p.turret);
     const calm: Look = p.tear > 0 ? { fade: 1, edge: p.foe ? FOE.edge : 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: p.foe ? FOE.sure : -1 } : p.foe ? { ...PLAIN, edge: FOE.edge } : PLAIN, look = p.light > 0 ? { ...calm, edge: lit(UNITS[type].faction, p.light) } : calm, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
-    if (!this.atlas.cuts.has(type === 'pinn' || type === 'swarm' || type === 'graph' ? `${type}/body/0` : `${type}/body/0/0`)) return false;
+    if (!this.atlas.cuts.has(['pinn', 'swarm', 'graph', 'tide', 'braid'].includes(type) ? `${type}/body/0` : `${type}/body/0/0`)) return false;
     if (type === 'mesh') { this.mesh(u, x, y, p, kick, ready, flash, look); return true; }
     const back = mouth.kick * (kick - 0.3 * ready), tx = x - cos * back, ty = y - sin * back, sway = type === 'theis' ? p.float : 0, up = sin < -0.3;
     const body = `${type}/body/${type === 'lurker' ? (p.alt ? 1 : 0) : p.body}`, top = `${type}/turret/${type === 'lurker' || type === 'upwind' ? (p.alt ? 1 : 0) : type === 'rover' ? (p.top >= AUGER_DOWN ? 1 : 0) : type === 'blackbox' ? p.top : 0}`;
@@ -212,8 +213,13 @@ export class Stage {
       this.lamp(b.x, b.y + h * 0.3, 30, 130, color, 0.9);
       return true;
     }
+    const h2 = b.h * TILE * 0.34;
     both(frame, light > 0 ? { ...PLAIN, edge: lit(faction, light) } : foe ? { ...PLAIN, edge: FOE.edge } : PLAIN);
+    // The land of each school lives to its own beat: a slow swell, the flicker of welding, a double pulse, and one that never repeats.
+    const seat = b.id * 1.7, hall = BUILDINGS[b.type].role === 'hall', beat = faction === 'analyticals' ? 0.5 + 0.5 * Math.sin(time * 1.3 + seat) : faction === 'numerics' ? 0.55 + 0.45 * Math.sin(time * 11 + seat) * Math.sin(time * 2.3 + seat) : faction === 'agents' ? Math.max(0, Math.sin(time * 2.6 + seat)) ** 6 + 0.6 * Math.max(0, Math.sin(time * 2.6 + seat - 0.7)) ** 6 : 0.5 + 0.25 * Math.sin(time * 1.9 + seat) + 0.25 * Math.sin(time * 3.1 + seat * 2);
     this.lamp(b.x, b.y, 34, 120, color, 0.6);
+    this.lamp(b.x, b.y + h2, 26, hall ? 300 : 190, color, (hall ? 0.75 : 0.45) * (0.45 + 0.55 * beat));
+    if (Math.random() < dt * (faction === 'analyticals' ? 0.35 : faction === 'numerics' ? 0.8 : 1.6) * (hall ? 1.6 : 1)) this.action.ambient(faction, b.x, b.y, b.w * TILE, b.h * TILE);
     // Somebody is at work.
     if (b.queue.length > 0 && Math.floor(time * 3) % 2 === 0) for (const s of [-1, 1]) { const x = b.x + s * (b.w * TILE * 0.5 - 8), y = b.y + b.h * TILE * 0.5 - 8; this.spot(x, y, 11, TINT[faction][1], 1.6); this.lamp(x, y + 6, 8, 44, TINT[faction][1], 0.9); }
     if (b.hp < b.maxHp * 0.4) for (let i = 0; i < 3; i++) {
@@ -284,6 +290,16 @@ export class Stage {
     // Marks light up the ground around their bearers.
     for (const u of sim.units.values()) if (u.mark && sim.canSee(viewer, u)) this.lamp(u.x, u.y, 16, 110, u.mark.owner === viewer ? TINT.agents[0] : [1, 0.1, 0.04], 2 + 0.8 * Math.sin(action.time * 9));
     for (const s of sim.strikes) {
+      const own = s.owner === viewer, t = sim.tick - 1 + alpha;
+      if (s.k === 'tide' && (own || sim.fog[viewer].visibleAt(s.x, s.y))) this.lamp(s.x, s.y, 14, TIDE_FAR * 1.5, own ? TINT.analyticals[0] : [1, 0.12, 0.05], 0.7 + 1.3 * stepOf(s, t));
+      if (s.k === 'braid') s.way!.forEach((a, i) => {
+        const run = filled(s, a, t);
+        if (run <= 0 || run >= 1 || !(own || sim.fog[viewer].visibleAt(a.x0, a.y0))) return;
+        // The head of the water, white with foam.
+        const [hx, hy] = armAt(s, i, run);
+        this.lamp(hx, hy, 12, 90, TINT.stochastics[0], 2.2); this.spot(hx, hy - 4, 13 - a.level * 1.5, [0.7, 1, 0.9], 1.3);
+        if (Math.random() < action.dt * 90) action.spray(hx, hy, 4, Math.atan2(a.y1 - a.y0, a.x1 - a.x0), 1.1, 2, 150, [0.6, 1, 0.85]);
+      });
       if (s.k !== 'karst') continue;
       // The crack stays in the ground, pit beside pit.
       const done = this.scored.get(s.id) ?? s.at;

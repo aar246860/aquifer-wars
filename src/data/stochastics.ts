@@ -32,7 +32,7 @@ export const STOCHASTIC_BUILDINGS: readonly BuildingDef[] = [
   {
     id: 'spawner', faction: 'stochastics', name: '蒙地卡羅孵化池', role: 'barracks',
     data: 125, compute: 0, buildTime: 32, hp: 650, shield: 0, bandwidth: 0, w: 3, h: 3, sight: 8,
-    produces: ['swarm', 'lurker'], requires: ['variogram'], needsField: true, selfBuild: true, mutation: true, hotkey: 'G',
+    produces: ['swarm', 'lurker', 'braid'], requires: ['variogram'], needsField: true, selfBuild: true, mutation: true, hotkey: 'G',
     blurb: '兵營。孵化蒙地卡羅湧群與克利金潛伏者。',
   },
   {
@@ -66,6 +66,16 @@ export const STOCHASTIC_UNITS: readonly UnitDef[] = [
     speed: 2.4, sight: 9, radius: 14, turretRate: 0.35, mechanical: false, hotkey: 'C', requires: ['sampler'],
     blurb: '潛地後隱形、無法移動，尖刺貫穿直線上所有敵人。視野外 4 格的敵軍顯示為熱區光點。', counter: '伏擊步兵；怕偵測單位與攻城車',
     variance: true, burrow: 1, kriging: 4,
+  },
+  {
+    id: 'braid', faction: 'stochastics', name: '分水體', role: 'tactical',
+    data: 100, compute: 40, bandwidth: 2, buildTime: 20, hp: 150, shield: 0, armor: 'light',
+    weapon: { damage: 13, type: 'normal', range: 4.5, cooldown: 1.1, delivery: 'bullet' },
+    speed: 2.6, sight: 8, radius: 13, turretRate: 0.7, mechanical: false, hotkey: 'F', requires: ['sampler'],
+    blurb: '水從地下分路前進，擊中路徑上的整群敵軍。', counter: '剋制密集陣形；站在路徑之間即可避開',
+    variance: true,
+    skill: { kind: 'braid', name: '多路分水', text: '地面先出現路徑，水再分成兩路、四路前進，擊中路徑上的敵軍。', cooldown: 9, range: 8, radius: 2, damage: 40 },
+    research: { cite: 'Dagan & Edery (2024), Advances in Water Resources', doi: '10.1016/j.advwatres.2024.104622', plain: '地下水會不斷分路前進，也留下水從未到過的地方。' },
   },
 ];
 

@@ -15,6 +15,7 @@ const ODDS = 1.1;
 /** Towers first, everything else inside their field; walls once the fighting starts. */
 export class AnalyticalAI extends AiPlayer {
   protected readonly heavy = 'mirror';
+  protected override readonly special = 'tide';
 
   // ---- field -------------------------------------------------------------------------------
 

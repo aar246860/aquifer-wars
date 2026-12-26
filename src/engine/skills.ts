@@ -1,9 +1,9 @@
-import { AIRBORNE, GRAPH, KARST, UNITS } from '../data';
+import { AIRBORNE, BRAID, GRAPH, KARST, NOISE, TIDE, UNITS } from '../data';
 import { applyDamage, blockedAt } from './combat';
 import { DT, TILE, secs } from './constants';
 import { clearRoute } from './movement';
 import type { Sim } from './sim';
-import type { Entity, PlayerId, Strike, Unit } from './types';
+import { rooted, type Arm, type Entity, type PlayerId, type Strike, type Unit } from './types';
 
 /** Aims a skill. What it does is announced first, so that whoever sees it coming can walk away. False if there is nobody to aim at. */
 export function castSkill(sim: Sim, u: Unit, x: number, y: number): boolean {
@@ -19,6 +19,8 @@ export function castSkill(sim: Sim, u: Unit, x: number, y: number): boolean {
     const way = Math.sqrt((ex - u.x) ** 2 + (ey - u.y) ** 2) / TILE;
     sim.strikes.push({ ...base, k: 'karst', x: ex, y: ey, due: sim.tick + secs(KARST.swell + way / KARST.speed) });
   }
+  if (s.kind === 'tide') sim.strikes.push({ ...base, k: 'tide', x, y, due: sim.tick + secs(TIDE.warn) });
+  if (s.kind === 'braid') sim.strikes.push({ ...base, k: 'braid', x, y, due: sim.tick + secs(BRAID.warn + BRAID.step), way: branches(sim, u, Math.atan2(y - u.y, x - u.x)), hit: [] });
   if (chosen) { x = chosen.x; y = chosen.y; setMark(sim, chosen, u.owner, u.id, 0); }
   sim.events.push({ e: 'skill', owner: u.owner, id: u.id, kind: s.kind, x: u.x, y: u.y, tx: x, ty: y });
   return true;
@@ -56,7 +58,7 @@ function discharge(sim: Sim, s: Strike): void {
   const hit = linked(sim, s.owner, s.x, s.y);
   sim.events.push({ e: 'chain', x: s.x, y: s.y, owner: s.owner, gen: s.gen, to: hit.map((u) => ({ id: u.id, x: u.x, y: u.y })) });
   if (s.gen < GRAPH.depth) for (const u of hit.filter((o) => !o.mark).slice(0, GRAPH.heirs)) setMark(sim, u, s.owner, s.by, s.gen + 1);
-  for (const u of hit) applyDamage(sim, u, UNITS.graph.skill!.damage, 'normal', s.by, s.owner);
+  for (const u of hit) hurt(sim, s, u, UNITS.graph.skill!.damage);
 }
 
 export function stepStrikes(sim: Sim): void {
@@ -64,7 +66,82 @@ export function stepStrikes(sim: Sim): void {
   const due = sim.strikes.filter((s) => s.due <= sim.tick);
   if (due.length === 0) return;
   sim.strikes = sim.strikes.filter((s) => s.due > sim.tick);
-  for (const s of due) if (s.k === 'graph') discharge(sim, s); else erupt(sim, s);
+  for (const s of due) STEP[s.k](sim, s);
+}
+const STEP: Record<Strike['k'], (sim: Sim, s: Strike) => void> = { graph: discharge, karst: erupt, tide: swing, braid: flow };
+
+/** Rise, ebb and clash. Whoever is anchored in the ground stays where it is, but the clash still reaches it. */
+function swing(sim: Sim, s: Strike): void {
+  const { radius, damage } = UNITS.tide.skill!, phase = (['rise', 'ebb', 'clash'] as const)[s.gen];
+  const reach = phase === 'rise' ? radius : phase === 'ebb' ? radius + TIDE.grab : TIDE.clash, met = within(sim, s, reach * TILE), here = met.filter((e): e is Unit => e.kind === 'unit');
+  sim.events.push({ e: 'tide', owner: s.owner, x: s.x, y: s.y, phase, ids: here.map((u) => u.id) });
+  if (phase === 'clash') {
+    const force = damage + TIDE.perHead * Math.min(TIDE.most, Math.max(0, here.length - 1));
+    for (const e of met) hurt(sim, s, e, force);
+    return;
+  }
+  const ticks = secs(phase === 'rise' ? TIDE.pushTime : TIDE.pull);
+  here.forEach((u, i) => {
+    if (rooted(u) || u.modeTimer > 0 || u.air > 0) return;
+    let dx = u.x - s.x, dy = u.y - s.y;
+    const l = Math.sqrt(dx * dx + dy * dy);
+    if (l < 3) { dx = Math.cos(u.id * 2.4); dy = Math.sin(u.id * 2.4); } else { dx /= l; dy /= l; }
+    if (phase === 'rise') { dx *= TIDE.push * TILE; dy *= TIDE.push * TILE; }
+    else {
+      // Everybody gets a place of its own around the middle, or they would stand inside each other.
+      const r = TILE * 0.36 * Math.sqrt(i);
+      dx = s.x + Math.cos(i * 2.4) * r - u.x; dy = s.y + Math.sin(i * 2.4) * r - u.y;
+    }
+    u.push = { x: dx / ticks, y: dy / ticks, left: ticks, swept: true };
+  });
+  sim.strikes.push({ ...s, gen: s.gen + 1, at: sim.tick, due: sim.tick + secs(phase === 'rise' ? TIDE.lag : TIDE.pull) + (phase === 'ebb' ? 1 : 0) });
+}
+
+/** Draws the way of a stream: it forks at the end of every stretch, never twice the same. A boundary wall stops an arm. */
+function branches(sim: Sim, u: Unit, angle: number): Arm[] {
+  const { rng } = sim, levels = rng.next() < BRAID.rare ? 4 : 3, out: Arm[] = [];
+  let heads = [{ x: u.x, y: u.y, a: angle }];
+  for (let level = 0; level < levels; level++) {
+    const next: typeof heads = [];
+    for (const { x, y, a } of heads) {
+      const l = BRAID.reach[level] * TILE, ex = x + Math.cos(a) * l, ey = y + Math.sin(a) * l, wall = blockedAt(sim, u.owner, x, y, ex, ey);
+      out.push({ x0: x, y0: y, x1: wall?.x ?? ex, y1: wall?.y ?? ey, level, tip: !!wall || level === levels - 1 });
+      if (!wall && level < levels - 1) for (const side of [-1, 1]) next.push({ x: ex, y: ey, a: a + side * rng.range(BRAID.turn[level][0], BRAID.turn[level][1]) });
+    }
+    heads = next;
+  }
+  return out;
+}
+
+/** Distance from a point to a stretch, px. */
+function off(a: Arm, x: number, y: number): number {
+  const dx = a.x1 - a.x0, dy = a.y1 - a.y0, k = Math.max(0, Math.min(1, ((x - a.x0) * dx + (y - a.y0) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.sqrt((a.x0 + dx * k - x) ** 2 + (a.y0 + dy * k - y) ** 2);
+}
+
+/** The water has run through one more level: whoever stood in it is hit once, and it bursts out wherever an arm ends. */
+function flow(sim: Sim, s: Strike): void {
+  const arms = s.way!.filter((a) => a.level === s.gen), { damage } = UNITS.braid.skill!;
+  if (arms.length === 0) return;
+  const foes: Entity[] = [...sim.units.values(), ...sim.buildings.values()].filter((e) => e.owner !== s.owner && !e.dead), ids: number[] = [];
+  for (const e of foes) {
+    const r = e.kind === 'unit' ? UNITS[e.type].radius : (Math.min(e.w, e.h) * TILE) / 2;
+    const inside = !s.hit!.includes(e.id) && arms.some((a) => off(a, e.x, e.y) <= BRAID.width * TILE + r), burst = arms.some((a) => a.tip && sim.edgeDistance(a.x1, a.y1, e) <= BRAID.tip * TILE);
+    if (!inside && !burst) continue;
+    ids.push(e.id);
+    if (inside) s.hit!.push(e.id);
+    if (burst && e.kind === 'unit') e.noisyUntil = sim.tick + secs(NOISE.duration);
+    hurt(sim, s, e, damage * ((inside ? 1 : 0) + (burst ? BRAID.share : 0)));
+  }
+  sim.events.push({ e: 'stream', owner: s.owner, level: s.gen, rare: s.way!.some((a) => a.level === 3), arms, ids });
+  const more = s.way!.some((a) => a.level > s.gen);
+  // At the end it does nothing more but lie there and dry.
+  sim.strikes.push({ ...s, gen: s.gen + 1, due: sim.tick + secs(more ? BRAID.step : BRAID.dry) });
+}
+
+/** Skills hit whole groups, so whoever is hard to catch with splash is hard to catch with them. */
+function hurt(sim: Sim, s: Strike, e: Entity, damage: number): void {
+  applyDamage(sim, e, damage * ((e.kind === 'unit' ? UNITS[e.type].splashTaken : undefined) ?? 1), 'normal', s.by, s.owner);
 }
 
 /** Enemies whose body reaches into a circle. */
@@ -79,7 +156,7 @@ function within(sim: Sim, s: Strike, radius: number): Entity[] {
 function erupt(sim: Sim, s: Strike): void {
   const { damage, radius } = UNITS.karst.skill!, victims = within(sim, s, radius * TILE), up: number[] = [];
   for (const e of victims) {
-    applyDamage(sim, e, damage, 'normal', s.by, s.owner);
+    hurt(sim, s, e, damage);
     if (e.kind === 'unit' && !e.dead) { fling(sim, e, s.x, s.y); up.push(e.id); }
   }
   sim.events.push({ e: 'erupt', owner: s.owner, x: s.x, y: s.y, hits: victims.length, up });

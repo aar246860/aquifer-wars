@@ -48,6 +48,20 @@ function dug(g) {
 }
 const tips = (g) => { for (const s of [1, -1]) shard(g, [8, s * 3.6, 0.6], [18, s * 6.4, 6.6], 2.5, 5 + s, 'shaft', 'bud'); };
 
+/** Grown trunk that forks and forks again. The light runs up through it, from the root into all four tips. */
+const BRANCH = [[[0, 0, 4], [0.6, 0, 19], 6.2, 0], [[0, 0, 16], [-10, -4, 29], 4.4, 1], [[0, 0, 16], [10, 4, 28], 4.4, 1], [[-9.6, -3.8, 27], [-21, -9, 37], 3.1, 2], [[-9.6, -3.8, 27], [-6, 5, 44], 3.1, 2], [[9.6, 3.8, 26], [21, 9, 36], 3.1, 2], [[9.6, 3.8, 26], [6, -5, 43], 3.1, 2]];
+function braid(g, f) {
+  const foot = blob(9, 18, 14, 17); mound(g, foot, 0, 6.4, 0.66, 'rock'); seam(g, 'emerald', foot, 2.6, 0.6, 0.96);
+  for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.5; shard(g, [Math.cos(a) * 7, Math.sin(a) * 6, 5], [Math.cos(a) * 21, Math.sin(a) * 16, 0.6], 2.6, i + 3, 'root'); }
+  BRANCH.forEach(([a, b, r, level], i) => {
+    shard(g, a, b, r, i + 11, 'shaft', level === 2 ? 'bud' : null);
+    // Beads of light on their way up.
+    for (let j = 0; j < 2; j++) { const s = ((f / 8) * 3 - level + j * 1.5 + 3) % 3; if (s < 1) spot(g, 'emeraldHi', a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s - r * 0.5, a[2] + (b[2] - a[2]) * s + 1.5, 4.4 - level * 0.7); }
+    if (level === 2) ball(g, ((f / 8) * 3) % 3 > 2 ? 'emeraldHi' : 'emerald', b, 2.3);
+  });
+}
+const bead = (g) => ball(g, 'emeraldHi', [0, 0, 20.5], 3);
+
 // ---- buildings ---------------------------------------------------------------------------------
 
 const HIVE = blob(14, 63, 47, 41, 0.12), POOL = blob(12, 45, 45, 51, 0.14), PAD = blob(9, 31, 31, 61, 0.14), CORE = blob(11, 46, 46, 71, 0.12);
@@ -108,6 +122,8 @@ export default {
   'lurker/body/1': { half: 36, turns: 32, build: () => group(dug) },
   'lurker/turret/0': { half: 42, turns: 32, build: () => group(pincers), shade: () => stand(8, 8, 10) },
   'lurker/turret/1': { half: 32, turns: 32, build: () => group(tips) },
+  ...frames('braid/body', 8, (f) => ({ half: 48, build: () => group((g) => braid(g, f)) })),
+  'braid/turret/0': { half: 46, build: () => group(bead) },
   ...building('prior', 116, prior, 8, heart),
   ...building('variogram', 80, variogram, 6, climbing),
   ...building('sampler', 72, sampler, 6, samples),

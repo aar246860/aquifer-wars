@@ -52,7 +52,22 @@ const CLAWS: Solid[] = [1, -1].flatMap((s) => [0, 1, 2].flatMap((i) => {
 const SPINE = (z: number, r: number, h: number): Solid[] =>
   [-10, -3, 4].flatMap((x, i) => crystal(x, (i - 1) * 2.5, z, r - i * 0.5, h - i * 2.5, i + 21, AMM, i === 1 ? EMH : AML));
 
-export const STOCHASTIC_UNIT_MODELS: Record<Extract<UnitType, 'seed' | 'swarm' | 'lurker'>, UnitModel> = {
+/** From, to, thickness and level of every branch. */
+const ANTLER: readonly [Vec3, Vec3, number, number][] = [
+  [[0, 0, 5], [0, 0, 18], 5, 0], [[0, 0, 16], [-10, -3, 28], 3.6, 1], [[0, 0, 16], [10, 3, 28], 3.6, 1],
+  [[-10, -3, 27], [-20, -8, 36], 2.6, 2], [[-10, -3, 27], [-6, 5, 41], 2.6, 2], [[10, 3, 27], [20, 8, 36], 2.6, 2], [[10, 3, 27], [6, -5, 41], 2.6, 2],
+];
+
+export const STOCHASTIC_UNIT_MODELS: Record<Extract<UnitType, 'seed' | 'swarm' | 'lurker' | 'braid'>, UnitModel> = {
+  // Trunk that forks and forks again; the light runs up through it.
+  braid: {
+    half: 48, symmetric: true,
+    body: (f) => [
+      { k: 'poly', at: [0, 0, 0], pts: blob(8, 15, 12, 17), h: 7, c: ROCK, top: 0.7 },
+      ...ANTLER.flatMap(([a, b, r, level]) => [...shard(a, b, r, AME, AMM), bit(b[0], b[1], b[2], Math.floor(f / 2) % 4 === level ? 5 : 3, level === 2 ? EMH : EM)]),
+    ],
+    turret: () => [bit(0, 0, 18, 4, EMH)],
+  },
   // A seed crystal on four stilts, with the grain it will grow from in the middle.
   seed: {
     half: 30,

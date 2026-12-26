@@ -673,7 +673,8 @@ export class Game {
       else if (ev.e === 'subside') this.warnOfSubsidence(ev.x, ev.y);
       else if (ev.e === 'placed' && ev.owner === ME && present) this.audio.place();
       else if (ev.e === 'death' && ev.building && BUILDINGS[ev.building].role === 'hall' && present) this.freeze = HALL_HITSTOP;
-      else if (((ev.e === 'erupt' && ev.hits > 1) || (ev.e === 'chain' && ev.to.length > 1)) && present) this.hold(ev.x, ev.y);
+      else if (((ev.e === 'erupt' && ev.hits > 1) || (ev.e === 'chain' && ev.to.length > 1) || (ev.e === 'tide' && ev.phase === 'clash' && ev.ids.length > 2)) && present) this.hold(ev.x, ev.y);
+      else if (ev.e === 'stream' && ev.ids.length > 2 && ev.arms[0].tip && present) this.hold(ev.arms[0].x0, ev.arms[0].y0);
       else if (ev.e === 'ultimate') this.announce(ev.owner, ev.faction, ev.x, ev.y, present);
     }
     if (present) {

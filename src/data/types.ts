@@ -2,7 +2,7 @@ export type FactionId = 'analyticals' | 'numerics' | 'agents' | 'stochastics';
 export type DamageType = 'normal' | 'siege';
 export type ArmorType = 'light' | 'heavy' | 'building';
 
-export type UnitType = 'probe' | 'theis' | 'mirror' | 'rover' | 'upwind' | 'mesh' | 'crawler' | 'blackbox' | 'pinn' | 'seed' | 'swarm' | 'lurker' | 'karst' | 'graph';
+export type UnitType = 'probe' | 'theis' | 'mirror' | 'rover' | 'upwind' | 'mesh' | 'crawler' | 'blackbox' | 'pinn' | 'seed' | 'swarm' | 'lurker' | 'karst' | 'graph' | 'tide' | 'braid';
 export type BuildingType =
   | 'axiom' | 'boundary' | 'analyticExtractor' | 'darcy' | 'sanctum'
   | 'command' | 'server' | 'refinery' | 'fvm' | 'thmFoundry'
@@ -32,7 +32,7 @@ export interface WeaponDef {
 
 /** An aimed ability of the new units. The ground shows it before it happens. */
 export interface SkillDef {
-  kind: 'karst' | 'graph';
+  kind: 'karst' | 'graph' | 'tide' | 'braid';
   name: string;
   text: string;
   /** seconds */
