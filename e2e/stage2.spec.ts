@@ -37,8 +37,11 @@ test('stage 2: every match opens in the lit picture and loads only the factions 
   await expect(page.getByTestId('stage2')).toBeAttached({ timeout: 60_000 });
   expect([...loaded].sort()).toEqual(['agents', 'common', 'stochastics']);
   // Back to the menu it goes away, and the next match has its own: never two at a time.
+  await expect.poll(() => page.evaluate(() => window.__AW__.sim.tick)).toBeGreaterThan(0);
+  await page.getByTestId('stage2').evaluate((e) => { e.dataset.old = 'yes'; });
   await page.evaluate(() => window.__AW__.restart());
-  await expect(page.getByTestId('stage2')).toHaveCount(0);
+  await expect(page.locator('[data-old]')).toHaveCount(0);
+  expect(await page.getByTestId('stage2').count()).toBeLessThan(2);
   await page.evaluate(() => window.__AW__.loadScenario('stochastics', 'stochastics'));
   await expect(page.getByTestId('stage2')).toHaveCount(1, { timeout: 60_000 });
   expect(errors).toEqual([]);

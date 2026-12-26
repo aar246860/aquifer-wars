@@ -20,7 +20,7 @@ const order = (l: Lesson, units: Unit[], c: { c: 'move' | 'gather' | 'attack' } 
 const wellAt = (l: Lesson): number => { const m = l.mark()!; return l.sim.wells.find((w) => w.x === m.x && w.y === m.y)!.id; };
 
 describe('lesson', () => {
-  it.each([0, 1, 2])('chapter %i does not pass by itself, nor is it lost while nobody touches it', (n) => {
+  it.each([0, 1, 2, 3])('chapter %i does not pass by itself, nor is it lost while nobody touches it', (n) => {
     const l = new Lesson(n);
     until(l, () => l.sim.tick > 60 * TICK_RATE, 62);
     expect(done(l)).toBe(0);
@@ -42,8 +42,27 @@ describe('lesson', () => {
     until(l, () => l.view().state === 'passed', 25);
   });
 
+  it('economy: tower, barracks, compute, and the first soldier, in under two minutes; nobody walks to the tower by himself', () => {
+    const l = new Lesson(1), crew = mine(l, 'probe'), build = (u: Unit, type: 'analyticExtractor' | 'darcy', w: number): void => { const m = l.mark()!; l.sim.issue({ c: 'build', player: 0, units: [u.id], type, tx: Math.round(m.x / 32 - w / 2), ty: Math.round(m.y / 32 - w / 2) }); };
+    expect(l.glow).toEqual(['build', 'build-analyticExtractor']);
+    build(crew[3], 'analyticExtractor', 2);
+    until(l, () => done(l) === 1, 10);
+    build(crew[4], 'darcy', 3);
+    until(l, () => done(l) === 2, 15);
+    until(l, () => l.view().live === '算力 0/25', 20);
+    until(l, () => l.sim.tick % (10 * TICK_RATE) === 0, 11);
+    expect([done(l), l.sim.players[0].compute]).toEqual([2, 0]);
+    order(l, crew.slice(3), { c: 'gather', target: [...l.sim.resources.values()].find((r) => r.res === 'compute' && r.extractor)!.id });
+    until(l, () => done(l) === 3, 40);
+    const camp = (): { id: number; done: boolean } => [...l.sim.buildings.values()].find((b) => b.type === 'darcy')!;
+    until(l, () => camp().done, 40);
+    l.sim.issue({ c: 'train', player: 0, building: camp().id, type: 'theis' });
+    until(l, () => l.view().state === 'passed', 25);
+    expect(l.sim.tick / TICK_RATE).toBeLessThan(120);
+  });
+
   it('ground: the shield cap is 42 on the fault and 60 beside it; only the ram on its mesh counts', () => {
-    const l = new Lesson(1), squad = mine(l, 'theis'), rams = [...l.sim.units.values()].filter((u) => u.type === 'mesh');
+    const l = new Lesson(2), squad = mine(l, 'theis'), rams = [...l.sim.units.values()].filter((u) => u.type === 'mesh');
     const go = (): void => { const m = l.mark()!; order(l, squad, { c: 'move', x: m.x, y: m.y }); };
     go();
     until(l, () => done(l) === 1, 15);
@@ -66,7 +85,7 @@ describe('lesson', () => {
   });
 
   it.each([[null, 'failed'], [0.5, 'finished'], [2, 'finished'], [6, 'finished']] as const)('ace: launched %s s after the attack begins, the chapter is %s', (after, state) => {
-    const l = new Lesson(2);
+    const l = new Lesson(3);
     until(l, () => done(l) === 1, 1, { selection: new Set(), aiming: true });
     if (after !== null) {
       const from = l.sim.tick;
@@ -88,7 +107,7 @@ describe('lesson', () => {
   });
 
   it('says the numbers that the rules use, and what has been arranged', () => {
-    const [a, b, c] = [0, 1, 2].map((n) => new Lesson(n));
+    const [a, b, c] = [0, 2, 3].map((n) => new Lesson(n));
     expect(a.view().note).toContain(`初始水位預先調為 ${LOW_HEAD}，正式對局從 ${AQUIFER.full} 開始`);
     expect(LOW_HEAD).toBe(60);
     const m = b.mark()!;

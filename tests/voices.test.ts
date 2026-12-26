@@ -151,19 +151,20 @@ describe('who may finish a line', () => {
 describe('playing them', () => {
   /** A browser with sound that notes what starts and what is told to stop. */
   function browser(broken: string[] = []) {
-    const asked: string[] = [], started: string[] = [], stopped: string[] = [];
-    const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, linearRampToValueAtTime() {}, setTargetAtTime() {} });
+    const asked: string[] = [], started: string[] = [], stopped: string[] = [], ramps: [number, number][] = [];
+    const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, linearRampToValueAtTime(v: number, t: number) { ramps.push([v, t]); }, setTargetAtTime() {} });
+    const ended: (() => void)[] = [];
     const node = () => ({ type: '', gain: param(), Q: param(), frequency: param(), pan: param(), connect: (o: unknown) => o, start() {}, stop() {} });
     class Ctx {
       state = 'running'; sampleRate = 10; currentTime = 0; destination = {};
       createGain = node; createDynamicsCompressor = node; createStereoPanner = node; createBiquadFilter = node; createOscillator = node;
       createBuffer = (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) });
-      createBufferSource() { const s = { ...node(), buffer: { url: '' }, start: () => { if (s.buffer.url) started.push(s.buffer.url); }, stop: () => { if (s.buffer.url) stopped.push(s.buffer.url); } }; return s; }
+      createBufferSource() { const s = { ...node(), buffer: { url: '' }, onended: () => {}, start: () => { if (s.buffer.url) { started.push(s.buffer.url); ended.push(() => s.onended()); } }, stop: () => { if (s.buffer.url) stopped.push(s.buffer.url); } }; return s; }
       decodeAudioData = async (url: unknown) => { if (broken.includes(url as string)) throw new Error('Unable to decode audio data'); return { url, duration: 3 }; };
     }
     vi.stubGlobal('AudioContext', Ctx);
     vi.stubGlobal('fetch', async (url: string) => { asked.push(url); return { ok: true, arrayBuffer: async () => url }; });
-    return { asked, started, stopped };
+    return { asked, started, stopped, ramps, ended };
   }
   const KEYS = ['agents/launch', 'agents/line-ready-3', 'analyticals/launch'];
   const make = () => new GameAudio(new Clips(new Map()), new Voices(new Map(KEYS.map((k) => [k, k]))));
@@ -191,6 +192,27 @@ describe('playing them', () => {
     expect([b.started, b.stopped]).toEqual([['agents/line-ready-3', 'agents/launch'], ['agents/line-ready-3']]);
     audio.speak(null, 'agents');
     expect(b.stopped).toEqual(['agents/line-ready-3', 'agents/launch']);
+  });
+
+  it('the battlefield makes room for a voice: 4 to 5 dB within 80 ms, and back within 300 ms after the last word', async () => {
+    const b = browser(), audio = make();
+    audio.unlock(); audio.cast('agents');
+    await settle();
+    b.ramps.length = 0;
+    audio.speak({ id: 'line-ready-3' }, 'agents');
+    const [down, inTime] = b.ramps.at(-1)!, dB = 20 * Math.log10(down);
+    expect(dB).toBeGreaterThanOrEqual(-5);
+    expect(dB).toBeLessThanOrEqual(-4);
+    expect(inTime).toBeGreaterThanOrEqual(0.05);
+    expect(inTime).toBeLessThanOrEqual(0.08);
+    b.ended.at(-1)!();
+    expect(b.ramps.at(-1)![0]).toBe(1);
+    expect(b.ramps.at(-1)![1]).toBeGreaterThanOrEqual(0.2);
+    expect(b.ramps.at(-1)![1]).toBeLessThanOrEqual(0.3);
+    // A line that is cut short by the next one: its end, which comes later, must not bring the noise back over the new voice.
+    audio.speak({ id: 'line-ready-3' }, 'agents'); audio.speak({ id: 'launch' }, 'agents');
+    b.ended.at(-2)!();
+    expect(b.ramps.at(-1)![0]).toBe(down);
   });
 
   it('switched off it stops at once, has no length and stays off; a build without recordings has no switch', async () => {

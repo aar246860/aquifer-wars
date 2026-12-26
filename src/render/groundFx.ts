@@ -134,13 +134,13 @@ export function imageWellOutline(g: G, x: number, y: number): void {
  * Shield and selection rings of the analytical faction. On homogeneous ground they are perfect
  * concentric circles; on the fault the assumption breaks, and so do the rings.
  */
-export function concentricRings(g: G, u: Unit, x: number, y: number, broken: boolean, select: { color: string; alpha: number } | null, time: number): void {
+export function concentricRings(g: G, u: Unit, x: number, y: number, broken: boolean, select: { color: string; alpha: number } | null, time: number, arc = '#3FE3D4'): void {
   const shield = u.maxShield > 0 ? u.shield / u.maxShield : 0;
   const cy = y + 2, r = u.r + 5;
   if (!broken) {
     const s = new Path2D();
     if (shield > 0.02) s.arc(x, cy, r + 4, -Math.PI / 2 - Math.PI * shield, -Math.PI / 2 + Math.PI * shield);
-    cased(g, s, '#3FE3D4', 1.5, select ? 0.95 : 0.6, 0.3);
+    cased(g, s, arc, 1.5, select ? 0.95 : 0.6, 0.3);
     if (!select) return;
     const c = new Path2D();
     c.arc(x, cy, r, 0, TAU);

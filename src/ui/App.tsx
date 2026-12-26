@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } 
 import type { Game } from './game';
 import { AceSlot } from './AceSlot';
 import { CommsPortrait } from './CommsPortrait';
+import { Curtain } from './Curtain';
+import { GuideStrip } from './GuideStrip';
 import { CommandCard, Minimap, SelectionPanel, TopBar } from './Hud';
 import { BuildLine, ReportButton } from './ReportButton';
 import { Intro } from './shell/Intro';
@@ -14,7 +16,7 @@ import { TutorialPanel } from './TutorialPanel';
 import { CampaignPaused, CampaignScreens } from '../campaign/ui/Campaign';
 import { FieldPanel } from '../campaign/ui/FieldPanel';
 
-function Paused({ game, lesson, scrollKeys }: { game: Game; lesson: boolean; scrollKeys: boolean }): ReactElement {
+function Paused({ game, lesson, scrollKeys, guide }: { game: Game; lesson: boolean; scrollKeys: boolean; guide: boolean }): ReactElement {
   if (lesson) {
     return (
       <div className="overlay">
@@ -35,6 +37,7 @@ function Paused({ game, lesson, scrollKeys }: { game: Game; lesson: boolean; scr
         <button className="secondary" onClick={() => game.restart()}>重新開始</button>
         <button className="secondary" data-testid="scroll-keys" aria-pressed={scrollKeys} onClick={() => game.toggleScrollKeys()}>WASD 專用捲動：{scrollKeys ? '開' : '關'}</button>
         <p className="build">{scrollKeys ? '攻擊移動改用 Q、停止 X、架設 Z' : '開啟後，攻擊移動改用 Q、停止 X、架設 Z'}</p>
+        <button className="secondary" data-testid="guide-toggle" aria-pressed={guide} onClick={() => game.setGuide(!guide)}>開局指引：{guide ? '開' : '關'}</button>
         <ReportButton game={game} />
         <button className="secondary danger" data-testid="resign" onClick={() => game.resign()}>認輸</button>
         <BuildLine game={game} />
@@ -66,10 +69,11 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
           <div className="messages" aria-live="polite">
             {hud.cast && <div className={`msg cast ${hud.cast.faction}`} data-testid="cast">{hud.cast.text}</div>}
             {hud.alert && <div className="msg alert" data-testid="alert">{hud.alert}<kbd>空白鍵</kbd></div>}
-            {hud.notice && <div className="msg notice" data-testid="notice">{hud.notice}</div>}
+            {hud.notice && <div className="msg notice" data-testid="notice">{hud.notice}{hud.noticeGo && <button type="button" className="plate small lit" data-testid="notice-go" onClick={() => game.followAdvice()}>{hud.noticeGo}</button>}</div>}
             {hud.hint && !hud.notice && <div className="msg hint">{hud.hint}</div>}
           </div>
         )}
+        {hud.phase === 'playing' && !hud.paused && !hud.loading && hud.guide && <GuideStrip game={game} guide={hud.guide} />}
         {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}
         {hud.phase === 'playing' && !hud.paused && hud.campaign && <FieldPanel game={game} view={hud.campaign} />}
         {watch && <ZoomButtons game={game} />}
@@ -83,9 +87,10 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
       </footer>}
       {hud.campaign && hud.phase !== 'playing' && <CampaignScreens game={game} view={hud.campaign} />}
       {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} onPainted={painted} onFilm={() => show('asked')} /> : <VersusScreen game={game} hud={hud} />)}
-      {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} />)}
+      {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} guide={hud.guideOn} />)}
       {hud.phase === 'over' && !hud.campaign && <ResultScreen game={game} hud={hud} />}
-      {film && <Intro loud={film === 'asked'} onEnd={() => show(null)} />}
+      {hud.phase === 'playing' && <Curtain hud={hud} />}
+      {film && <Intro loud={film === 'asked' && !hud.muted} onEnd={() => show(null)} />}
     </div>
   );
 }

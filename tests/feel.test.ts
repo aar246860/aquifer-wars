@@ -64,7 +64,7 @@ describe('the click under every selection and order', () => {
   it('sounds every time, however fast one clicks, on the way that the mute switch closes', () => {
     let started = 0;
     const gains: { gain: { value: number; setTargetAtTime(v: number): void } }[] = [];
-    const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime(v: number) { this.value = v; } });
+    const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime(v: number) { this.value = v; }, cancelScheduledValues() {}, linearRampToValueAtTime(v: number) { this.value = v; } });
     const node = () => ({ gain: param(), frequency: param(), Q: param(), pan: param(), into: null as unknown, connect(o: unknown) { this.into = o; return o; }, start() { started++; }, stop() {} });
     vi.stubGlobal('AudioContext', class {
       state = 'running'; sampleRate = 10; currentTime = 0; destination = node();

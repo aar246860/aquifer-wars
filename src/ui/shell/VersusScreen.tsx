@@ -11,6 +11,8 @@ import { INSTRUMENT } from './telemetry';
 export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
   const { setup } = hud, { faction, spectate = false } = setup, hovered = useRef<FactionId | null>(null), latest = useRef(faction);
   latest.current = faction;
+  // Whoever is only flicking through the sides does not load them all.
+  useEffect(() => { const t = setTimeout(() => game.fetchAhead([faction, setup.opponent]), 400); return () => clearTimeout(t); }, [game, faction, setup.opponent]);
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
       if (document.querySelector('dialog[open]')) return;

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { layoutIsSound, open, shot, test, toVersus } from './helpers';
+import { layoutIsSound, open, shot, test, toVersus, raised } from './helpers';
 
 const GPU = !!process.env.AW_GPU;
 const SIDES = ['analyticals', 'numerics', 'agents', 'stochastics'] as const;
@@ -51,6 +51,7 @@ for (const [w, h] of [[1280, 800], [1024, 640], [1920, 1080]]) test(`cover, choi
     expect(bad).toBe(0);
   }
   await page.getByTestId('start').click();
+  await raised(page);
   await end(page, 0, 10);
   await expect(page.getByTestId('result')).toBeVisible();
   await layoutIsSound(page);
@@ -107,6 +108,7 @@ test('stage: a broken figure leaves the still pictures, and the match starts all
   expect(seen).toEqual([504, 504, 504, 504]);
   await shot(page, 'l1-stage-still');
   await page.getByTestId('start').click();
+  await raised(page);
   await expect.poll(() => page.evaluate(() => window.__AW__.sim.tick)).toBeGreaterThan(10);
 });
 

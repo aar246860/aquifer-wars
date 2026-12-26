@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, shot, test, toVersus } from './helpers';
+import { open, shot, test, toVersus, raised } from './helpers';
 
 /** Nothing scrolls, nothing leaves the window, no text is cut off, and no control lies on another. */
 async function fits(page: Page, root: string): Promise<void> {
@@ -25,6 +25,7 @@ async function watch(page: Page): Promise<void> {
   await expect(page.getByTestId('versus-screen')).not.toContainText('電腦對手');
   await fits(page, '.versus');
   await page.getByTestId('start').click();
+  await raised(page);
   await expect(page.getByTestId('watch-bar')).toBeVisible();
 }
 
@@ -118,6 +119,7 @@ test('ends as in the 864 matches, names the sides, and can be watched again or c
   // Back in command: fog, the console and an own side.
   await page.getByTestId('mode-play').click();
   await page.getByTestId('start').click();
+  await raised(page);
   await expect(page.locator('.console')).toBeVisible();
   await expect(page.getByTestId('watch-bar')).toHaveCount(0);
   await page.waitForTimeout(900);

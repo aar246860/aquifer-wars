@@ -23,6 +23,18 @@ export const TOP = 40;
 export async function open(page: Page, query = 'debug&seed=1'): Promise<void> {
   await page.goto(`/?${query}`);
   await page.waitForFunction(() => !!window.__AW__);
+  await raised(page);
+}
+/** The curtain is up. Bare mouse clicks do not wait for that by themselves. The match stands still while it rises, so that a test finds what it was opened with. */
+export async function raised(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const g = window.__AW__ as unknown as { freeze: number; getSnapshot(): { loading: boolean } };
+    if (g.getSnapshot().loading) return false;
+    g.freeze = 1e9;
+    return true;
+  }, undefined, { timeout: 15_000 });
+  await expect(page.getByTestId('curtain')).toHaveCount(0);
+  await page.evaluate(() => { (window.__AW__ as unknown as { freeze: number }).freeze = 0; });
 }
 /** From the cover to the choice of sides. */
 export const toVersus = (page: Page): Promise<void> => page.getByTestId('versus').click();

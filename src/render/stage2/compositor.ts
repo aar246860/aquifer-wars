@@ -1,6 +1,6 @@
 import { CHANNELS, LIFT, PAGE, type Atlas } from './atlas';
 import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, MAX_LIGHTS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, UP_FS } from './shaders';
-import type { TerrainMaps } from './terrainMaps';
+import { SLICE, type TerrainMaps } from './terrainMaps';
 
 type GL = WebGL2RenderingContext;
 interface Target { fb: WebGLFramebuffer; tex: WebGLTexture[]; w: number; h: number }
@@ -51,10 +51,10 @@ export class Compositor {
   }
 
   /** Null when the card cannot do it after all. */
-  static async create(atlas: Atlas, terrain: TerrainMaps, force = false): Promise<Compositor | null> {
+  static async create(atlas: Atlas, terrain: TerrainMaps, force = false, behind: () => boolean = () => false): Promise<Compositor | null> {
     try {
       const made = new Compositor(atlas, terrain, force);
-      await made.fill(atlas, terrain);
+      await made.fill(atlas, terrain, behind);
       return made;
     } catch { return null; }
   }
@@ -85,9 +85,11 @@ export class Compositor {
     this.bytes = Math.round((atlas.pages * PAGE.w * PAGE.h * (4 + 4 + 2 + 1) + terrain.width * terrain.height * (4 + 4 + 3)) * (4 / 3));
   }
 
-  /** Brings pictures and programs onto the card in small steps, while the match goes on in the drawn picture. */
-  private async fill(atlas: Atlas, terrain: TerrainMaps): Promise<void> {
+  /** Brings pictures and programs onto the card: behind the curtain, or in small steps while the match goes on in the drawn picture. */
+  private async fill(atlas: Atlas, terrain: TerrainMaps, behind: () => boolean): Promise<void> {
     const { gl } = this, step = (): Promise<void> => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); });
+    let since = performance.now();
+    const rest = async (): Promise<void> => { if (behind() && performance.now() - since < SLICE.behind) return; await step(); since = performance.now(); };
     for (const c of CHANNELS) {
       // Light of its own needs few shades, shadows few px.
       const t = this.texture(true, gl.TEXTURE_2D_ARRAY), few = c === 'emissive', k = c === 'shadow' ? 2 : 1;
@@ -95,7 +97,7 @@ export class Compositor {
       for (const { first, height, images } of atlas.parts) for (let y = 0; y < height; y += PAGE.h) {
         gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y / k);
         gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, first + y / PAGE.h, PAGE.w / k, Math.floor(Math.min(PAGE.h, height - y) / k), 1, few ? gl.RGB : gl.RGBA, few ? gl.UNSIGNED_SHORT_5_6_5 : gl.UNSIGNED_BYTE, images[c]);
-        await step();
+        await rest();
         gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
       }
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
@@ -109,7 +111,7 @@ export class Compositor {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, terrain.width, terrain.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
       gl.generateMipmap(gl.TEXTURE_2D);
       this.ground.push(t);
-      await step();
+      await rest();
     }
     // Asking for a result makes the page wait for the card, so nothing is asked before it is done.
     const ready = gl.getExtension('KHR_parallel_shader_compile'), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);

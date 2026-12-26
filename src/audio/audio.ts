@@ -10,6 +10,10 @@ import { Crowd, WRECKS, buildingWreck, seconds, unitWreck, type Noise, type Part
 
 /** Volume the battlefield drops to while the base alarm sounds: -10 dB. */
 export const DUCK_GAIN = 10 ** (-10 / 20);
+/** The battlefield while somebody is talking: -4.5 dB. It gives way within 60 ms and comes back over 250 ms. */
+export const TALK_GAIN = 10 ** (-4.5 / 20), TALK_DOWN = 0.06, TALK_UP = 0.25;
+/** Volume of everything together, and the time in which the mute button takes it to nothing at all. */
+export const MASTER_GAIN = 0.5, MUTE_FADE = 0.03;
 export const PITCH_SPREAD = 0.08;
 /** px beyond the view centre at which a battlefield sound has faded out */
 const EARSHOT = 1300;
@@ -64,6 +68,8 @@ export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private buses!: Record<Bus, GainNode>;
+  /** Behind the battlefield: steps back for voices, whatever the alarm does to the bus itself. */
+  private room!: GainNode;
   private noiseBuffer!: AudioBuffer;
   private mutedFlag = false;
   private lastAlarm = -Infinity;
@@ -99,20 +105,18 @@ export class GameAudio {
         if (typeof AudioContext === 'undefined') return;
         const ctx = new AudioContext();
         this.master = ctx.createGain();
+        this.master.gain.value = this.mutedFlag ? 0 : MASTER_GAIN;
         const limiter = ctx.createDynamicsCompressor();
         this.master.connect(limiter).connect(ctx.destination);
-        const bus = (gain: number): GainNode => {
-          const g = ctx.createGain();
-          g.gain.value = gain;
-          g.connect(this.master);
-          return g;
-        };
-        this.buses = { battle: bus(1), ui: bus(0.8), alarm: bus(0.9), voice: bus(VOICE_GAIN), music: bus(0) };
+        const level = (gain: number): GainNode => { const g = ctx.createGain(); g.gain.value = gain; return g; };
+        const bus = (gain: number): GainNode => { const g = level(gain); g.connect(this.master); return g; };
+        this.buses = { battle: level(1), ui: bus(0.8), alarm: bus(0.9), voice: bus(VOICE_GAIN), music: bus(0) };
+        this.room = bus(1);
+        this.buses.battle.connect(this.room);
         this.noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const d = this.noiseBuffer.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
         this.ctx = ctx;
-        this.applyMute();
         void this.clips.load(ctx).then(() => this.clipsReady());
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
@@ -122,9 +126,17 @@ export class GameAudio {
   }
 
   get muted(): boolean { return this.mutedFlag; }
-  setMuted(m: boolean): void { this.mutedFlag = m; this.applyMute(); }
-  private applyMute(): void {
-    if (this.ctx) this.master.gain.setTargetAtTime(this.mutedFlag ? 0 : 0.5, this.ctx.currentTime, 0.02);
+  /** Everything passes the master, so nothing is left once this is zero; and it is zero, not merely close to it. */
+  setMuted(m: boolean): void {
+    this.mutedFlag = m;
+    if (this.ctx) this.glide(this.master.gain, m ? 0 : MASTER_GAIN, MUTE_FADE);
+  }
+  /** From wherever it stands to this value, in a straight line that arrives. */
+  private glide(g: AudioParam, to: number, seconds: number): void {
+    const t = this.ctx!.currentTime, from = g.value;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(from, t);
+    g.linearRampToValueAtTime(to, t + seconds);
   }
 
   private ready(key: string, gapMs: number): boolean {
@@ -222,7 +234,8 @@ export class GameAudio {
     source.connect(gain).connect(this.buses.voice);
     source.start();
     this.speaking = { source, gain };
-    source.onended = () => { if (this.speaking?.source === source) this.speaking = null; };
+    this.glide(this.room.gain, TALK_GAIN, TALK_DOWN);
+    source.onended = () => { if (this.speaking?.source === source) this.quiet(); };
   }
 
   /** What the recording sounds like just now; null while none is playing. The object is the same every time. */
@@ -256,8 +269,10 @@ export class GameAudio {
     const { source, gain } = this.speaking, t = this.ctx!.currentTime;
     gain.gain.setTargetAtTime(0, t, CUT / 4);
     source.stop(t + CUT * 2);
-    this.speaking = null;
+    this.quiet();
   }
+  /** Nobody is talking any more. A line that follows at once takes the battlefield down again from where it is. */
+  private quiet(): void { this.speaking = null; this.glide(this.room.gain, 1, TALK_UP); }
 
   /** What comes over the radio: every faction has a timbre of its own. A recorded line may follow the cue. */
   comms(cue: Cue, faction: FactionId, voiced = false): void {

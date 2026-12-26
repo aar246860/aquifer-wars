@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { layoutIsSound, open, shot, test } from './helpers';
+import { layoutIsSound, open, shot, test, raised } from './helpers';
 
 type Driven = Window & { advance(until: number): string };
 /** The players of the unit tests (tests/plans.ts) take the mouse: they give their orders through the running game, once a second of the battle. */
@@ -36,6 +36,7 @@ async function launch(page: Page): Promise<void> {
   await page.getByTestId('talk-skip').click();
   await page.getByTestId('launch').click();
   await expect(page.getByTestId('mission')).toBeVisible();
+  await raised(page);
 }
 /** The first mission is won by hand, as in campaign.spec.ts. */
 const ideal = (page: Page) => page.evaluate(() => {

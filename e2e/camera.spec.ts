@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { TOP, layoutIsSound, open, shot, test, toVersus } from './helpers';
+import { TOP, layoutIsSound, open, shot, test, toVersus, raised } from './helpers';
 
 /** A match without an opponent, looking at the middle of the map. */
 async function look(page: Page, x = 1000, y = 750, query = 'debug&faction=numerics&seed=3'): Promise<void> {
@@ -164,6 +164,7 @@ test('on a low window the stage gives way, and the choices and the start stay in
   await page.getByTestId('map-fault').scrollIntoViewIfNeeded();
   await page.getByTestId('map-fault').click();
   await page.getByTestId('start').click();
+  await raised(page);
   await expect.poll(() => page.evaluate(() => [window.__AW__.phase, window.__AW__.sim.layout.id])).toEqual(['playing', 'fault']);
 });
 

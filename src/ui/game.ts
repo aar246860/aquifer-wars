@@ -16,7 +16,8 @@ import { Fog } from '../map/fog';
 import { cased } from '../render/groundFx';
 import { Effects } from '../render/effects';
 import { Feel, type PingKind } from '../render/feel';
-import { SIDE_COLOR, WorldRenderer, type Placement, type View } from '../render/worldRenderer';
+import { SIDE_COLOR } from '../render/sideMarks';
+import { WorldRenderer, type Placement, type View } from '../render/worldRenderer';
 import type { Stage } from '../render/stage2/stage';
 import { matchReport, selfRazed } from './report';
 import { aceFor, type AceState } from './ace';
@@ -28,6 +29,7 @@ import { Hydro, type HydroView } from './hydro';
 import { DEFAULT_SETUP, choose, type MatchSetup } from './setup';
 import { SIDE, allSeeing, bothPlayers, handheld, type Speed } from './spectate';
 import { answer } from './shell/faces';
+import { Guide, computeAdvice, guideWanted, keepGuide, type Advice, type GuideView } from './guide';
 import { Lesson, type LessonView } from './tutorial';
 import type { Line } from '../campaign/cast';
 import { drawMarks, markMinimap } from '../campaign/marks';
@@ -53,6 +55,14 @@ export interface HudState {
   voice: boolean | null; music: boolean | null;
   scrollKeys: boolean;
   data: number; compute: number; used: number; cap: number; seconds: number; idle: number;
+  /** The curtain before a match is down: the lit picture is being made ready behind it. */
+  loading: boolean;
+  /** The first steps of a match; null once they are done or not wanted. */
+  guide: GuideView | null; guideOn: boolean;
+  /** Buttons of the command card that lead on. */
+  glow: readonly string[];
+  /** The notice can be followed with one click. */
+  noticeGo: string;
   selected: (Unit | Building)[];
   resource: { name: string; amount: number; max: number; well: { head: number; load: number; full: number; river: boolean; clay: boolean } | null } | null;
   card: (CardButton | null)[];
@@ -63,7 +73,7 @@ export interface HudState {
   cast: { text: string; faction: FactionId } | null;
   groups: number[];
   comms: CommsView;
-  factions: [FactionId, FactionId];
+  factions: [FactionId, FactionId]; map: MatchSetup['map'];
   setup: MatchSetup; setupNote: string;
   winner: Sim['winner'];
   /** The loser still had buildings and gave up. */
@@ -96,6 +106,15 @@ const HALL_HITSTOP = 0.12;
 const PORTRAIT_MS = 30;
 /** Shorter freeze at the launch of an ultimate on screen. Only picture and clock hold; the simulation just waits. */
 const CAST_HITSTOP = 0.06;
+/** ms for which an advice after a refusal stays, and between two looks at what the guide says. */
+const HELP_FOR = 9000, ADVICE_EVERY = 250;
+/** ms for which the finished guide is still shown. */
+const GUIDE_DONE = 3200;
+/**
+ * The curtain before a match. `longest`: then the match begins in whatever picture there is. `shortest`: nobody can read a curtain
+ * that only flickers. `smooth`: so many pictures in a row have to come in time, each within `steady` ms.
+ */
+export const CURTAIN = { longest: 5000, shortest: 700, smooth: 8, steady: 40 } as const;
 /** The lit picture is asked for (`on`), kept away for comparison, or accepted even from a card made of software. */
 export type StageMode = 'on' | 'off' | 'force';
 
@@ -170,10 +189,19 @@ export class Game {
   private last = 0;
   private acc = 0;
   private freeze = 0;
+  /** While it is there the match waits, and so do the hands. A new one takes the place of the old. */
+  private curtain: { smooth: number } | null = null;
+  private guide: Guide | null = null;
+  private guideDone = 0;
+  private guideOn = guideWanted();
+  /** What to do about a refusal, for a while. */
+  private help: { advice: Advice; until: number } | null = null;
+  /** The advice of the guide, looked up a few times a second. */
+  private told: { advice: Advice | null; at: number } = { advice: null, at: -Infinity };
   private overIn = -1;
   private frame = 0;
   private readonly keys = new Set<string>();
-  private readonly groups: number[][] = [[], [], [], [], []];
+  private readonly groups: number[][] = Array.from({ length: 9 }, () => []);
   private lastGroup = { n: -1, at: 0 };
   private mouse = { x: 0, y: 0, clientX: -1, clientY: -1, over: false, inside: false, zone: EDGE, left: -Infinity };
   /** Selection box: from this place in the world to the pointer. `sx`, `sy` is where it began on the screen. */
@@ -248,9 +276,37 @@ export class Game {
       this.unwatch();
       this.ai = this.newAi();
     }
+    this.guide = this.sight ? null : new Guide(ME);
+    this.guideDone = 0;
+    this.enter(!this.sight || !handheld() || this.stageMode === 'force');
+  }
+
+  /** Onto the field: the curtain falls, and rises again once the picture behind it is ready. `lit`: the lit picture is wanted. */
+  private enter(lit = true): void {
     this.phase = 'playing';
+    const curtain = this.curtain = { smooth: 0 }, began = performance.now(), wait = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
     this.publish();
-    if (!this.sight || !handheld() || this.stageMode === 'force') void this.openStage();
+    void (async () => {
+      await Promise.race([this.prepare(curtain, lit), wait(CURTAIN.longest)]);
+      if (this.stage) await wait(CURTAIN.shortest - (performance.now() - began));
+      if (this.curtain !== curtain) return;
+      this.curtain = null;
+      this.acc = 0;
+      this.last = performance.now();
+      this.publish();
+    })();
+  }
+
+  /** The lit picture, the faces of our own side, and a few pictures that come in time. */
+  private async prepare(curtain: { smooth: number }, lit: boolean): Promise<void> {
+    const picture = (): Promise<void> => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); });
+    // The curtain has to be on the screen before anything takes the page's time.
+    await picture(); await picture();
+    if (this.curtain !== curtain) return;
+    if (lit) await this.openStage();
+    curtain.smooth = 0;
+    // Where the ground is drawn by the processor, waiting would not make it any smoother.
+    while (this.curtain === curtain && curtain.smooth < (this.stage ? CURTAIN.smooth : 2)) await picture();
   }
 
   private unwatch(): void {
@@ -318,21 +374,40 @@ export class Game {
     this.reset(sim, 1);
     this.ai = null;
     this.centerOn((id === 'stage2-slice' ? 18 : 21) * TILE, (id === 'agents' ? 29.3 : id === 'stage2-slice' ? 25 : 26) * TILE);
-    this.phase = 'playing';
-    this.publish();
-    void this.openStage();
+    this.enter();
   }
 
   /** Puts the lit picture under the canvas. Without WebGL2, or without its files, everything stays as it was. */
   private async openStage(): Promise<void> {
     // The four of our own side are fetched right away; whoever else is looked at comes when it is looked at.
-    if (!this.sight) for (const id of Object.values(BUST_OF[this.sim.players[ME].faction])) void shelf.want(id);
+    const faces = this.sight ? [] : Object.values(BUST_OF[this.sim.players[ME].faction]).map((id) => shelf.want(id));
+    await this.openLight();
+    await Promise.all(faces);
+  }
+  /** For the versus screen, once per side. */
+  fetchAhead(factions: readonly FactionId[]): void {
+    if (import.meta.env.MODE === 'beta' || this.stageMode === 'off') return;
+    const fresh = factions.filter((f) => !this.ahead.has(f));
+    for (const f of fresh) this.ahead.add(f);
+    if (fresh.length > 0) void import('../render/stage2/stage').then(({ Stage }) => Stage.fetchAhead(fresh, this.stageMode === 'force')).catch(() => undefined);
+  }
+  private readonly ahead = new Set<FactionId>();
+
+  private async openLight(): Promise<void> {
     if (import.meta.env.MODE === 'beta' || this.stageMode === 'off' || this.stage) return;
-    const { sim } = this, stage = await import('../render/stage2/stage').then(({ Stage }) => Stage.open(sim, () => this.calm?.matches ?? false, this.stageMode === 'force')).catch(() => null);
+    const { sim } = this, stage = await import('../render/stage2/stage').then(({ Stage }) => Stage.open(sim, () => this.calm?.matches ?? false, this.stageMode === 'force', () => !!this.curtain)).catch(() => null);
     if (!stage) return;
     if (this.sim !== sim || this.stage || !this.canvas) { stage.close(); return; }
     this.canvas.before(stage.canvas);
     this.stage = this.renderer.stage = stage;
+  }
+
+  /** The guide on or off, from its own button or from the pause menu; the choice is kept. */
+  setGuide(on: boolean): void {
+    this.audio.click();
+    this.guideOn = on;
+    keepGuide(on);
+    this.publish();
   }
 
   private closeStage(): void {
@@ -348,9 +423,7 @@ export class Game {
     this.reset(this.lesson.sim, 1);
     this.ai = null;
     this.centerOn(this.lesson.focus.x, this.lesson.focus.y);
-    this.phase = 'playing';
-    this.publish();
-    void this.openStage();
+    this.enter();
   }
 
   /** The same from a click, which is also what allows sound. */
@@ -398,9 +471,7 @@ export class Game {
     if (!this.campaign?.director) return;
     this.audio.click();
     this.campaign.screen = 'field';
-    this.phase = 'playing';
-    this.publish();
-    void this.openStage();
+    this.enter();
   }
 
   leaveCampaign(): void {
@@ -425,7 +496,7 @@ export class Game {
   paintTerrain(c: HTMLCanvasElement): void { c.getContext('2d')!.drawImage(this.renderer.terrain, 0, 0, c.width, c.height); }
 
   /** The battle stands still: the story shows a place, or has come to its end. */
-  private get held(): boolean { const d = this.campaign?.director; return !!d && (!!d.shot || d.outcome !== 'running'); }
+  private get held(): boolean { const d = this.campaign?.director; return !!this.curtain || (!!d && (!!d.shot || d.outcome !== 'running')); }
 
   /** Time of the story, every picture of a mission. */
   private tell(dt: number): void {
@@ -443,6 +514,8 @@ export class Game {
   private reset(sim: Sim, seed: number): void {
     this.closeStage();
     this.unwatch();
+    this.curtain = this.guide = this.help = null;
+    this.told = { advice: null, at: -Infinity };
     this.speed = 1;
     this.seed = seed;
     this.sim = sim;
@@ -514,15 +587,16 @@ export class Game {
   }
 
   private tickFrame(now: number): void {
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    const took = now - this.last, dt = Math.min(0.1, took / 1000);
     this.last = now;
+    if (this.curtain) this.curtain.smooth = took < CURTAIN.steady ? this.curtain.smooth + 1 : 0;
     // A move to another display changes the density, not always the size.
     if (devicePixelRatio !== this.ratio) this.fit();
     const running = this.phase === 'playing' && !this.paused;
     // Behind the cover and the choice of sides nobody sees the ground.
     const covered = this.phase === 'menu' && !this.campaign;
     if (!covered) this.hello = null;
-    this.audio.ambience(running);
+    this.audio.ambience(running && !this.curtain);
     if ((running && !this.sight) || this.campaign) this.audio.cast(this.campaign ? 'analyticals' : this.sim.players[ME].faction);
     this.audio.music(this.screening ? null : this.phase === 'menu' ? 'theme' : this.phase === 'playing' ? this.sim.players[ME].faction : null, !this.paused);
     let fxDt = this.paused ? 0 : dt;
@@ -540,7 +614,7 @@ export class Game {
         }
       }
       if (!this.held) this.scrollCamera(dt);
-      this.tell(dt);
+      if (!this.curtain) this.tell(dt);
       if (this.overIn > 0) {
         this.overIn -= dt;
         if (this.overIn <= 0) this.finish();
@@ -566,7 +640,7 @@ export class Game {
     if (this.g && this.canvas) {
       this.updateHover();
       this.renderer.render(this.g, this.seen, this.view(), this.fx, this.phase === 'playing' ? Math.min(1, this.acc / DT) : 1, fxDt);
-      this.drawLessonMark(this.g, now);
+      if (!this.curtain) this.drawMark(this.g, now);
       if (this.phase === 'playing' && this.campaign?.director) drawMarks(this.g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
     }
     if (this.frame++ % 3 === 0) this.drawMinimap(now);
@@ -585,7 +659,7 @@ export class Game {
     this.campaign?.observe();
     for (const ev of this.sim.events) {
       if (this.sight && this.watch(ev)) continue;
-      if (ev.e === 'notice' && ev.owner === ME) this.showNotice(explain(ev.code, this.sim.players[ME].faction));
+      if (ev.e === 'notice' && ev.owner === ME) this.refuse(ev.code);
       else if (ev.e === 'attacked' && ev.owner === ME) this.raiseAlert(ev.x, ev.y, ev.building);
       else if (ev.e === 'subside') this.warnOfSubsidence(ev.x, ev.y);
       else if (ev.e === 'placed' && ev.owner === ME && present) this.audio.place();
@@ -603,6 +677,7 @@ export class Game {
       this.comms.observe(this.sim, this.selected(), this.sim.events);
       this.radio(present);
     }
+    if (this.guide && !this.guide.finished) { this.guide.observe(this.sim); if (this.guide.finished) this.guideDone = performance.now(); }
     this.lesson?.observe({ selection: this.selection, aiming: this.mode.m === 'ultimate' });
     if (this.sim.winner !== null && this.overIn < 0) this.overIn = present ? 1.4 : 0.01;
   }
@@ -616,9 +691,42 @@ export class Game {
     return ev.e === 'notice' || ev.e === 'placed';
   }
 
-  /** Four corners around the place the lesson talks about. */
-  private drawLessonMark(g: CanvasRenderingContext2D, now: number): void {
-    const m = this.phase === 'playing' ? this.lesson?.mark() : null;
+  /** The place that the lesson, the advice after a refusal or the guide talks about. */
+  private get mark(): { x: number; y: number; r: number } | null {
+    return this.phase !== 'playing' ? null : this.lesson ? this.lesson.mark() : this.advice?.mark ?? null;
+  }
+
+  /** What to do next: about the last refusal, or else on the way to the first soldiers. */
+  private get advice(): Advice | null {
+    const now = performance.now();
+    if (this.help && this.help.until > now) return this.help.advice;
+    if (!this.guide || !this.guideOn || this.guide.finished || this.sim.winner !== null) return null;
+    if (now - this.told.at > ADVICE_EVERY) this.told = { advice: this.guide.advice(this.sim, this.attackKey), at: now };
+    return this.told.advice;
+  }
+  private get attackKey(): string { return this.scrollKeys ? 'Q' : 'A'; }
+
+  /** Picks the workers or the building that the advice needs, so that only the last click is left to the player. */
+  followAdvice(): void {
+    const { advice, sim } = this, go = advice?.go;
+    if (!go || this.phase !== 'playing' || this.paused || this.held) return;
+    this.audio.click();
+    const { mark } = advice!;
+    if ('building' in go) this.select([go.building]);
+    else {
+      const all = [...sim.units.values()].filter((u) => u.owner === ME && UNITS[u.type].role === 'worker' && !u.orders.some((o) => o.t === 'build' || o.t === 'construct'));
+      const { x, y } = mark ?? { x: this.camX + this.camera.w / 2, y: this.camY + this.camera.h / 2 }, far = (u: Unit): number => Math.hypot(u.x - x, u.y - y);
+      if (all.length === 0) return;
+      this.select(all.sort((a, b) => far(a) - far(b)).slice(0, go.workers).map((u) => u.id));
+      this.buildPage = go.page;
+    }
+    if (mark && !(mark.x > this.camX + 80 && mark.x < this.camX + this.camera.w - 80 && mark.y > this.camY + 80 && mark.y < this.camY + this.camera.h - 80)) this.centerOn(mark.x, mark.y);
+    this.publish();
+  }
+
+  /** Four corners around that place. */
+  private drawMark(g: CanvasRenderingContext2D, now: number): void {
+    const m = this.mark;
     if (!m) return;
     const r = m.r + (this.calm?.matches ? 0 : 4 * Math.sin(now / 180)), arm = r * 0.4, p = new Path2D();
     for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.moveTo(sx * (r - arm), sy * r); p.lineTo(sx * r, sy * r); p.lineTo(sx * r, sy * (r - arm)); }
@@ -694,12 +802,16 @@ export class Game {
     const { sim } = this;
     const now = performance.now();
     const p = sim.players[ME];
-    const selected = this.selected();
+    const selected = this.selected(), advice = this.phase === 'playing' ? this.advice : null, helping = !!this.help && this.help.until > now;
     const r = this.resourceId ? sim.resources.get(this.resourceId) : undefined;
     return {
       page: this.page, phase: this.phase, paused: this.paused, muted: this.audio.muted, voice: this.audio.voiceOn, music: this.audio.musicOn, scrollKeys: this.scrollKeys,
       data: p.data, compute: p.compute, used: sim.bandwidthUsed(ME), cap: sim.bandwidthCap(ME),
       seconds: Math.floor(sim.tick * DT), idle: this.idleWorkers().length,
+      loading: !!this.curtain,
+      guide: this.guide && this.guideOn && this.phase === 'playing' && (!this.guide.finished || now - this.guideDone < GUIDE_DONE) ? this.guide.view(sim, this.attackKey) : null, guideOn: this.guideOn,
+      glow: this.lesson?.glow ?? advice?.glow ?? [],
+      noticeGo: helping && advice?.go && this.notice.until > now ? ('building' in advice.go ? '選取建築' : '選取工兵') : '',
       selected,
       resource: r ? { name: r.res === 'compute' ? '超算節點' : r.rich ? '高出水量觀測井群' : '觀測井群', amount: r.amount, max: r.max, well: r.res === 'data' ? this.wellFacts(r) : null } : null,
       card: this.phase === 'playing' && !this.sight ? this.commands() : new Array<null>(9).fill(null),
@@ -710,7 +822,7 @@ export class Game {
       alert: this.alert.until > now ? this.alert.text : '',
       comms: this.comms.view(),
       groups: this.groups.map((g) => g.filter((id) => sim.entity(id)).length),
-      factions: [sim.players[0].faction, sim.players[1].faction],
+      factions: [sim.players[0].faction, sim.players[1].faction], map: sim.layout.id,
       setup: this.setup, setupNote: this.setupNote,
       lesson: this.lesson?.view() ?? null, campaign: this.campaign?.view() ?? null,
       watch: this.sight && this.phase !== 'menu' ? { speed: this.speed, sides: [this.sideView(0), this.sideView(1)], scene: !!this.scene } : null,
@@ -728,8 +840,18 @@ export class Game {
     }
   }
 
-  private showNotice(text: string): void {
-    this.notice = { text, until: performance.now() + 2200 };
+  /** Says why something was refused. Without compute it also says where that comes from, and points to it. */
+  private refuse(code: Notice, asked = 0): void {
+    const { sim } = this, { faction, compute } = sim.players[ME];
+    if (code !== 'noCompute') { this.showNotice(explain(code, faction)); return; }
+    const without: readonly string[] = this.campaign?.director?.mission.without ?? [], advice = this.lesson || without.includes(buildingFor(faction, 'extractor').id) ? null : computeAdvice(sim, ME);
+    if (advice) this.help = { advice, until: performance.now() + HELP_FOR };
+    const short = Math.ceil(asked - compute);
+    this.showNotice(`${NOTICE_TEXT.noCompute}${advice ? `。${advice.text}` : short > 0 ? `，還差 ${short}` : ''}`, advice ? HELP_FOR : undefined);
+  }
+
+  private showNotice(text: string, ms = 2200): void {
+    this.notice = { text, until: performance.now() + ms };
     this.audio.error();
     this.publish();
   }
@@ -740,7 +862,7 @@ export class Game {
     this.alert = { text: whose + (building ? '基地遇襲' : '工兵遇襲'), until: now + 4200, x, y, last: now };
   }
 
-  togglePause(): void { if (this.phase === 'playing') { this.paused = !this.paused; this.audio.click(); this.publish(); } }
+  togglePause(): void { if (this.phase === 'playing' && !this.curtain) { this.paused = !this.paused; this.audio.click(); this.publish(); } }
   toggleVoice(): void { this.audio.unlock(); this.audio.setVoice(!this.audio.voiceOn); this.publish(); }
   toggleMusic(): void { this.audio.unlock(); this.audio.setMusic(!this.audio.musicOn); this.publish(); }
   toggleMute(): void { this.audio.unlock(); this.audio.setMuted(!this.audio.muted); this.publish(); }
@@ -950,7 +1072,7 @@ export class Game {
         const p = this.placementAt(mode.type, x, y);
         if (p.problem) { this.showNotice(explain(p.problem, sim.players[ME].faction)); return; }
         if (sim.players[ME].data < BUILDINGS[mode.type].data) { this.showNotice(NOTICE_TEXT.noData); return; }
-        if (sim.players[ME].compute < BUILDINGS[mode.type].compute) { this.showNotice(NOTICE_TEXT.noCompute); return; }
+        if (sim.players[ME].compute < BUILDINGS[mode.type].compute) { this.refuse('noCompute', BUILDINGS[mode.type].compute); return; }
         this.audio.place();
         this.comms.order('MOVE', null);
         this.issue({ c: 'build', player: ME, units, type: mode.type, tx: p.tx, ty: p.ty, queued });
@@ -1011,7 +1133,8 @@ export class Game {
   /** Hotkey U or the ace slot: arms the ultimate, disarms it again, or says what is missing. One that covers the whole map goes off at once. */
   aimUltimate(): void {
     if (this.phase !== 'playing' || this.paused || this.held || !this.snap.hasAce) return;
-    const { why, global } = aceFor(this.sim, ME);
+    const { why, global, cost } = aceFor(this.sim, ME);
+    if (why === NOTICE_TEXT.noCompute) { this.refuse('noCompute', cost.compute); return; }
     if (why) { this.showNotice(why); return; }
     this.audio.click();
     if (global) { this.issue({ c: 'ultimate', player: ME, x: 0, y: 0 }); return; }
@@ -1028,6 +1151,9 @@ export class Game {
     // The commander confirms only what can really be paid for and queued.
     const button = this.commands().find((k) => k?.action.a === 'train' && k.action.type === type);
     const room = this.sim.bandwidthUsed(ME) + orderBandwidth(UNITS[type]) <= this.sim.bandwidthCap(ME);
+    // What the rules would refuse for want of compute is answered here, where it is known how much is missing.
+    const { data, compute } = this.sim.players[ME], price = UNITS[type];
+    if (data >= price.data && compute < price.compute && room && b.queue.length < ECONOMY.queueLimit) { this.refuse('noCompute', price.compute); return; }
     if (button && !button.poor && !button.locked && room && b.queue.length < ECONOMY.queueLimit) this.comms.order('MOVE', null);
     this.issue({ c: 'train', player: ME, building: b.id, type });
   }
@@ -1199,7 +1325,7 @@ export class Game {
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, far: Math.hypot(a.x - b.x, a.y - b.y) };
     };
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.sight || this.phase !== 'playing' || pointers.size > 1 || e.button > 1) return;
+      if (!this.sight || this.curtain || this.phase !== 'playing' || pointers.size > 1 || e.button > 1) return;
       this.byFinger = e.pointerType !== 'mouse';
       // Or the browser sends the same tap again as a click of the mouse.
       if (this.byFinger) e.preventDefault();
@@ -1247,12 +1373,13 @@ export class Game {
     if (this.sight) { this.watchKey(e); return; }
     if (this.paused) { if (e.code === 'Escape') this.togglePause(); return; }
     if (this.held) {
+      if (this.curtain) return;
       if (e.code === 'Escape') this.campaign?.director?.skipShots();
       else if (e.code === 'Space' && !e.repeat) this.campaign?.director?.hurry();
       if (e.code === 'Escape' || e.code === 'Space') e.preventDefault();
       return;
     }
-    const digit = /^Digit([1-5])$/.exec(e.code);
+    const digit = /^Digit([1-9])$/.exec(e.code);
     if (digit) {
       e.preventDefault();
       this.controlGroup(Number(digit[1]) - 1, e.ctrlKey || e.metaKey, e.shiftKey);
@@ -1367,6 +1494,13 @@ export class Game {
       g.beginPath(); g.arc(f.x * sx, f.y * sy, 6 + Math.floor((now / 200) % 3) * 2, 0, Math.PI * 2); g.stroke();
     }
     if (this.phase === 'playing' && this.campaign?.director && !this.held) markMinimap(g, this.campaign.director.play.beacons(), w, h, now);
+    const { mark } = this;
+    if (mark && !this.lesson && !this.curtain) {
+      const r = 5 + Math.floor((now / 300) % 2);
+      g.strokeStyle = '#FFE27A';
+      g.lineWidth = 2;
+      g.strokeRect(Math.round(mark.x * sx) - r, Math.round(mark.y * sy) - r, r * 2, r * 2);
+    }
     if (this.alert.until > now) {
       const k = ((now / 500) % 1);
       g.strokeStyle = '#FF5A47';

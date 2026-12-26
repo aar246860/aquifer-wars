@@ -244,7 +244,7 @@ export function CommandCard({ game, hud }: { game: Game; hud: HudState }): React
         {hud.card.map((b, i) => (b ? (
           <button
             key={i} data-testid={`cmd-${b.id}`} aria-label={b.name} aria-disabled={!!b.locked}
-            className={['cmd', b.active ? 'active' : '', b.locked ? 'locked' : b.cooling ? 'cooling' : b.poor ? 'poor' : ''].join(' ')}
+            className={['cmd', b.active ? 'active' : '', hud.glow.includes(b.id) && !b.active && !b.locked ? 'glow' : '', b.locked ? 'locked' : b.cooling ? 'cooling' : b.poor ? 'poor' : ''].join(' ')}
             onMouseEnter={() => setTip(i)} onFocus={() => setTip(i)} onBlur={() => setTip(null)}
             onClick={(e) => { e.currentTarget.blur(); game.act(b.locked ? { a: 'locked', why: b.locked } : b.action); }}
           >

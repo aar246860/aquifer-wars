@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { layoutIsSound, open, shot, test, toVersus } from './helpers';
+import { layoutIsSound, open, shot, test, toVersus, raised } from './helpers';
 
 const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('aquifer-wars/campaign/1') ?? '{}'));
 const forward = (page: Page, seconds: number) => page.evaluate((n) => window.__AW__.fastForward(24 * n), seconds);
@@ -9,6 +9,7 @@ async function launch(page: Page): Promise<void> {
   await page.getByTestId('talk-skip').click();
   await page.getByTestId('launch').click();
   await expect(page.getByTestId('mission')).toBeVisible();
+  await raised(page);
 }
 const fell = (page: Page) => page.evaluate(() => { const g = window.__AW__; g.sim.destroyBuilding([...g.sim.buildings.values()].find((b) => b.type === 'refinery')!); });
 /** Probes to the rigs, the survey car to the mast, and an escort that lasts. */
@@ -114,12 +115,14 @@ test('a lost mission begins again from its turning point, and leaving it brings 
   await expect(page.getByTestId('mission-lost')).toContainText('基準觀測車損毀', { timeout: 40_000 });
   await layoutIsSound(page);
   await page.getByTestId('retry-turn').click();
+  await raised(page);
   await expect(page.getByTestId('mission')).toBeVisible();
   await page.keyboard.press('F10');
   await page.getByTestId('mission-leave').click();
   await page.getByTestId('campaign-back').click();
   await toVersus(page);
   await page.getByTestId('start').click();
+  await raised(page);
   expect(await page.evaluate(() => { const g = window.__AW__; return [g.campaign, g.sim.players[1].faction, g.phase]; })).toEqual([null, 'numerics', 'playing']);
   await expect(page.getByTestId('mission')).toHaveCount(0);
 });

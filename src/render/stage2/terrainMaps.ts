@@ -9,10 +9,12 @@ export const press = (y: number): number => Math.min(0.1 + 0.205 * y ** 1.2, 0.0
 /** How much of the desert there is in this brightness, 0-1: only sand gets a little more yellow, and no more light. */
 export const warmth = (y: number): number => { const k = Math.max(0, Math.min(1, (y - 0.38) / 0.3)); return k * k * (3 - 2 * k); };
 
-/** Lets the page draw whenever a long job has kept it for more than a few ms. */
-export function breather(ms = 10): () => Promise<void> | undefined {
+/** ms that a long job may keep the page: a few while the match runs, more while nobody sees the field anyway. */
+export const SLICE = { seen: 10, behind: 70 } as const;
+/** Lets the page draw whenever a long job has kept it for that long. */
+export function breather(behind: () => boolean = () => false): () => Promise<void> | undefined {
   let since = performance.now();
-  return () => (performance.now() - since < ms ? undefined : new Promise<void>((done) => { requestAnimationFrame(() => setTimeout(() => { since = performance.now(); done(); })); }));
+  return () => (performance.now() - since < (behind() ? SLICE.behind : SLICE.seen) ? undefined : new Promise<void>((done) => { requestAnimationFrame(() => setTimeout(() => { since = performance.now(); done(); })); }));
 }
 
 export async function terrainMaps({ W, H, height, rgb }: Relief, rest = breather()): Promise<TerrainMaps> {

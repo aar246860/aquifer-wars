@@ -1,11 +1,12 @@
-import { AQUIFER, DARCY, ECONOMY, SHIELD, UNITS, yieldAt, type UnitType } from '../data';
+import { AQUIFER, BUILDINGS, DARCY, ECONOMY, SHIELD, UNITS, yieldAt, type UnitType } from '../data';
 import { influence } from '../engine/aquifer';
 import { TILE } from '../engine/constants';
 import { Sim } from '../engine/sim';
-import type { Resource, Unit } from '../engine/types';
+import type { Building, Resource, Unit } from '../engine/types';
+import { after } from './guide';
 
 /**
- * The lesson: three short chapters, the analyticals against the numerics, opened from the menu or with `?tutorial`.
+ * The lesson: four short chapters, the analyticals against the numerics, opened from the menu or with `?tutorial`.
  * Every chapter is a staged match of its own on the real simulation, like the ones in scenarios.ts. The lesson only
  * watches; whatever it wants to happen goes through the same commands as everything else.
  */
@@ -19,6 +20,8 @@ interface Step {
   /** A figure that moves while the player waits. */
   live?: () => string;
   mark?: () => Mark | null;
+  /** Buttons of the command card that lead on. */
+  glow?: readonly string[];
   enter?: () => void;
   done: (h: Hands) => boolean;
 }
@@ -90,6 +93,44 @@ function wells(): Chapter {
         text: '框選 2 到 3 名工兵，右鍵點另一處標記的井', why: `分散抽水，原本的井就會回升到 ${AQUIFER.fullYield} 以上。`,
         enter: () => { dry = lowest(); }, live: () => gauge(dry), mark: () => ring(other),
         done: () => dry.head >= AQUIFER.fullYield && workers.filter((u) => { const w = mining(u); return w && influence(w, dry) === 0; }).length >= 2,
+      },
+    ],
+  };
+}
+
+function economy(): Chapter {
+  const sim = new Sim({ seed: 1 }), { analyticExtractor: tower, darcy: camp } = BUILDINGS, { theis } = UNITS;
+  sim.spawnBuilding(0, 'boundary', 13, 9, true);
+  sim.players[0].data = 400;
+  const crew = [...sim.units.values()].filter((u) => u.owner === 0), node = [...sim.resources.values()].find((r) => r.res === 'compute' && r.tx < 24)!;
+  // Two of them stand ready, the others are at work like in every match.
+  sim.issue({ c: 'gather', player: 0, units: crew.slice(0, 3).map((u) => u.id), target: sim.wells.find((w) => w.tx === 3 && w.ty === 4)!.id });
+  for (let i = 0; i < 20; i++) sim.step();
+  const mine = (type: Building['type']): Building | undefined => [...sim.buildings.values()].find((b) => b.owner === 0 && b.type === type && !b.dead);
+  const works = (b: Building | undefined): string => (!b ? '' : b.done ? `${BUILDINGS[b.type].name}已完工` : `${BUILDINGS[b.type].name}施工 ${Math.floor(b.progress * 100)}%`);
+  const frame = (b: Building | undefined, r: number): Mark | null => (b ? { x: b.x, y: b.y, r } : null);
+  const soldiers = (): number => [...sim.units.values()].filter((u) => u.owner === 0 && u.type === 'theis').length;
+  return {
+    title: '建造、生產與算力', sim, view: { x: at(12), y: at(9.5) },
+    note: `教學簡化：${BUILDINGS.boundary.name}已建好，數據增為 400；正式對局從 ${ECONOMY.startData} 開始。`,
+    steps: [
+      {
+        text: `選 1 名工兵，按 B、${tower.hotkey}，左鍵點標記的超算節點`, why: `${tower.name}只能建在超算節點上。沒有它就沒有算力，連第一名尖兵都生產不了。`,
+        mark: () => ({ x: node.x, y: node.y, r: 44 }), glow: ['build', `build-${tower.id}`], done: () => !!mine(tower.id),
+      },
+      {
+        text: `再按 B、${camp.hotkey}，在標記處蓋${camp.name}`, why: `兵營要先有${BUILDINGS.boundary.name}，並蓋在它的力場內。解析派的工兵放下建築就能離開。`,
+        live: () => works(mine(tower.id)), mark: () => ({ x: at(16.5), y: at(12.5), r: 58 }), glow: ['build', `build-${camp.id}`], done: () => !!mine(camp.id),
+      },
+      {
+        text: `選 2 名工兵，右鍵點完工的${tower.name}`, why: `工兵不會自動去採集算力，要由你指派。每趟帶回 ${ECONOMY.carry} 算力。`,
+        live: () => (mine(tower.id)?.done ? `算力 ${sim.players[0].compute}/${theis.compute}` : works(mine(tower.id))), mark: () => frame(mine(tower.id), 44), glow: ['gather'],
+        done: () => sim.players[0].compute >= theis.compute,
+      },
+      {
+        text: `點選完工的${camp.name}，按 ${theis.hotkey} 生產${after(theis.name)}`, why: `每名需要 ${theis.data} 數據、${theis.compute} 算力，並使用 ${theis.bandwidth} 頻寬。頻寬不足時，再蓋一座${BUILDINGS.boundary.name}。`,
+        live: () => { const b = mine(camp.id), q = b?.queue[0]; return q ? `${theis.name}生產 ${Math.floor((1 - q.left / q.total) * 100)}%` : works(b); }, mark: () => frame(mine(camp.id), 58), glow: [`train-${theis.id}`],
+        done: () => soldiers() > 0,
       },
     ],
   };
@@ -176,7 +217,7 @@ function ace(): Chapter {
   };
 }
 
-const CHAPTERS: readonly (() => Chapter)[] = [wells, ground, ace];
+const CHAPTERS: readonly (() => Chapter)[] = [wells, economy, ground, ace];
 export const CHAPTER_COUNT = CHAPTERS.length;
 
 export class Lesson {
@@ -208,6 +249,9 @@ export class Lesson {
   }
 
   mark(): Mark | null { return this.state === 'running' ? this.now.steps[this.step].mark?.() ?? null : null; }
+
+  /** Buttons that the step asks for. */
+  get glow(): readonly string[] { return this.state === 'running' ? this.now.steps[this.step].glow ?? [] : []; }
 
   view(): LessonView {
     const { title, note, steps } = this.now, now = this.state === 'running' ? steps[this.step] : undefined;

@@ -1,12 +1,13 @@
 import { writeFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import type { BuildingType, UnitType } from '../src/data';
-import { TOP, click, layoutIsSound, open, shot, test, toVersus } from './helpers';
+import { TOP, click, layoutIsSound, open, shot, test, toVersus, raised } from './helpers';
 
 async function begin(page: Page): Promise<void> {
   await open(page);
   await toVersus(page);
   await page.getByTestId('start').click();
+  await raised(page);
   await expect(page.getByTestId('start')).toHaveCount(0);
 }
 const data = async (page: Page): Promise<number> => Number(await page.getByTestId('data').textContent());
@@ -43,6 +44,7 @@ test('loads, starts a match and fits the viewport', async ({ page }) => {
   await toVersus(page);
   await layoutIsSound(page);
   await page.getByTestId('start').click();
+  await raised(page);
   await expect(page.getByTestId('clock')).toHaveText('00:02', { timeout: 10_000 });
   const s = await mine(page);
   expect(s.tick).toBeGreaterThanOrEqual(48);
@@ -298,6 +300,7 @@ test('defeat: the computer beats an idle player, and a rematch starts clean', as
   await expect(page.getByTestId('faction-analyticals').locator('input')).toBeChecked();
   await page.getByTestId('faction-agents').click();
   await page.getByTestId('start').click();
+  await raised(page);
   await expect.poll(async () => page.evaluate(() => window.__AW__.sim.players.map((p) => p.faction))).toEqual(['agents', 'numerics']);
   expect((await page.evaluate(() => window.__AW__.sim.tick))).toBeLessThan(48);
 });
@@ -414,6 +417,7 @@ test('menu: all four factions can be chosen, against any of the others', async (
     if (f === 'numerics') await shot(page, '10-setup-menu');
     if (f === 'stochastics') await shot(page, '30-four-factions-menu');
     await page.getByTestId('start').click();
+    await raised(page);
     await expect(page.getByTestId('start')).toHaveCount(0);
     const s = await page.evaluate(() => { const g = window.__AW__; return { f: g.sim.players.map((p) => p.faction), map: g.sim.layout.id, b: [...g.sim.buildings.values()].find((b) => b.owner === 0)!.type, tick: g.sim.tick }; });
     expect(s).toMatchObject({ f: [f, other], b: hall, map });
@@ -1188,6 +1192,7 @@ test('an easy match is chosen in the menu, plays easy and says so in its report'
   await layoutIsSound(page);
   await shot(page, '76-difficulty');
   await page.getByTestId('start').click();
+  await raised(page);
   const easy = await page.evaluate(() => { const g = window.__AW__ as unknown as { ai: { style: { army?: unknown } }; report(): string }; return { army: g.ai.style.army, report: g.report() }; });
   expect(easy.army).toBeTruthy();
   expect(easy.report).toContain('（簡單）');

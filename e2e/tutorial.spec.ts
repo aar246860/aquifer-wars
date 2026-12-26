@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { TOP, click, layoutIsSound, open, shot, test, toVersus } from './helpers';
+import { TOP, click, layoutIsSound, open, raised, shot, test, toVersus } from './helpers';
 
 const lesson = (page: Page) => page.getByTestId('lesson');
 /** Steps of the chapter that are behind the player. */
@@ -36,11 +36,12 @@ async function nothingBehindThePanel(page: Page): Promise<void> {
   expect(cut).toEqual([]);
 }
 
-test('lesson: all three chapters by hand, in real time', async ({ page }) => {
-  test.setTimeout(240_000);
+test('lesson: all four chapters by hand, in real time', async ({ page }) => {
+  test.setTimeout(420_000);
   await open(page);
   await page.getByTestId('tutorial').click();
   await expect(lesson(page)).toHaveAttribute('data-chapter', '1');
+  await raised(page);
   await expect(lesson(page)).toContainText('初始水位預先調為 60');
   await layoutIsSound(page);
   await nothingBehindThePanel(page);
@@ -72,7 +73,49 @@ test('lesson: all three chapters by hand, in real time', async ({ page }) => {
   await expect(lesson(page)).toHaveAttribute('data-state', 'passed', { timeout: 40_000 });
   await page.getByTestId('lesson-next').click();
 
+  // The way to the first soldier: tower, barracks, compute, and only then can anybody be produced.
   await expect(lesson(page)).toHaveAttribute('data-chapter', '2');
+  await raised(page);
+  await expect(lesson(page)).toContainText('建造、生產與算力');
+  await layoutIsSound(page);
+  await nothingBehindThePanel(page);
+  const idle = await page.evaluate(() => [...window.__AW__.sim.units.values()].filter((u) => u.owner === 0 && u.orders.length === 0).map((u) => u.id));
+  expect(idle).toHaveLength(2);
+  await click(page, idle[0]);
+  await expect(page.getByTestId('cmd-build')).toHaveClass(/glow/);
+  await page.keyboard.press('b');
+  await expect(page.getByTestId('cmd-build-analyticExtractor')).toHaveClass(/glow/);
+  await shot(page, '66a-lesson-2-tower');
+  await page.keyboard.press('e');
+  const node = await mark(page);
+  await page.mouse.click(node.x, node.y);
+  await passed(page, 1);
+  await click(page, idle[1]);
+  await page.keyboard.press('b');
+  await page.keyboard.press('g');
+  const place = await mark(page);
+  await page.mouse.click(place.x, place.y);
+  await passed(page, 2);
+  await nothingBehindThePanel(page);
+  await expect(page.getByTestId('lesson-live')).toHaveText(/^算力 0/, { timeout: 40_000 });
+  await click(page, idle[0]);
+  await page.keyboard.down('Shift');
+  await click(page, idle[1]);
+  await page.keyboard.up('Shift');
+  const tower = await mark(page);
+  await page.mouse.click(tower.x, tower.y, { button: 'right' });
+  await passed(page, 3, 60_000);
+  await expect(page.getByTestId('lesson-live')).toContainText('已完工', { timeout: 60_000 });
+  const camp = await mark(page);
+  await page.mouse.click(camp.x, camp.y);
+  await page.getByTestId('cmd-train-theis').click();
+  await expect(page.getByTestId('lesson-live')).toContainText('生產');
+  await shot(page, '66b-lesson-2-soldier');
+  await expect(lesson(page)).toHaveAttribute('data-state', 'passed', { timeout: 40_000 });
+  await page.getByTestId('lesson-next').click();
+
+  await expect(lesson(page)).toHaveAttribute('data-chapter', '3');
+  await raised(page);
   await box(page, await spots(page, 'theis'));
   const rock = await mark(page);
   await page.mouse.click(rock.x, rock.y, { button: 'right' });
@@ -80,7 +123,7 @@ test('lesson: all three chapters by hand, in real time', async ({ page }) => {
   await expect(page.getByTestId('lesson-live')).toHaveText('護盾 42，上限 42');
   await layoutIsSound(page);
   await nothingBehindThePanel(page);
-  await shot(page, '66-lesson-2-fault');
+  await shot(page, '66-lesson-3-fault');
   const back = await mark(page);
   await page.mouse.click(back.x, back.y, { button: 'right' });
   await passed(page, 2);
@@ -91,26 +134,27 @@ test('lesson: all three chapters by hand, in real time', async ({ page }) => {
   await click(page, rams.find((r) => r.dug)!.id);
   await passed(page, 3);
   await nothingBehindThePanel(page);
-  await shot(page, '67-lesson-2-mesh');
+  await shot(page, '67-lesson-3-mesh');
   await box(page, await spots(page, 'theis'));
   await page.keyboard.press('a');
   await click(page, rams.find((r) => r.dug)!.id);
   await expect(lesson(page)).toHaveAttribute('data-state', 'passed', { timeout: 40_000 });
   await page.getByTestId('lesson-next').click();
 
-  await expect(lesson(page)).toHaveAttribute('data-chapter', '3');
+  await expect(lesson(page)).toHaveAttribute('data-chapter', '4');
+  await raised(page);
   await layoutIsSound(page);
   await nothingBehindThePanel(page);
   await page.keyboard.press('u');
   await passed(page, 1);
-  await shot(page, '68-lesson-3-aim');
+  await shot(page, '68-lesson-4-aim');
   await page.waitForTimeout(800);
   const own = await mark(page);
   await page.mouse.click(own.x, own.y);
   await passed(page, 2);
   await page.waitForTimeout(1500);
   await nothingBehindThePanel(page);
-  await shot(page, '69-lesson-3-field');
+  await shot(page, '69-lesson-4-field');
   await expect(lesson(page)).toHaveAttribute('data-state', 'finished', { timeout: 40_000 });
   await layoutIsSound(page);
   await shot(page, '70-lesson-finished');
@@ -120,7 +164,7 @@ test('lesson: all three chapters by hand, in real time', async ({ page }) => {
 });
 
 test('lesson: without the ultimate the position falls, and the chapter starts afresh', async ({ page }) => {
-  await open(page, 'debug&tutorial=3');
+  await open(page, 'debug&tutorial=4');
   await page.keyboard.press('u');
   await passed(page, 1);
   await page.keyboard.press('Escape');
@@ -153,6 +197,7 @@ test('sound files that cannot be decoded change nothing: no error, and the synth
   expect(heard.after).toEqual(['tone', 'tone', 'tone', 'tone']);
   await toVersus(page);
   await page.getByTestId('start').click();
+  await raised(page);
   await expect.poll(() => page.evaluate(() => window.__AW__.sim.tick)).toBeGreaterThan(24);
 });
 
@@ -179,6 +224,7 @@ test('music: the theme in the menu, the own track in the match, silence at the e
   await page.getByTestId('menu-music').click();
   await expect.poll(heard).toEqual(['start 43', 'stop', 'start 43']);
   await page.getByTestId('start').click();
+  await raised(page);
   // The theme goes; after the opening sound comes the track of the stochastics, which also knows when it has to end.
   await expect.poll(heard, { timeout: 9000 }).toEqual(['start 43', 'stop', 'start 43', 'stop', 'start 79', 'stop']);
   expect(asked).toEqual(['theme', 'stochastics']);
@@ -206,6 +252,7 @@ test('lesson: leaving it brings back the menu, and the match behind it is untouc
   await page.getByTestId('map-river').click();
   await page.getByTestId('to-title').click();
   await page.getByTestId('tutorial').click();
+  await raised(page);
   await page.keyboard.press('F10');
   await layoutIsSound(page);
   await page.getByTestId('leave-lesson').click();
@@ -213,6 +260,7 @@ test('lesson: leaving it brings back the menu, and the match behind it is untouc
   await toVersus(page);
   await expect(page.getByTestId('faction-agents').locator('input')).toBeChecked();
   await page.getByTestId('start').click();
+  await raised(page);
   await expect.poll(() => page.evaluate(() => window.__AW__.sim.tick)).toBeGreaterThan(24);
   await expect(lesson(page)).toHaveCount(0);
   const s = await page.evaluate(() => { const g = window.__AW__; return { f: g.sim.players.map((p) => p.faction), map: g.sim.layout.id, seed: g.seed, report: g.report() }; });

@@ -36,7 +36,7 @@ export function TitleScreen({ game, hud, onPainted, onFilm }: { game: Game; hud:
         <nav className="title-ways" aria-label="主選單">
           <button type="button" className="plate" data-testid="campaign" onClick={() => game.openCampaign()}><b>劇情戰役</b><span>{chapter}</span></button>
           <button type="button" className="plate lit" data-testid="versus" onClick={() => game.openVersus()}><b>自由對戰</b><span>選陣營、對手與地圖</span></button>
-          <button type="button" className="plate" data-testid="tutorial" onClick={() => game.openLesson(0)}><b>互動教學</b><span>三章，約 3 分鐘</span></button>
+          <button type="button" className="plate" data-testid="tutorial" onClick={() => game.openLesson(0)}><b>互動教學</b><span>四章，約 5 分鐘</span></button>
         </nav>
         {FILM.length > 0 && <button type="button" className="plate small title-film" data-testid="film" onClick={onFilm}>觀看 3D 開場</button>}
       </div>

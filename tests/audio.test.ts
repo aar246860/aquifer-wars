@@ -78,10 +78,11 @@ describe('recorded clips', () => {
     expect(b.sources[0].loop).toBe(true);
     const own = b.sources[0].into as Gain;
     expect(own.into).toBe(battle);
-    expect(battle.into).toBe(master);
+    // Between the two stands what makes room for voices.
+    expect((battle.into as Gain).into).toBe(master);
     expect(own.log.map(([, v]) => v > 0)).toEqual([true, false, true, false]);
     audio.setMuted(true);
-    expect(master.log.at(-1)).toEqual(['target', 0]);
+    expect(master.log.at(-1)).toEqual(['ramp', 0]);
     vi.spyOn(performance, 'now').mockReturnValue(1e6);
     audio.baseAlarm();
     expect(battle.log).toContainEqual(['ramp', DUCK_GAIN]);

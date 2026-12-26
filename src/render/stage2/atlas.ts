@@ -40,6 +40,12 @@ async function picture(set: string, channel: Channel): Promise<ImageBitmap> {
   return createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
 
+/** While sides are still being chosen: has the browser fetch and keep the files, so that the curtain need not wait for the network. */
+export function fetchAhead(factions: Iterable<FactionId>): void {
+  const sets = ['common', ...new Set(factions)];
+  for (const [path, url] of Object.entries(FOUND)) if (sets.some((s) => path.includes(`/${s}_`))) void fetch(url, { priority: 'low' }).then((r) => r.blob()).catch(() => undefined);
+}
+
 /** All or nothing: null when a file is missing or cannot be read. */
 export async function loadAtlas(factions: Iterable<FactionId>): Promise<Atlas | null> {
   try {
