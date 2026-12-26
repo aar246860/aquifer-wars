@@ -1,4 +1,4 @@
-import type { BuildingType, FactionId, UnitType } from '../data';
+import type { BuildingType, FactionId, SkillDef, UnitType } from '../data';
 import type { TileRect } from '../map/navGrid';
 
 export type PlayerId = 0 | 1;
@@ -14,7 +14,8 @@ export type Order =
   | { t: 'build'; type: BuildingType; tx: number; ty: number; grace: number }
   | { t: 'construct'; target: number }
   | { t: 'repair'; target: number; owed: number }
-  | { t: 'cast'; x: number; y: number };
+  | { t: 'cast'; x: number; y: number }
+  | { t: 'skill'; x: number; y: number };
 
 export type UnitMode = 'normal' | 'implicit' | 'siege' | 'deploying' | 'undeploying' | 'burrowing' | 'burrowed' | 'surfacing';
 
@@ -69,6 +70,8 @@ export interface Unit {
   push: { x: number; y: number; left: number } | null;
   /** Ticks until which it fires slower, and until which a swarm has to find itself again. */
   noisyUntil: number; resetUntil: number;
+  /** Thrown up: ticks until it is back on the ground. */
+  air: number;
   /** Burrowed, but found by a detector of the other side. */
   exposed: boolean;
   cargo: { res: ResKind; amount: number } | null;
@@ -134,6 +137,9 @@ export type Ultimate = { id: number; owner: PlayerId; x: number; y: number; at: 
   /** Covers the whole map; `wells` are the ones it looks through. */
   | { k: 'enkf'; until: number; wells: number[] });
 
+/** Something on its way under the ground: aimed at tick `at`, breaks out at tick `due`. */
+export interface Strike { k: 'karst'; id: number; owner: PlayerId; by: number; x0: number; y0: number; x: number; y: number; at: number; due: number }
+
 export interface Projectile {
   id: number; owner: PlayerId;
   kind: 'bullet' | 'shell' | 'arty';
@@ -174,7 +180,7 @@ export type Command =
   | (Base & { units: number[]; c: 'stop' | 'hold' | 'toggleMode' })
   | (Base & { units: number[]; c: 'holdFire'; on: boolean })
   | (Group & { c: 'build'; type: BuildingType; tx: number; ty: number })
-  | (Group & { c: 'cast'; x: number; y: number })
+  | (Group & { c: 'cast' | 'skill'; x: number; y: number })
   | (Base & { c: 'train'; building: number; type: UnitType })
   | (Base & { c: 'cancelTrain'; building: number; index: number })
   | (Base & { c: 'cancelBuild'; building: number })
@@ -191,7 +197,7 @@ export type Notice =
 export type SimEvent =
   | { e: 'beam'; x0: number; y0: number; x1: number; y1: number; unit: UnitType; blocked: boolean }
   | { e: 'shot'; x: number; y: number; angle: number; kind: 'bullet' | 'shell' | 'arty' | 'tool'; id: number }
-  | { e: 'hit'; x: number; y: number; id: number; shield: boolean; amount: number }
+  | { e: 'hit'; x: number; y: number; id: number; shield: boolean; amount: number; air?: boolean }
   | { e: 'splash'; x: number; y: number; hits: number[] }
   | { e: 'death'; x: number; y: number; id: number; unit?: UnitType; building?: BuildingType; owner: PlayerId }
   | { e: 'placed'; id: number; owner: PlayerId }
@@ -223,6 +229,9 @@ export type SimEvent =
   | { e: 'spike'; owner: PlayerId; id: number; x0: number; y0: number; x1: number; y1: number; hits: number[]; deep: boolean }
   | { e: 'miss'; id: number; x: number; y: number }
   | { e: 'mutate'; owner: PlayerId; x: number; y: number }
+  | { e: 'skill'; owner: PlayerId; id: number; kind: SkillDef['kind']; x: number; y: number; tx: number; ty: number }
+  | { e: 'erupt'; owner: PlayerId; x: number; y: number; hits: number; up: number[] }
+  | { e: 'land'; id: number; x: number; y: number; heavy: boolean }
   | { e: 'notice'; owner: PlayerId; code: Notice };
 
 export type { TileRect };

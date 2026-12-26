@@ -1,5 +1,5 @@
 import { SIDE_BAR, SIDE_COLOR, STEP_BACK, pickedMarks, sideMarks, type Marked } from './sideMarks';
-import { AQUIFER, BUILDINGS, CFL, DARCY, OOD, SQUAD, THM, ULTIMATES, UNITS, type BuildingType, type FactionId } from '../data';
+import { AIRBORNE, AQUIFER, BUILDINGS, CFL, DARCY, OOD, SQUAD, THM, ULTIMATES, UNITS, type BuildingType, type FactionId } from '../data';
 import { TILE } from '../engine/constants';
 import { wrapAngle } from '../engine/movement';
 import type { Sim } from '../engine/sim';
@@ -25,6 +25,7 @@ import { renderTerrain } from './terrain';
 import { assimilating, hotspots } from '../engine/stochastics';
 import { solverRuns } from '../engine/ultimates';
 import { CorrelationLayer, contourRing, drawAssimilation, drawHotspots, noiseFog, outline } from './stochasticFx';
+import { aimPreview, drawStrike, type Aim } from './strikeFx';
 import { clipToSight, drawUltimate, isLocal, landingSpots, solverMark, ultimateArea } from './ultimateFx';
 
 export interface Placement { type: BuildingType; tx: number; ty: number; problem: Notice | null }
@@ -50,6 +51,8 @@ export interface View {
   placing: Placement | null;
   /** Wall preview: tiles to outline. */
   casting: { x: number; y: number; tiles: { tx: number; ty: number }[]; inRange: boolean } | null;
+  /** Aim of a skill. */
+  aiming?: Aim | null;
   /** Aim of the ultimate; `known` is false over unexplored ground. */
   striking: { x: number; y: number; known: boolean } | null;
 }
@@ -81,6 +84,8 @@ export class WorldRenderer {
   /** The lit picture below this one, where there is one: takes ground marks and the sprites it knows. */
   stage: Stage | null = null;
   private time = 0;
+  /** How far this picture lies between two ticks. */
+  private alpha = 1;
   /** Flow nets by wall id, placed when the wall is first seen. */
   private readonly nets = new Map<number, WallNet>();
 
@@ -92,6 +97,7 @@ export class WorldRenderer {
 
   render(g: CanvasRenderingContext2D, sim: Sim, view: View, fx: Effects, alpha: number, dt: number): void {
     this.time += dt;
+    this.alpha = alpha;
     const { w, h, player, scale } = view, whole = (v: number): number => Math.round(v * scale) / scale;
     const { stage } = this, shake = fx.shake > 0.3 ? fx.shake : 0, [sx, sy] = stage ? stage.offset : [(Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake];
     const camX = whole(view.camX + sx);
@@ -159,6 +165,7 @@ export class WorldRenderer {
       for (const p of sim.projectiles) if (p.kind === 'arty' && fog.visibleAt(p.x, p.y)) this.pulse(ground, p, (p.age - 1 + alpha) / p.life, false);
     }
     this.groundMarks(ground, sim, view, units, buildings, px, py);
+    for (const s of sim.strikes) if (onScreen(s.x, s.y, 320)) drawStrike(ground, s, sim.tick - 1 + alpha, sideOf(view, s.owner) === 0, view.all || s.owner === player ? null : fog);
 
     // Y-sorted sprites
     const items: { y: number; draw: () => void }[] = [];
@@ -210,6 +217,7 @@ export class WorldRenderer {
     view.feel?.draw(g);
     if (placing) this.placement(g, sim, view, placing, planned);
     if (view.casting) this.castPreview(g, view.casting);
+    if (view.aiming) aimPreview(g, view.aiming);
     if (view.striking) this.strikePreview(g, sim.players[player].faction, view.striking);
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (view.drag) {
@@ -323,7 +331,7 @@ export class WorldRenderer {
     if (u.orders.length < 2 && u.orders[0]?.t !== 'patrol') return;
     const pts: [number, number][] = [];
     for (const o of u.orders) {
-      if (o.t === 'move' || o.t === 'amove' || o.t === 'cast') pts.push([o.x, o.y]);
+      if (o.t === 'move' || o.t === 'amove' || o.t === 'cast' || o.t === 'skill') pts.push([o.x, o.y]);
       else if (o.t === 'patrol') for (const p of o.pts) pts.push([p.x, p.y]);
       else if (o.t === 'build') pts.push([(o.tx + BUILDINGS[o.type].w / 2) * TILE, (o.ty + BUILDINGS[o.type].h / 2) * TILE]);
       else if (o.t !== 'hold') {
@@ -408,16 +416,25 @@ export class WorldRenderer {
     g.globalAlpha = 1;
   }
 
+  /** Height above the ground of whoever has been thrown up, px of the world, and the share of the flight that is over. */
+  private flight(u: Unit): { z: number; k: number } {
+    if (u.air === 0) return { z: 0, k: 0 };
+    const k = Math.max(0, Math.min(1, 1 - (u.air - this.alpha) / (AIRBORNE.time * 24)));
+    return { z: 4 * k * (1 - k) * (UNITS[u.type].armor === 'heavy' ? 62 : 86), k };
+  }
+
   private unit(g: CanvasRenderingContext2D, sim: Sim, u: Unit, x: number, y: number, alpha: number, fx: Effects, light: number, foe: boolean): void {
-    const facing = u.pfacing + wrapAngle(u.facing - u.pfacing) * alpha;
-    const turret = u.pturret + wrapAngle(u.turret - u.pturret) * alpha;
+    // In the air it tumbles once around.
+    const air = this.flight(u), spin = air.k * Math.PI * 2 * (u.id % 2 ? 1 : -1);
+    const facing = u.pfacing + wrapAngle(u.facing - u.pfacing) * alpha + spin;
+    const turret = u.pturret + wrapAngle(u.turret - u.pturret) * alpha + spin;
     const alt = rooted(u) || (u.mode === 'burrowing' && u.modeTimer < 12) || (u.mode === 'surfacing' && u.modeTimer > 12) || u.mode === 'implicit' || (u.mode === 'deploying' && u.modeTimer < 18) || (u.mode === 'undeploying' && u.modeTimer > 18);
     const frames = this.frames(u, fx), leaving = u.squad ? (u.squad.until - sim.tick) / 24 : 0, unsure = !!u.squad && u.runaway === 0 && (leaving < SQUAD.dissolve || leaving > SQUAD.lifetime - 0.35), lost = u.ood > OOD.warn || u.runaway > 0;
     if (this.stage) {
       const d = UNITS[u.type], certain = d.faction === 'stochastics' && assimilating(sim, u.owner), shiver = u.runaway > 0 ? Math.sin(this.time * 47 + u.id) * 2 : 0;
       const float = u.type === 'theis' || u.type === 'blackbox' ? Math.sin(this.time * 2.6 + u.id) * 1.6 + 2.5 : u.type === 'upwind' && u.moving ? Math.abs(Math.sin((sim.tick + alpha) * 0.5 + u.id)) * 2 : 0;
       const tear = unsure ? 0.25 + 0.75 * (leaving < SQUAD.dissolve ? 1 - leaving / SQUAD.dissolve : 0.7) : lost ? (u.runaway > 0 ? 1 : Math.max(0.05, (u.ood - OOD.warn) / (OOD.max - OOD.warn))) : 0;
-      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, body: frames.body, top: frames.turret, tear, certain, light, foe, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
+      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, lift: air.z, body: frames.body, top: frames.turret, tear, certain, light, foe, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
         if (sim.tick < u.noisyUntil) noiseFog(g, u, x, y, this.time);
         if (u.exposed) this.exposure(g, u, x, y);
         if (lost && !unsure) oodBox(g, u, x, y, this.time, u.runaway > 0);
@@ -426,7 +443,12 @@ export class WorldRenderer {
       }
     }
     const body = unitSprite(u.type, 'body', alt, facing, frames.body), top = unitSprite(u.type, 'turret', alt, turret, frames.turret);
-    const kick = fx.recoil.get(u.id) ?? 0;
+    const kick = fx.recoil.get(u.id) ?? 0, up = air.z * 0.7;
+    if (up > 0) {
+      for (const s of [top, body]) g.drawImage(s.shadow, Math.round(x) - s.half, Math.round(y) - s.half);
+      for (const s of [body, top]) g.drawImage(s.image, Math.round(x) - s.half, Math.round(y - up) - s.half);
+      return;
+    }
     const back = kick > 0 && u.type !== 'mesh' ? 3 * Math.min(1, kick * 5) : 0;
     // Dividers and black boxes float; everything else walks or rolls.
     const float = u.type === 'theis' || u.type === 'blackbox' ? Math.round(Math.sin(this.time * 2.6 + u.id) * 1.6) + 2 : 0;
@@ -514,6 +536,7 @@ export class WorldRenderer {
       const boring = !u.moving && ((o?.t === 'gather' && o.phase === 'mine') || o?.t === 'construct' || o?.t === 'repair');
       return { body: 0, turret: boring ? AUGER_DOWN + (Math.floor(this.time * 14) % 4) : 0 };
     }
+    if (u.type === 'karst') return { body: 0, turret: Math.floor(this.time * (u.moving || u.target ? 16 : 5)) % 3 };
     if (u.type === 'swarm') return { body: Math.floor(this.time * 6 + u.id) % 4, turret: 0 };
     if (u.type === 'crawler' || u.type === 'seed') return { body: u.moving ? 1 + (Math.floor(this.time * 12 + u.id) % 4) : 0, turret: 0 };
     if (u.type === 'pinn') return { body: Math.floor(this.time * 7) % GUARD_FRAMES, turret: 0 };
@@ -585,7 +608,7 @@ export class WorldRenderer {
       const small = e.kind === 'unit' && UNITS[e.type].bandwidth < 1;
       const w = e.kind === 'unit' ? (small ? 18 : Math.max(24, e.r * 2 + 6)) : e.w * TILE - 16;
       const x = Math.round((e.kind === 'unit' ? px(e) : e.x) - w / 2);
-      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : e.r + 24) : e.ty * TILE - 22);
+      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : e.type === 'karst' ? 44 : e.r + 24) - this.flight(e).z * 0.7 : e.ty * TILE - 22);
       const top = y - 1;
       const bar = (k: number, color: string, height: number): void => {
         g.fillStyle = INK;
@@ -610,6 +633,12 @@ export class WorldRenderer {
           for (let i = 4; i < w; i += 6) g.fillRect(x + i, y - 4, 2, 3);
         }
         if (e.squad) bar((e.squad.until - sim.tick) / (SQUAD.lifetime * 24), '#C6F26A', 2);
+      }
+      if (e.kind === 'unit' && e.air > 0) {
+        // Two gold arrows upwards: hits count for more now.
+        const p = new Path2D(), ax = x + w / 2, bob = Math.sin(this.time * 22) * 1.5;
+        for (const d of [0, 6]) { p.moveTo(ax - 6, top - 4 - d + bob); p.lineTo(ax, top - 10 - d + bob); p.lineTo(ax + 6, top - 4 - d + bob); }
+        g.lineJoin = 'miter'; g.strokeStyle = INK; g.lineWidth = 5.5; g.stroke(p); g.strokeStyle = '#FFD84A'; g.lineWidth = 2.5; g.stroke(p);
       }
       drawn.push({ x: x - 1, y: top, w: w + 2, h: y - top });
       if (e.kind === 'unit' && e.delayed > 0) drawn.push(this.delayGauge(g, x + w + 2, y, (2 * e.delayed) / (e.maxHp + e.maxShield)));

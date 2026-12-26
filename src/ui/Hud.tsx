@@ -73,10 +73,11 @@ function Bar({ kind, value, max, label }: { kind: string; value: number; max: nu
 
 const ORDER_TEXT: Record<string, string> = {
   move: t('移動中'), amove: t('攻擊移動'), patrol: t('巡邏中'), attack: t('攻擊中'), hold: t('原地警戒'), gather: t('採集中'),
-  build: t('前往工地'), construct: t('施工中'), repair: t('修復中'), cast: t('施放力場牆'),
+  build: t('前往工地'), construct: t('施工中'), repair: t('修復中'), cast: t('施放力場牆'), skill: t('施放技能'),
 };
 
 function unitStatus(u: Unit, tick: number): string {
+  if (u.air > 0) return t('升空，無法行動');
   if (u.mode === 'burrowing') return t('潛地中');
   if (u.mode === 'surfacing') return t('鑽出中');
   if (u.mode === 'burrowed') return u.exposed ? t('潛地，已被敵方偵測') : u.target ? t('潛地隱形，攻擊中') : t('潛地隱形');
@@ -99,6 +100,22 @@ const ARMOR_TEXT = { light: t('輕甲'), heavy: t('重甲'), building: t('建築
 type Alias = { name: string; text?: string } | undefined;
 
 /** `side`: whose it is, for somebody who plays neither side and may look at both. */
+/** The real paper behind a unit, for whoever wants to know. Closed until somebody asks. */
+function Research({ of }: { of: NonNullable<(typeof UNITS)[Unit['type']]['research']> }): ReactElement {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="research">
+      <button data-testid="research" aria-expanded={open} onClick={() => setOpen(!open)}>{t('研究出處')}</button>
+      {open && (
+        <span className="research-card" role="note" data-testid="research-card">
+          <span>{of.plain}</span>
+          <small>{of.cite}<br />DOI {of.doi}</small>
+        </span>
+      )}
+    </span>
+  );
+}
+
 function UnitInfo({ u, mine, sunken, tick, alias, side }: { u: Unit; mine: boolean; side?: string; sunken: boolean; tick: number; alias: Alias }): ReactElement {
   const d = UNITS[u.type];
   const w = u.mode === 'siege' && d.siege ? d.siege.weapon : d.weapon;
@@ -106,7 +123,7 @@ function UnitInfo({ u, mine, sunken, tick, alias, side }: { u: Unit; mine: boole
   return (
     <>
       <div className="facts">
-        <h2>{alias?.name ?? d.name}<small>{side && `${side}${OF}`}{alias ? d.name : FACTION_NAME[d.faction]}</small></h2>
+        <h2>{alias?.name ?? d.name}<small>{side && `${side}${OF}`}{alias ? d.name : FACTION_NAME[d.faction]}</small>{d.research && <Research key={u.type} of={d.research} />}</h2>
         {d.shield > 0 && <Bar kind="shield" label={t('護盾')} value={u.shield} max={u.maxShield} />}
         {d.siege && <Bar kind={u.heat > CFL.warn || u.stun > 0 ? 'heat hot' : 'heat'} label="CFL" value={u.heat} max={CFL.max} />}
         <Bar kind={u.hp / u.maxHp > 0.3 ? 'hp' : 'hp low'} label={t('結構')} value={u.hp} max={u.maxHp} />

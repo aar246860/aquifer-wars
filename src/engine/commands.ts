@@ -3,6 +3,7 @@ import { secs } from './constants';
 import { kill } from './combat';
 import { clearRoute, formation } from './movement';
 import type { Sim } from './sim';
+import { skillReady } from './skills';
 import { castUltimate } from './ultimates';
 import { rooted, type Building, type Command, type Entity, type Order, type PlayerId, type Unit } from './types';
 
@@ -145,6 +146,16 @@ export function applyCommand(sim: Sim, cmd: Command): void {
       const score = (u: Unit) => (u.abilityCd > 0 ? -1000 : 0) + u.energy;
       const u = ready.reduce((a, b) => (score(b) > score(a) ? b : a));
       setOrder(u, { t: 'cast', x: cmd.x, y: cmd.y }, cmd.queued);
+      return;
+    }
+    case 'skill': {
+      // One per click: whoever is ready and closest to the spot.
+      const able = owned(sim, p, cmd.units).filter((u) => UNITS[u.type].skill);
+      if (able.length === 0) return;
+      const wait = (u: Unit) => (skillReady(u) && u.orders[0]?.t !== 'skill' ? 0 : 1e9 + u.abilityCd * 1e6) + (u.x - cmd.x) ** 2 + (u.y - cmd.y) ** 2;
+      const u = able.reduce((a, b) => (wait(b) < wait(a) ? b : a));
+      if (u.abilityCd > 0) { sim.notice(p, 'onCooldown'); return; }
+      setOrder(u, { t: 'skill', x: cmd.x, y: cmd.y }, cmd.queued);
       return;
     }
     case 'train': {

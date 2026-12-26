@@ -77,6 +77,21 @@ function stencil(at: Vec3, arm: number, lean: number): Solid[] {
   ];
 }
 
+/** Boring head with three threads; `f` thirds of the way from one to the next. */
+function borer(f: number): Solid[] {
+  const base: Vec3 = [14, 0, 17], tip: Vec3 = [33, 0, 9], axis: Vec3 = [0.92, 0, -0.39], up: Vec3 = [0.39, 0, 0.92];
+  const p = (t: number, a: number, r: number): Vec3 => { const q = 8.4 * (1 - t) * r, c = Math.cos(a) * q, s = Math.sin(a) * q; return [base[0] + axis[0] * t * 21 + up[0] * c, s, base[2] + axis[2] * t * 21 + up[2] * c]; };
+  return [
+    { k: 'cyl', at: [-8, 0, 12], r: 8, h: 4, c: GD, n: 14 },
+    { k: 'lathe', at: [-8, 0, 15], profile: [[4, 0], [8, 3], [9.6, 9], [8, 15], [4, 18], [0, 19]], c: '#2A9BE0', glow: true, n: 20 },
+    ...arc([-8, 0, 24], X, Y, 10, 0, Math.PI * 2, 1, 20, { c: OR }), ...arc([-8, 0, 24], Y, Z, 10, 0, Math.PI * 2, 1, 20, { c: OR }),
+    { k: 'box', at: [4, 0, 12], size: [16, 11, 9], c: GD },
+    { k: 'tube', from: [-4, 8, 19], to: [13, 6, 18], r: 1.6, c: '#6FC3E8', glow: true }, { k: 'tube', from: [-4, -8, 19], to: [13, -6, 18], r: 1.6, c: '#6FC3E8', glow: true },
+    { k: 'tube', from: [11, 0, 18.3], to: base, r: 9.6, c: OR }, { k: 'tube', from: base, to: tip, r: 7.6, r2: 0.4, c: CAP },
+    ...[0, 1, 2].flatMap((k) => Array.from({ length: 9 }, (_, i): Solid => { const a = (t: number): number => ((k + f / 3) / 3 - t) * Math.PI * 2; return { k: 'tube', from: p(i / 9, a(i / 9), 1.05), to: p((i + 1) / 9, a((i + 1) / 9), 1.05), r: 0.9, c: HOT, glow: true }; })),
+  ];
+}
+
 function ram(raise: number, strike: boolean): Solid[] {
   const top = strike ? 27 : 27 + raise;
   return [
@@ -214,6 +229,15 @@ export const UNIT_MODELS: Record<UnitType, UnitModel> = {
       { k: 'tube', from: [2, 5, 7], to: [17, 5, 7], r: 1.5, c: BK },
       ...stencil([11, 0, 17], 14, 0.7),
     ],
+  },
+  // Globe of water under pressure behind a boring head.
+  karst: {
+    half: 52,
+    body: () => [
+      { k: 'box', at: [0, 12, 0], size: [36, 7, 9], c: BK, pattern: 'tread' }, { k: 'box', at: [0, -12, 0], size: [36, 7, 9], c: BK, pattern: 'tread' },
+      { k: 'box', at: [0, 0, 3], size: [32, 17, 7], c: GR }, { k: 'box', at: [-16, 0, 5], size: [4, 14, 4], c: OR, pattern: 'hazard' },
+    ],
+    turret: borer,
   },
   // Square hydraulic ram with a grid scanner. No barrel anywhere.
   mesh: {

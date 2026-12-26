@@ -7,20 +7,23 @@ import { tremor } from './feel';
 import { PUFF } from './shaders';
 
 export type Color = readonly [number, number, number];
-export const EMBER: Color = [1, 0.36, 0.07], HOT: Color = [1, 0.72, 0.36];
+export const EMBER: Color = [1, 0.36, 0.07], HOT: Color = [1, 0.72, 0.36], WET: Color = [0.16, 0.62, 1];
+const FOAM: Color = [0.72, 0.93, 1];
 const CYAN: Color = [0.1, 1, 0.88], GOLD: Color = [1, 0.62, 0.12], LIME: Color = [0.5, 1, 0.06], PALE: Color = [0.85, 1, 0.45], AMBER: Color = [1, 0.5, 0.04], RED: Color = [1, 0.12, 0.05], GREEN: Color = [0.08, 1, 0.5], VIOLET: Color = [0.5, 0.2, 1];
 /** Light of a faction, and what goes with it. */
 export const TINT: Record<FactionId, readonly [Color, Color]> = { analyticals: [CYAN, GOLD], numerics: [EMBER, HOT], agents: [LIME, PALE], stochastics: [GREEN, VIOLET] };
 const TAU = Math.PI * 2;
 
 interface Glow { x: number; y: number; z: number; reach: number; color: Color; power: number; life: number; max: number }
-interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; color: Color; fall: number; point: boolean }
+interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; color: Color; fall: number; point: boolean; /** A clod that turns over as it flies: how fast. */ rock?: number; /** A drop: a short streak in its own colour. */ wet?: boolean }
 interface Smoke { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; seed: number; tone: number }
 interface Flare { x: number; y: number; size: number; color: Color; life: number; max: number }
 interface Ring { x: number; y: number; from: number; to: number; color: Color; life: number; max: number }
 /** `stream` bends like a streamline, its `image` is broken, `points` and `ray` run straight, `wild` hits nothing. */
 type BeamKind = 'stream' | 'image' | 'points' | 'ray' | 'wild';
 interface Beam { kind: BeamKind; x0: number; y0: number; x1: number; y1: number; bow: number; color: Color; life: number; max: number }
+/** Column of water that shoots up, stands for a moment and falls together. */
+interface Jet { x: number; y: number; high: number; life: number; max: number; seed: number }
 interface Row { x0: number; y0: number; x1: number; y1: number; life: number; max: number; seed: number }
 
 export const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -43,16 +46,24 @@ export class Action {
   private beams: Beam[] = [];
   private rings: Ring[] = [];
   private rows: Row[] = [];
+  private jets: Jet[] = [];
+  /** Water left on the ground, which dries up. */
+  pools: { x: number; y: number; r: number; seed: number; life: number; max: number }[] = [];
   private blow = { at: -9, strength: 0, angle: 0 };
   private shots = 0;
+  private viewer: PlayerId = 0;
 
   constructor(private readonly calm: () => boolean) {}
 
   /** How far the camera is off its place after a heavy blow. */
   get offset(): [number, number] { return this.calm() ? [0, 0] : tremor(this.time - this.blow.at, this.blow.strength, this.blow.angle); }
 
+  /** True where a fountain stands in front of somebody. */
+  hides(x: number, y: number): boolean { return this.jets.some((j) => Math.abs(x - j.x) < 52 && y < j.y + 6 && y > j.y - 125); }
+
   /** Reads one tick of events. Fights in the fog stay dark. */
   consume(sim: Sim, viewer: PlayerId): void {
+    this.viewer = viewer;
     const seen = (x: number, y: number): boolean => sim.fog[viewer].visibleAt(x, y);
     for (const ev of sim.events) if ('x' in ev ? seen(ev.x, ev.y) : 'x0' in ev ? seen(ev.x0, ev.y0) || seen(ev.x1, ev.y1) : false) this.event(sim, ev, seen);
   }
@@ -74,6 +85,7 @@ export class Action {
       }
       case 'hit':
         this.struck.set(ev.id, this.time);
+        if (ev.air) { this.ring(ev.x, ev.y - 40, 6, 30, GOLD, 0.24); this.flares.push({ x: ev.x, y: ev.y - 40, size: 26, color: GOLD, life: 0.09, max: 0.09 }); }
         if (ev.shield) { this.flash(ev.x, ev.y, 14, 70, CYAN, 2.4, 0.16); this.ring(ev.x, ev.y - 8, 10, 22, CYAN, 0.2); } else { this.spray(ev.x, ev.y, 9, rnd(0, TAU), 1.4, 5, 150, HOT); this.flash(ev.x, ev.y, 12, 80, EMBER, 2.2, 0.1); }
         break;
       case 'splash':
@@ -126,6 +138,24 @@ export class Action {
       case 'complete': this.ring(ev.x, ev.y, 20, 84, [0.9, 0.95, 1], 0.5); this.flash(ev.x, ev.y, 40, 200, HOT, 4, 0.3); break;
       case 'compact': this.cloud(ev.x + rnd(-34, 34), ev.y + rnd(20, 40), 0, 1, 8, 0, 0, 0.1); this.spray(ev.x + rnd(-30, 30), ev.y + rnd(-10, 30), 4, 0, Math.PI, 5, 120, EMBER); this.flash(ev.x, ev.y, 20, 150, EMBER, 2.5, 0.2); break;
       case 'recompile': this.spray(ev.x, ev.y, 20, 0, Math.PI, 6, 80, EMBER); break;
+      case 'skill': { const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x), x = ev.x + Math.cos(a) * 26, y = ev.y + Math.sin(a) * 26; this.flash(x, y, 10, 150, WET, 6, 0.3); this.spray(x, y, 4, a + Math.PI, 0.9, 14, 200, HOT); this.cloud(x, y, 2, 5, 10, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.12); this.shake(1.6, a); break; }
+      case 'erupt': {
+        const { x, y } = ev;
+        this.jets.push({ x, y, high: 104, life: 0.8, max: 0.8, seed: Math.random() * 9 });
+        this.flash(x, y, 60, 260, WET, 3.2, 0.5);
+        this.pools.push({ x, y, r: 46, seed: Math.random() * 99, life: 7, max: 7 });
+        this.ring(x, y, 14, 88, ev.owner === this.viewer ? WET : RED, 0.3);
+        // Clods of earth fly highest, water rains down after them, and dust rolls outwards.
+        for (let i = 0; i < 22; i++) { const a = rnd(0, TAU), v = rnd(30, 170); this.chunk(x + Math.cos(a) * 14, y + Math.sin(a) * 10, Math.cos(a) * v, Math.sin(a) * v * 0.8, rnd(150, 330)); }
+        for (let i = 0; i < 60; i++) { const a = rnd(0, TAU), v = rnd(30, 190); this.drop(x + Math.cos(a) * 8, y + Math.sin(a) * 6, rnd(2, 20), Math.cos(a) * v, Math.sin(a) * v * 0.8, rnd(120, 330)); }
+        // The crown around the foot.
+        for (let i = 0; i < 30; i++) { const a = (i / 30) * TAU, v = rnd(130, 210); this.drop(x + Math.cos(a) * 16, y + Math.sin(a) * 12, 2, Math.cos(a) * v, Math.sin(a) * v * 0.8, rnd(70, 130)); }
+        for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; this.cloud(x + Math.cos(a) * 26, y + Math.sin(a) * 20, 0, 1, 12, Math.cos(a) * 95, Math.sin(a) * 75, 0.14); }
+        this.decals.push(x, y, 40, 85 + Math.random() * 0.99);
+        this.shake(Math.min(6, 3.6 + ev.hits * 0.5), -Math.PI / 2);
+        break;
+      }
+      case 'land': this.cloud(ev.x, ev.y, 0, ev.heavy ? 5 : 3, ev.heavy ? 10 : 7, rnd(-30, 30), rnd(-20, 20), 0.14); this.spray(ev.x, ev.y, 2, rnd(0, TAU), Math.PI, ev.heavy ? 9 : 5, 120, FOAM); this.ring(ev.x, ev.y, 6, ev.heavy ? 40 : 28, FOAM, 0.22); if (ev.heavy) this.shake(1.4, Math.PI / 2); break;
       case 'wall': this.ring(ev.x, ev.y, 10, 70, CYAN, 0.35); this.flash(ev.x, ev.y, 24, 200, CYAN, 5, 0.35); break;
       case 'wallHit': this.spray(ev.x, ev.y, 18, 0, Math.PI, 8, 130, CYAN); this.flash(ev.x, ev.y, 20, 80, CYAN, 2.6, 0.12); break;
       case 'wallDown': this.spray(ev.x, ev.y, 16, 0, Math.PI, 18, 140, CYAN); this.flash(ev.x, ev.y, 20, 120, CYAN, 4, 0.25); break;
@@ -167,6 +197,9 @@ export class Action {
   private ring(x: number, y: number, from: number, to: number, color: Color, life: number): void { this.rings.push({ x, y, from, to, color, life, max: life }); }
   /** A square data point, or a drop. */
   private mote(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: Color, fall: number): void { this.sparks.push({ x, y, z, vx, vy, vz, life, max: life, size: rnd(1.5, 2.4), color, fall, point: true }); }
+  private drop(x: number, y: number, z: number, vx: number, vy: number, vz: number): void { const life = rnd(0.55, 1.05), b = rnd(0.5, 1); this.sparks.push({ x, y, z, vx, vy, vz, life, max: life, size: rnd(1.6, 3.4), color: [0.35 * b, 0.8 * b, 1.15 * b], fall: 620, point: false, wet: true }); }
+  /** A clod of earth. */
+  private chunk(x: number, y: number, vx: number, vy: number, vz: number): void { const life = rnd(0.6, 1.1), dark = rnd(0.05, 0.13); this.sparks.push({ x, y, z: 4, vx, vy, vz, life, max: life, size: rnd(3, 8), color: [dark * 2.2, dark * 1.5, dark], fall: 560, point: true, rock: rnd(-14, 14) }); }
   private travel(x0: number, y0: number, x1: number, y1: number, n: number, a: Color, b: Color): void { for (let i = 0; i < n; i++) { const life = rnd(0.35, 0.6); this.mote(x0 + rnd(-6, 6), y0 + rnd(-6, 6), 8, (x1 - x0) / life, (y1 - y0) / life, 0, life, i % 3 ? a : b, 0); } }
 
   spray(x: number, y: number, z: number, angle: number, cone: number, n: number, speed: number, color: Color, size = 1.1): void {
@@ -182,7 +215,7 @@ export class Action {
   update(dt: number): void {
     this.time += dt; this.dt = dt;
     const alive = <T extends { life: number }>(list: T[], most: number): T[] => { const left = list.filter((p) => (p.life -= dt) > 0); return left.length > most ? left.slice(left.length - most) : left; };
-    this.glows = alive(this.glows, 28); this.sparks = alive(this.sparks, 700); this.smoke = alive(this.smoke, 140); this.flares = alive(this.flares, 60); this.beams = alive(this.beams, 80); this.rings = alive(this.rings, 40); this.rows = alive(this.rows, 30);
+    this.glows = alive(this.glows, 28); this.sparks = alive(this.sparks, 700); this.smoke = alive(this.smoke, 140); this.flares = alive(this.flares, 60); this.beams = alive(this.beams, 80); this.rings = alive(this.rings, 40); this.rows = alive(this.rows, 30); this.jets = alive(this.jets, 12); this.pools = alive(this.pools, 14);
     for (const p of this.sparks) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= p.fall * dt;
       if (p.fall > 100) { const k = Math.exp(-2.6 * dt); p.vx *= k; p.vy *= k; }
@@ -201,15 +234,33 @@ export class Action {
       for (const l of lights) { const d = Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z), f = Math.max(0, 1 - d / l.reach) ** 2 * 0.05; if (f > 0) for (let i = 0; i < 3; i++) c[i] += l.color[i] * f * (0.4 + p.tone); }
       puffs.push(p.x, p.y - p.z * LIFT, size, 0, size, PUFF.smoke, 1 - k, p.seed, c[0], c[1], c[2], Math.min(1, k * 1.8) * Math.min(1, (p.max - p.life) * 9) * 0.5);
     }
+    for (const j of this.jets) this.fountain(puffs, j);
     for (const r of this.rows) this.splinters(puffs, r);
     for (const b of this.beams) this.stream(puffs, b);
     for (const p of this.sparks) {
       const k = p.life / p.max, l = 0.016, y = p.y - p.z * LIFT;
-      if (p.point) puffs.push(p.x, y, p.size, 0, p.size, PUFF.point, 0, 0, ...p.color, Math.min(1, k * 2.4));
+      if (p.rock !== undefined) { const a = p.rock * (p.max - p.life), s = p.size; puffs.push(p.x, y, Math.cos(a) * s, Math.sin(a) * s, s * 0.8, PUFF.shard, 0, 0, ...p.color, Math.min(1, k * 4)); }
+      else if (p.wet) puffs.push(p.x, y, p.vx * 0.022 + 0.01, (p.vy - p.vz * LIFT) * 0.022, p.size, PUFF.streak, 0, 0, ...p.color, Math.min(1, k * 2.5));
+      else if (p.point) puffs.push(p.x, y, p.size, 0, p.size, PUFF.point, 0, 0, ...p.color, Math.min(1, k * 2.4));
       else puffs.push(p.x, y, p.vx * l, (p.vy - p.vz * LIFT) * l, p.size, PUFF.streak, 0, 0, p.color[0] * 2.4, p.color[1] * (0.6 + 1.6 * k), p.color[2] * (0.4 + 1.6 * k), Math.min(1, k * 2));
     }
     for (const r of this.rings) { const k = r.life / r.max, s = r.from + (r.to - r.from) * (1 - k ** 2); puffs.push(r.x, r.y, s, 0, s, PUFF.ring, Math.min(0.4, 3.4 / s), 0, ...r.color, 1.3 * k); }
     for (const f of this.flares) { const k = f.life / f.max, s = f.size * (1.25 - 0.4 * k); puffs.push(f.x, f.y, s, 0, s, PUFF.flash, 0, 0, f.color[0], f.color[1], f.color[2], 2.6 * k); }
+  }
+
+  /** Bright core, three ragged streams around it, and foam that opens like a crown at the top. */
+  private fountain(puffs: number[], j: Jet): void {
+    const t = 1 - j.life / j.max, up = 1 - (1 - Math.min(1, t / 0.16)) ** 3, down = Math.max(0, (t - 0.5) / 0.5) ** 1.6, h = j.high * up * (1 - down), a = Math.min(1, (1 - t) * 2.4), thin = 1 - 0.55 * down;
+    if (h < 2) return;
+    // Heavy blue water, dense at the foot and torn at the top, between bright edges that lean outwards.
+    for (let i = 0; i < 16; i++) {
+      const k = (i / 16 + t * 1.3) % 1, side = i % 2 ? 1 : -1, wave = Math.abs(Math.sin(j.seed + i * 2.4 + t * 9)), wide = 5 + 15 * k * k, size = (9 + 9 * (1 - k) ** 2) * thin;
+      puffs.push(j.x + side * wide * wave, j.y - h * k * 0.92, size, 0, size * 1.5, PUFF.smoke, 0.08 + 0.5 * t + 0.25 * k, (j.seed + i * 0.137) % 1, 0.05 + 0.1 * k, 0.24 + 0.22 * k, 0.5 + 0.2 * k, a * 0.95);
+    }
+    const stream = (lean: number, high: number, w: number, b: number): void => { const n = 7; for (let i = 0; i < n; i++) { const p = i / n, q = (i + 1) / n, at = (v: number): number => lean * v * v + Math.sin(j.seed * 3 + v * 7 + t * 22 + lean) * 2.6 * v, up = (v: number): number => h * high * (1 - (1 - v) ** 1.7); puffs.push(j.x + (at(p) + at(q)) / 2, j.y - (up(p) + up(q)) / 2, (at(q) - at(p)) / 2, -(up(q) - up(p)) / 2 * 1.15 - 0.5, w * thin * (1 - 0.7 * q), PUFF.streak, 0, 0, 0.3, 0.75, 1.1, b * a); } };
+    for (const [lean, high, w] of [[-62, 0.42, 6], [64, 0.4, 6], [-44, 0.62, 7], [46, 0.58, 7], [-27, 0.8, 7], [29, 0.78, 7], [-11, 0.95, 7], [13, 0.97, 7], [1, 1.04, 9]]) stream(lean, high, w, 0.85);
+    // White water where it breaks out.
+    for (let i = 0; i < 7; i++) { const q = (i / 7) * TAU + j.seed, r = 17 + 16 * t; puffs.push(j.x + Math.cos(q) * r, j.y + Math.sin(q) * r * 0.7, 9, 0, 7, PUFF.smoke, 0.2 + 0.7 * t, (i * 0.21 + j.seed) % 1, 0.42, 0.6, 0.72, a * 0.8); }
   }
 
   /** Crystals that break out of the ground one after the other. */

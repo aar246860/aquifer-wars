@@ -517,6 +517,26 @@ export class GameAudio {
         if (ev.shield) play('shield', 70, ev.x, ev.y, 0.25, (d, p) => this.tone(d, { type: 'sine', from: 1500, to: 2100, dur: 0.09, gain: 0.4 }, p));
         else if (sim.buildings.has(ev.id)) play('dent', 90, ev.x, ev.y, 0.4, (d, p) => { this.noise(d, { filter: 'lowpass', from: 700, to: 130, dur: 0.1, gain: 0.9 }, p); this.tone(d, { type: 'triangle', from: 130, to: 60, dur: 0.1, gain: 0.5 }, p); });
         break;
+      case 'skill':
+        // The head bites, and pressure builds up behind it.
+        play('skill', 120, ev.x, ev.y, 0.75, (d, p) => {
+          this.tone(d, { type: 'sawtooth', from: 62, to: 190, dur: 0.42, gain: 0.32 }, p);
+          this.noise(d, { filter: 'bandpass', from: 320, to: 1700, dur: 0.45, gain: 0.6, q: 1.6 }, p);
+          this.noise(d, { filter: 'lowpass', from: 260, to: 90, dur: 0.75, gain: 0.8 }, p);
+        });
+        break;
+      case 'erupt':
+        // Thump, burst, and the water that comes down again; a rising call when several fly.
+        play('erupt', 120, ev.x, ev.y, 1, (d, p) => {
+          this.tone(d, { type: 'sine', from: 112, to: 30, dur: 0.5, gain: 1 }, p);
+          this.noise(d, { filter: 'bandpass', from: 420, to: 3600, dur: 0.34, gain: 0.9, q: 0.8 }, p);
+          this.noise(d, { filter: 'highpass', from: 2600, to: 1200, dur: 0.95, gain: 0.22 }, p);
+          if (ev.hits > 2) [392, 587, 880].forEach((f, i) => this.tone(d, { type: 'triangle', from: f, to: f * 1.02, dur: 0.16, gain: 0.26, delay: 0.05 + i * 0.055 }));
+        });
+        break;
+      case 'land':
+        play('land', 70, ev.x, ev.y, ev.heavy ? 0.6 : 0.35, (d, p) => { this.tone(d, { type: 'sine', from: ev.heavy ? 88 : 150, to: 40, dur: 0.18, gain: 0.8 }, p); this.noise(d, { filter: 'lowpass', from: 900, to: 120, dur: 0.16, gain: 0.6 }, p); });
+        break;
       case 'splash':
         play('splash', 50, ev.x, ev.y, 0.9, (d, p) => { this.noise(d, { filter: 'lowpass', from: 2200, to: 80, dur: 0.5, gain: 1 }, p); this.tone(d, { type: 'sine', from: 90, to: 30, dur: 0.42, gain: 0.9 }, p); });
         break;

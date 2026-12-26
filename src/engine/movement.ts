@@ -20,7 +20,7 @@ export function turnTo(from: number, to: number, rate: number): number {
 }
 
 /** Workers on a mining trip pass through other units, so a mineral line never jams. Over a burrowed unit everybody walks. */
-const passesThrough = (u: Unit): boolean => u.mode === 'burrowed' || u.orders[0]?.t === 'gather';
+const passesThrough = (u: Unit): boolean => u.mode === 'burrowed' || u.air > 0 || u.orders[0]?.t === 'gather';
 
 export function clearRoute(u: Unit): void {
   u.route = null;

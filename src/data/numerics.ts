@@ -22,7 +22,7 @@ export const NUMERIC_BUILDINGS: readonly BuildingDef[] = [
   {
     id: 'fvm', faction: 'numerics', name: '有限體積重工', role: 'barracks',
     data: 150, compute: 0, buildTime: 32, hp: 800, shield: 0, bandwidth: 0, w: 3, h: 3, sight: 8,
-    produces: ['upwind', 'mesh'], requires: ['server'], needsField: false, selfBuild: false, hotkey: 'G',
+    produces: ['upwind', 'mesh', 'karst'], requires: ['server'], needsField: false, selfBuild: false, hotkey: 'G',
     blurb: '兵營。生產迎風差分步兵與加密網格攻城車。',
   },
   {
@@ -62,6 +62,15 @@ export const NUMERIC_UNITS: readonly UnitDef[] = [
         splash: [{ radius: 0.6, share: 1 }, { radius: 1.1, share: 0.5 }, { radius: 1.6, share: 0.25 }],
       },
     },
+  },
+  {
+    id: 'karst', faction: 'numerics', name: '湧水鑽機', role: 'tactical',
+    data: 110, compute: 50, bandwidth: 2, buildTime: 24, hp: 170, shield: 0, armor: 'heavy',
+    weapon: { damage: 16, type: 'normal', range: 1.3, cooldown: 1.1, delivery: 'tool' },
+    speed: 2.6, sight: 8, radius: 14, turretRate: 0.4, mechanical: true, hotkey: 'F', requires: ['refinery'],
+    blurb: '高壓地下水沿地面衝向目標後湧出，使整群敵軍升空 1 秒。', counter: '剋制密集陣形與潛伏者；看到地面發光就散開可破解',
+    skill: { kind: 'karst', name: '湧水衝擊', text: '水壓從地下衝向目標，湧出時使敵軍升空 1 秒；空中無法行動，受到的傷害 +50%。', cooldown: 11, range: 8, radius: 1.6, damage: 30 },
+    research: { cite: 'Gochenour et al. (2024), Water Resources Research', doi: '10.1029/2022WR034293', plain: '地下水壓升高時，上方的地面也會升高一點點。' },
   },
 ];
 

@@ -11,6 +11,7 @@ import { DT, MAP_H, MAP_W, TICK_RATE, TILE, WORLD_H, WORLD_W } from '../engine/c
 import { wallTiles } from '../engine/behavior';
 import { Sim } from '../engine/sim';
 import { repairable } from '../engine/commands';
+import { skillReady } from '../engine/skills';
 import { ultimateProblem } from '../engine/ultimates';
 import type { AnyEntity, Building, Command, Notice, PlayerId, Resource, SimEvent, Stats, Unit } from '../engine/types';
 import { Fog } from '../map/fog';
@@ -40,7 +41,7 @@ import { NEXT, fill, t } from '../i18n';
 export type Phase = 'menu' | 'playing' | 'over';
 export type CursorMode =
   | { m: 'none' }
-  | { m: 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast' | 'ultimate' }
+  | { m: 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast' | 'skill' | 'ultimate' }
   | { m: 'build'; type: BuildingType };
 
 /** The cover, or the choice of sides behind it. */
@@ -108,6 +109,10 @@ const HALL_HITSTOP = 0.12;
 const PORTRAIT_MS = 30;
 /** Shorter freeze at the launch of an ultimate on screen. Only picture and clock hold; the simulation just waits. */
 const CAST_HITSTOP = 0.06;
+/** The same for a skill that has caught several at once, and ms until the next one may do it again. */
+const SKILL_HITSTOP = 0.07, HITSTOP_REST = 650;
+/** Seconds from the burst to that moment: whoever is caught has just left the ground by then. */
+const SKILL_LEAD = 0.13;
 /** ms for which an advice after a refusal stays, and between two looks at what the guide says. */
 const HELP_FOR = 9000, ADVICE_EVERY = 250;
 /** ms for which the finished guide is still shown. */
@@ -134,7 +139,7 @@ const explain = (code: Notice, faction: FactionId): string => fill(NOTICE_TEXT[c
 const HINT: Record<string, string> = {
   move: t('移動：左鍵指定目的地'), amove: t('攻擊移動：左鍵指定目的地或敵人'), patrol: t('巡邏：左鍵指定折返點'),
   gather: t('採集：左鍵指定資源'), repair: t('修復：左鍵指定機械單位或建築'), rally: t('集結點：左鍵指定位置'),
-  cast: t('邊界力場牆：左鍵指定位置'), ultimate: t('王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消'), build: t('建造：左鍵放置，右鍵或 Esc 取消'),
+  cast: t('邊界力場牆：左鍵指定位置'), skill: t('技能：左鍵指定位置，右鍵或 Esc 取消'), ultimate: t('王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消'), build: t('建造：左鍵放置，右鍵或 Esc 取消'),
 };
 
 export class Game {
@@ -166,6 +171,8 @@ export class Game {
   /** Where there was fighting or an alarm last, for whoever watches. */
   private scene: { x: number; y: number } | null = null;
   private lesson: Lesson | null = null;
+  private heldAt = 0;
+  private holdIn = 0;
   /** Open from its menu to the way back; its missions run in the same shell as a match. */
   campaign: Campaign | null = null;
   seed: number;
@@ -602,6 +609,7 @@ export class Game {
     this.audio.music(this.screening ? null : this.phase === 'menu' ? 'theme' : this.phase === 'playing' ? this.sim.players[ME].faction : null, !this.paused);
     let fxDt = this.paused ? 0 : dt;
     if (running) {
+      if (this.holdIn > 0 && this.freeze <= 0 && (this.holdIn -= dt) <= 0) this.freeze = SKILL_HITSTOP;
       if (this.freeze > 0) {
         this.freeze -= dt;
         fxDt = 0;
@@ -665,6 +673,7 @@ export class Game {
       else if (ev.e === 'subside') this.warnOfSubsidence(ev.x, ev.y);
       else if (ev.e === 'placed' && ev.owner === ME && present) this.audio.place();
       else if (ev.e === 'death' && ev.building && BUILDINGS[ev.building].role === 'hall' && present) this.freeze = HALL_HITSTOP;
+      else if (ev.e === 'erupt' && ev.hits > 1 && present) this.hold(ev.x, ev.y);
       else if (ev.e === 'ultimate') this.announce(ev.owner, ev.faction, ev.x, ev.y, present);
     }
     if (present) {
@@ -736,6 +745,14 @@ export class Game {
     g.setTransform(scale, 0, 0, scale, (m.x - camX) * scale, (m.y - camY) * scale);
     cased(g, p, '#FFE27A', 3, 1);
     g.restore();
+  }
+
+  /** The picture holds its breath for a moment when a skill lands well in sight. */
+  private hold(x: number, y: number): void {
+    const { camX, camY, w, h } = this.view(), now = performance.now();
+    if (now - this.heldAt < HITSTOP_REST || this.calm?.matches || !this.seen.fog[ME].visibleAt(x, y) || x < camX || x > camX + w || y < camY || y > camY + h) return;
+    this.heldAt = now;
+    this.holdIn = SKILL_LEAD;
   }
 
   /** Both sides hear of a launch; where it lands is told only when the spot is in sight. */
@@ -1059,7 +1076,7 @@ export class Game {
         if (b) this.setRally(b, x, y, e);
         break;
       }
-      case 'cast': this.feedback(x, y, 'gather'); this.issue({ c: 'cast', player: ME, units, x, y, queued }); break;
+      case 'cast': case 'skill': this.feedback(x, y, mode.m === 'cast' ? 'gather' : 'attack'); this.issue({ c: mode.m, player: ME, units, x, y, queued }); break;
       case 'ultimate': {
         const problem = ultimateProblem(sim, ME) ?? (sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED ? 'unexplored' : null);
         if (problem) { this.showNotice(NOTICE_TEXT[problem]); return; }
@@ -1217,8 +1234,14 @@ export class Game {
       const wall = c && UNITS[c.type].wall;
       if (c && wall) casting = { x, y, tiles: wallTiles(c.x, c.y, x, y, wall.tiles), inRange: Math.hypot(c.x - x, c.y - y) <= wall.castRange * TILE };
     }
+    let aiming: View['aiming'] = null;
+    if (this.mouse.over && this.mode.m === 'skill') {
+      // The one that would go: ready, and closest to the pointer.
+      const able = this.ownUnits().filter((u) => UNITS[u.type].skill), far = (u: Unit): number => (skillReady(u) ? 0 : 1e9) + Math.hypot(u.x - x, u.y - y), u = able.length > 0 ? able.reduce((a, b) => (far(b) < far(a) ? b : a)) : null, s = u && UNITS[u.type].skill;
+      if (u && s) aiming = { from: { x: u.x, y: u.y }, x, y, range: s.range * TILE, radius: s.radius * TILE, ready: skillReady(u) };
+    }
     const striking = this.mouse.over && this.mode.m === 'ultimate' ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
-    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, resource: this.resourceId, feel: this.feel, boxed: this.boxing ? new Set(this.inBox(this.box()!)) : undefined, drag: this.box(), placing, casting, striking };
+    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, resource: this.resourceId, feel: this.feel, boxed: this.boxing ? new Set(this.inBox(this.box()!)) : undefined, drag: this.box(), placing, casting, aiming, striking };
   }
 
   private updateHover(): void {

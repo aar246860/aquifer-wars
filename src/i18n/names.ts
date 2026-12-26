@@ -8,8 +8,8 @@ import { english } from './index';
  * The tables of src/data as the interface shows them. In Chinese they are the very same objects; in English they are copies with other words.
  * The rules, the computer player and the renderer keep reading src/data. Whatever puts a name on the screen reads this file.
  */
-const WORDS = ['name', 'short', 'blurb', 'counter', 'text'];
-export const inEnglish = <T extends object>(d: T): T => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, WORDS.includes(k) && typeof v === 'string' ? DATA[v] ?? v : v])) as T;
+const WORDS = ['name', 'short', 'blurb', 'counter', 'text', 'plain'], PARTS = ['skill', 'research'];
+export const inEnglish = <T extends object>(d: T): T => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, WORDS.includes(k) && typeof v === 'string' ? DATA[v] ?? v : PARTS.includes(k) && v ? inEnglish(v as object) : v])) as T;
 const words = <T extends Record<string, object>>(table: T): T => (english ? Object.fromEntries(Object.entries(table).map(([k, d]) => [k, inEnglish(d)])) as T : table);
 const names = <T extends Record<string, string>>(table: T): T => (english ? Object.fromEntries(Object.entries(table).map(([k, v]) => [k, DATA[v] ?? v])) as T : table);
 

@@ -1,4 +1,4 @@
-import { ARMOR_MATRIX, BUILDINGS, CFL, ENKF, NOISE, SHIELD, THM, UNITS, type DamageType, type WeaponDef } from '../data';
+import { AIRBORNE, ARMOR_MATRIX, BUILDINGS, CFL, ENKF, NOISE, SHIELD, THM, UNITS, type DamageType, type WeaponDef } from '../data';
 import { distill, startRunaway } from './agents';
 import { DT, TILE, secs } from './constants';
 import { steer, turnTo, wrapAngle } from './movement';
@@ -17,6 +17,7 @@ export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageT
   if (target.kind === 'unit') {
     const d = UNITS[target.type];
     armor = d.armor;
+    if (target.air > 0) dmg *= AIRBORNE.bonus;
     if (target.mode === 'implicit' && d.implicit) dmg *= d.implicit.damageFactor;
   }
   if (target.kind === 'unit') dmg -= bufferDamage(sim, target, dmg, ARMOR_MATRIX[type][armor]);
@@ -28,7 +29,7 @@ export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageT
   target.hp -= hull;
   target.lastCombat = sim.tick;
   sim.players[by].stats.damage += absorbed + hull;
-  sim.events.push({ e: 'hit', x: target.x, y: target.y, id: target.id, shield: hull === 0, amount: absorbed + hull });
+  sim.events.push({ e: 'hit', x: target.x, y: target.y, id: target.id, shield: hull === 0, amount: absorbed + hull, ...(target.kind === 'unit' && target.air > 0 ? { air: true } : {}) });
   if (target.kind === 'building' || UNITS[target.type].role === 'worker') {
     sim.events.push({ e: 'attacked', owner: target.owner, x: target.x, y: target.y, building: target.kind === 'building' });
   }
@@ -98,6 +99,9 @@ function wallOnSegment(sim: Sim, shooter: PlayerId, x0: number, y0: number, x1: 
   }
   return null;
 }
+
+/** Where an enemy wall stops something that runs along the ground. */
+export const blockedAt = wallOnSegment;
 
 function hitWall(sim: Sim, hit: { wall: Wall; x: number; y: number }, damage: number): void {
   hit.wall.hp -= damage;

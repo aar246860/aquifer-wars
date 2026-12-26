@@ -6,7 +6,7 @@ import type { CursorMode } from './game';
 import { LIST, NEXT, t } from '../i18n';
 
 export type Stance = 'siege' | 'implicit' | 'burrow';
-export type AimMode = 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast';
+export type AimMode = 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast' | 'skill';
 export type CardAction =
   | { a: 'aim'; mode: AimMode }
   | { a: 'order'; c: 'stop' | 'hold' }
@@ -127,6 +127,12 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
     combat.push(glyph('wall', t('邊界力場牆'), 'F', 'wall', { a: 'aim', mode: 'cast' },
       t('生成 {0} 格力場，阻擋行軍並吸收砲火，持續 {1} 秒。', w.tiles, w.duration),
       { active: mode.m === 'cast', poor: !ready, extra: !ready && wait > 0 ? t('能量 {0}，冷卻 {1} 秒（剩 {2} 秒）', w.energy, w.cooldown, wait) : t('能量 {0}，冷卻 {1} 秒', w.energy, w.cooldown), ...(wait > 0 ? { cooling: { seconds: wait, share: Math.min(1, ticks / (w.cooldown * 24)) } } : {}) }));
+  }
+  const adepts = units.filter((u) => UNITS[u.type].skill);
+  if (adepts.length > 0) {
+    const s = UNITS[adepts[0].type].skill!, ticks = Math.min(...adepts.map((u) => u.abilityCd)), wait = Math.ceil(ticks / 24);
+    combat.push(glyph('skill', s.name, 'T', 'surface', { a: 'aim', mode: 'skill' }, s.text,
+      { active: mode.m === 'skill', poor: ticks > 0, extra: wait > 0 ? t('射程 {0} 格，冷卻 {1} 秒（剩 {2} 秒）', s.range, s.cooldown, wait) : t('射程 {0} 格，冷卻 {1} 秒', s.range, s.cooldown), ...(wait > 0 ? { cooling: { seconds: wait, share: Math.min(1, ticks / (s.cooldown * 24)) } } : {}) }));
   }
   if (guns.length > 0) {
     const down = guns.every((u) => u.mode === 'siege' || u.mode === 'deploying');

@@ -80,6 +80,17 @@ void main() {
   oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * 1.06, 1.), body), all); oN = vec4(vec3(n, sqrt(max(0., 1. - dot(n, n)))) * .5 + .5, all); oE = vec4((e * f.y + vec3(1., .97, .9) * f.x * .9) * body + side * (1. - body), all); oM = vec4(b.b * body, s.b, (s.g * 127.5 + f.z) / 85., all);
 }`;
 
+/** Whoever is in the air, once more above water and smoke: the sun, the sky, their own lamps and a bright line around them. */
+export const FLY_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; flat in float up; uniform sampler2DArray A, B, E; layout(location=0) out vec4 o; layout(location=1) out vec4 glow;
+float cover(vec3 p) { return any(lessThan(p.xy, r.xy)) || any(greaterThan(p.xy, r.zw)) ? 0. : texture(A, p).a; }
+void main() {
+  vec4 a = texture(A, t); float c = cover(t), rim = 0.; vec2 d = 3.6 / vec2(textureSize(A, 0).xy);
+  if (c < .95) rim = max(max(cover(t + vec3(d.x, 0., 0.)), cover(t - vec3(d.x, 0., 0.))), max(cover(t + vec3(0., d.y, 0.)), cover(t - vec3(0., d.y, 0.))));
+  float all = max(c, rim); if (all < .05) discard;
+  vec4 b = texture(B, t); vec2 n = (b.xy * 255. - 128.) / 127.; vec3 m = vec3(n, sqrt(max(0., 1. - dot(n, n)))), e = texture(E, t).rgb; e *= e * (e * .305 + .682) + .0125;
+  vec3 s = a.rgb * (vec3(.42, .48, .6) + vec3(1.9, 1.62, 1.26) * max(dot(m, vec3(${SUN.join(',')})), 0.) + vec3(.1, .5, .95) * max(-m.y * -1., 0.) * .6) + e * f.y * 1.2 + vec3(1., .97, .9) * f.x * .5, line = k.y > 1.5 ? vec3(1.9, .16, .09) : vec3(.5, 1.6, 1.15);
+  o = vec4(mix(line, s, c), 1.) * all; glow = vec4(mix(line * .5, e, c), 1.) * all; }`;
+
 export const LIGHT_FS = `${HEAD}in vec2 t; uniform sampler2D A, N, E, M; uniform vec4 view; uniform float lift; uniform int count; uniform vec4 P[${MAX_LIGHTS}]; uniform vec3 K[${MAX_LIGHTS}]; uniform vec4 wave;
 layout(location=0) out vec4 o; layout(location=1) out vec4 glow;
 const vec3 SUN = vec3(${SUN.join(',')}), EYE = vec3(0., .5736, .8192);

@@ -155,5 +155,43 @@ function buildSlice(): Sim {
   return sim;
 }
 
-export const SCENARIOS: Record<'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
+/**
+ * A tight group of black boxes walks into three drill rigs with their guns behind them, opened with `?scenario=karst`.
+ */
+function buildKarst(faction: FactionId): Sim {
+  // Played from the other side the same rigs are the enemy.
+  if (faction !== 'numerics') return buildKarstFoe();
+  const sim = new Sim({ seed: 71, factions: ['numerics', 'agents'] });
+  const at = (t: number): number => t * TILE;
+  const line = (owner: 0 | 1, type: Unit['type'], n: number, x: number, y: number, dx: number, dy: number): Unit[] =>
+    Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x) + (i % 2) * dx, at(y) + i * dy));
+  const rigs = line(0, 'karst', 3, 15.6, 24, -14, 62), guns = line(0, 'mesh', 2, 13.2, 24.2, 0, 96);
+  line(0, 'upwind', 6, 16.9, 23.2, -34, 30);
+  const foes = [...line(1, 'blackbox', 8, 22.3, 23.6, 34, 19), ...line(1, 'pinn', 1, 24.2, 25.6, 0, 0), ...line(1, 'theis', 4, 23, 28.4, 30, 22)];
+  for (const u of foes) u.facing = u.turret = Math.PI;
+  sim.issue({ c: 'toggleMode', player: 0, units: guns.map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 0, units: rigs.map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: foes.map((u) => u.id) });
+  Object.assign(sim.players[0], { data: 400, compute: 300 });
+  sim.fog[0].reveal(at(20), at(26), 18);
+  for (let i = 0; i < 30; i++) sim.step();
+  return sim;
+}
+
+function buildKarstFoe(): Sim {
+  const sim = new Sim({ seed: 72, factions: ['agents', 'numerics'] });
+  const at = (t: number): number => t * TILE;
+  const line = (owner: 0 | 1, type: Unit['type'], n: number, x: number, y: number, dx: number, dy: number): Unit[] =>
+    Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, at(x) + (i % 2) * dx, at(y) + i * dy));
+  const mine = [...line(0, 'blackbox', 6, 16.4, 24.4, 34, 19), ...line(0, 'pinn', 1, 15.2, 26, 0, 0)];
+  const foes = line(1, 'karst', 2, 23, 24.6, 14, 74);
+  for (const u of foes) u.facing = u.turret = Math.PI;
+  sim.issue({ c: 'hold', player: 0, units: mine.map((u) => u.id) });
+  sim.issue({ c: 'hold', player: 1, units: foes.map((u) => u.id) });
+  sim.fog[0].reveal(at(20), at(26), 18);
+  for (let i = 0; i < 30; i++) sim.step();
+  return sim;
+}
+
+export const SCENARIOS: Record<'karst' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { karst: buildKarst, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
 export type ScenarioId = keyof typeof SCENARIOS;

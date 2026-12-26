@@ -1,5 +1,5 @@
 import { CHANNELS, LIFT, PAGE, type Atlas } from './atlas';
-import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, MAX_LIGHTS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, UP_FS } from './shaders';
+import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, FLY_FS, MAX_LIGHTS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, UP_FS } from './shaders';
 import { SLICE, type TerrainMaps } from './terrainMaps';
 
 type GL = WebGL2RenderingContext;
@@ -9,6 +9,8 @@ export interface Frame {
   view: readonly [x: number, y: number, w: number, h: number];
   /** Sixteen numbers each: place and size; cut of the page; flash, gain of its lights, height above ground, opacity; page, edge, style, amount. */
   sprites: number[];
+  /** Those of them that are in the air: drawn once more above the puffs. */
+  flying: number[];
   /** Twelve numbers each: middle and half axis, then half width, kind, age, seed, then colour. */
   puffs: number[];
   /** Four numbers each: middle, radius, depth in percent plus a seed. They stay. */
@@ -29,7 +31,7 @@ const WIDEST = 2560;
 export class Compositor {
   readonly canvas = document.createElement('canvas');
   private readonly gl: GL;
-  private readonly programs: Record<'shadow' | 'decal' | 'ground' | 'sprite' | 'light' | 'puff' | 'down' | 'up' | 'final', { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>;
+  private readonly programs: Record<'shadow' | 'decal' | 'ground' | 'sprite' | 'light' | 'fly' | 'puff' | 'down' | 'up' | 'final', { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>;
   private readonly atlas: WebGLTexture[] = [];
   private readonly ground: WebGLTexture[] = [];
   private readonly marks: Target;
@@ -65,7 +67,7 @@ export class Compositor {
     this.gl = gl;
     if (gl.getParameter(gl.MAX_TEXTURE_SIZE) < Math.max(PAGE.w, terrain.width) || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < atlas.pages) throw new Error('small textures');
     const make = (vs: string, fs: string) => ({ p: this.link(vs, fs), at: new Map<string, WebGLUniformLocation | null>() });
-    this.programs = { shadow: make(SPRITE_VS, SHADOW_FS), decal: make(DECAL_VS, DECAL_FS), ground: make(FULL_VS, GROUND_FS), sprite: make(SPRITE_VS, SPRITE_FS), light: make(FULL_VS, LIGHT_FS), puff: make(PUFF_VS, PUFF_FS), down: make(FULL_VS, DOWN_FS), up: make(FULL_VS, UP_FS), final: make(FULL_VS, FINAL_FS) };
+    this.programs = { shadow: make(SPRITE_VS, SHADOW_FS), decal: make(DECAL_VS, DECAL_FS), ground: make(FULL_VS, GROUND_FS), sprite: make(SPRITE_VS, SPRITE_FS), light: make(FULL_VS, LIGHT_FS), fly: make(SPRITE_VS, FLY_FS), puff: make(PUFF_VS, PUFF_FS), down: make(FULL_VS, DOWN_FS), up: make(FULL_VS, UP_FS), final: make(FULL_VS, FINAL_FS) };
 
     const corner = gl.createBuffer(), at = (i: number, n: number, stride: number, offset: number, each: number): void => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, offset); gl.vertexAttribDivisor(i, each); };
     this.instances = gl.createBuffer();
@@ -206,6 +208,11 @@ export class Compositor {
       const m = this.load(f.puffs);
       this.use('puff', lit, {}, { view });
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(m); gl.disable(gl.BLEND);
+    }
+    if (f.flying.length > 0) {
+      const m = this.load(f.flying, 16);
+      this.use('fly', lit, { A: albedo, B: normal, E: emissive }, { view, lift: LIFT, onGround: 0 });
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(m, this.army); gl.disable(gl.BLEND);
     }
     let from = lit.tex[1], fw = lit.w, fh = lit.h;
     for (const b of bloom) { this.use('down', b, { T: from }, { px: [0.5 / fw, 0.5 / fh] }); this.full(); from = b.tex[0]; fw = b.w; fh = b.h; }

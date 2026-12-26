@@ -6,6 +6,7 @@ import type { BuildingDef, BuildingType, FactionId, UnitDef, UnitType } from './
 
 export * from './types';
 export * from './aquifer';
+export * from './skills';
 export * from './armorMatrix';
 export * from './ultimates';
 export { CFL, REPAIR } from './numerics';

@@ -1,5 +1,5 @@
 // Numerics: dark armour with bright orange edges. Boxy, bolted, tracked.
-import { add, bar, bolts, box, corners, disc, dome, group, mat, pipe, round, slab, stand, TAU, THREE, torus, track, turned } from './kit.js';
+import { add, ball, bar, bolts, box, corners, disc, dome, group, mat, pipe, round, slab, stand, surface, TAU, THREE, torus, track, turned } from './kit.js';
 import { building, frames } from './parts.js';
 
 // ---- siege tower -------------------------------------------------------------------------------
@@ -76,6 +76,46 @@ function bit(g, f, down) {
   bar(g, 'gun', [0, 0, tip + 1], [0, 0, top], 1.5); bar(g, 'chrome', [0, 0, tip + 3], [0, 0, tip - 1], 2.2, 0.2);
   pipe(g, 'chrome', Array.from({ length: n + 1 }, (_, i) => { const z = tip + 2 + ((top - tip - 3) * i) / n, a = turn - (z / 7) * TAU; return [Math.cos(a) * 3.3, Math.sin(a) * 3.3, z]; }), 1.15, 160);
   if (down) turned(g, mat('mud', { pattern: 'rock' }), [0, 0, 0], [[0, 0], [8.8, 0], [7.4, 1.6], [4.6, 3.6], [2.6, 3.2], [2.2, 1], [0, 1]], 28);
+}
+
+// ---- karst rig: a globe of water under pressure behind a boring head ------------------------------
+
+function crawler(g) {
+  for (const s of [1, -1]) {
+    track(g, s * 12, 37, { R: 4.4, width: 7.4, pads: 28, guard: 'soot', wheels: 5 });
+    box(g, 'flare', [0, s * 16.2, 10.2], [30, 1.5, 1.8], 0.4); box(g, 'blaze', [0, s * 14.6, 10.9], [29, 0.9, 1.2], 0.3);
+  }
+  slab(g, 'soot', [[-17, 4], [-17, 9.5], [-13, 11], [10, 11], [16, 7], [16, 5], [12, 3]], 16.6, 0.8);
+  box(g, 'hazard', [-17.4, 0, 4.6], [2.6, 15, 4.6], 0.6); turned(g, 'pitch', [-2, 0, 10.4], [[0, 0], [11, 0], [11, 1.4], [9.6, 2.4], [0, 2.4]], 40);
+  for (const s of [1, -1]) turned(g, 'red', [-17, s * 6.4, 9.6], [[0, 0], [1.2, 0], [1, 1.4], [0, 1.6]], 12);
+}
+/** The globe, and the boom that carries the boring head. */
+const BASE = [13.5, 0, 17], LEAN = 1.92;
+function boom(g) {
+  const water = surface({ color: '#0C4A7C', metal: 0.5, emit: '#2FB4FF', glow: 0.75 });
+  // The globe, held by hoops.
+  ball(g, water, [-8.5, 0, 24], 9.6);
+  for (const a of [0, Math.PI / 2]) torus(g, 'flare', [-8.5, 0, 24], 9.9, 0.95, [Math.PI / 2, a, 0]);
+  torus(g, 'blaze', [-8.5, 0, 24], 10, 0.8); turned(g, 'pitch', [-8.5, 0, 12], [[0, 0], [8.4, 0], [8.4, 3], [6.6, 5], [0, 5]], 36);
+  turned(g, 'flare', [-8.5, 0, 33], [[0, 0], [3.4, 0], [3.4, 1.6], [2, 2.6], [0, 2.6]], 24); bar(g, 'chrome', [-8.5, 0, 35], [-8.5, 0, 38.6], 1);
+  // Boom, with a hose of glowing water on either side.
+  box(g, 'soot', [4, 0, 13], [16, 11, 8.4], 1.1); box(g, 'hazard', [3.4, 0, 21], [12, 11.6, 1.6], 0.4);
+  for (const s of [1, -1]) {
+    pipe(g, water, [[-6, s * 8.6, 20], [0, s * 10.4, 19], [7, s * 9.4, 19], [13, s * 6, 18]], 1.7);
+    bar(g, 'flare', [-1, s * 6.6, 14], [13, s * 6.6, 17], 1.8, 1.6); bar(g, 'chrome', [3, s * 6.6, 12], [13, s * 6.6, 13], 1);
+  }
+}
+/** `f` thirds of the way from one thread to the next: the head has three, so that three pictures make it turn. */
+function borer(g, f) {
+  const h = new THREE.Group(); h.position.set(...BASE); h.rotation.y = LEAN; g.add(h);
+  turned(h, 'flare', [0, 0, -2.6], [[0, 0], [9.4, 0], [10, 1], [10, 3.6], [9, 4.6], [0, 4.6]], 40); torus(h, 'blaze', [0, 0, 1.8], 9.2, 0.7);
+  bolts(h, round(8, 7.6, -2.8).map(([x, y, z]) => [x, y, z]), 0.8, 0.9);
+  const L = 22, R = 8.4, at = (t) => R * (1 - t) ** 0.85 + 0.35;
+  turned(h, 'chrome', [0, 0, 2], [[0, 0], ...[0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => [at(t) * 0.86, t * L]), [0, L + 0.6]], 40);
+  for (let k = 0; k < 3; k++) {
+    const turn = ((k + f / 3) / 3) * TAU, line = (r) => Array.from({ length: 31 }, (_, i) => { const t = i / 30, a = turn - t * TAU * 1.05; return [Math.cos(a) * at(t) * r, Math.sin(a) * at(t) * r, 2 + t * L]; });
+    pipe(h, 'pitch', line(0.98), 1.35, 90); pipe(h, 'hot', line(1.12), 0.62, 90);
+  }
 }
 
 // ---- infantry ----------------------------------------------------------------------------------
@@ -233,6 +273,9 @@ export default {
   ...frames('rover/turret', 2, (down) => ({ half: 48, turns: 32, build: () => group((g) => mast(g, !!down)) })),
   ...frames('rover/raised', 8, (f) => ({ half: 30, build: () => group((g) => bit(g, f, false)) })),
   ...frames('rover/down', 8, (f) => ({ half: 30, build: () => group((g) => bit(g, f, true)) })),
+  'karst/body/0': { half: 34, turns: 32, build: () => group(crawler), shade: () => stand(12, 14, 26) },
+  'karst/turret/0': { half: 46, turns: 32, build: () => group(boom) },
+  ...frames('karst/drill', 3, (f) => ({ half: 46, turns: 32, still: true, build: () => group((g) => borer(g, f)) })),
   'upwind/body/0': { half: 26, turns: 32, build: () => group(legs), shade: () => stand(6, 12, 8) },
   ...frames('upwind/turret', 2, (low) => ({ half: 40, turns: 32, build: () => group((g) => trooper(g, !!low)) })),
   ...building('command', 116, command, 5, screens),

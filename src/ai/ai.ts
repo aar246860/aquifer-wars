@@ -2,6 +2,7 @@ import { AQUIFER, BUILDINGS, ECONOMY, ULTIMATES, UNITS, buildingFor, unitFor, ty
 import { MAP_H, MAP_W, TILE } from '../engine/constants';
 import { Prng } from '../engine/prng';
 import type { Sim } from '../engine/sim';
+import { skillReady } from '../engine/skills';
 import { rooted, type Building, type Command, type Entity, type PlayerId, type Resource, type Unit } from '../engine/types';
 import { ultimateProblem } from '../engine/ultimates';
 
@@ -21,6 +22,8 @@ const DRY = 45;
 /** Unseen attackers: seconds they are remembered, tiles from which detectors are called, tiles their spikes reach. */
 const AMBUSH = { memory: 10, call: 30, reach: 7 };
 const WELL_REACH = 10 * TILE;
+/** Units with an aimed skill it keeps, and how many enemies have to stand together before it uses one. */
+const SPECIALS = 3, WORTH = 3;
 export const sec = (s: number): number => s * 24;
 const box = (e: { tx: number; ty: number; w: number; h: number }): [number, number, number, number] => [e.tx - 1, e.ty - 1, e.tx + e.w, e.ty + e.h];
 const base2px = (b: { tx: number; ty: number; w: number; h: number }): { x: number; y: number } =>
@@ -103,6 +106,8 @@ export abstract class AiPlayer {
   protected readonly style: AiStyle;
   /** The unit that turns the infantry screen into an army. */
   protected abstract readonly heavy: UnitType;
+  /** The unit with an aimed skill, one for every heavy one and never more than a few. */
+  protected readonly special: UnitType | null = null;
   /** Line units that stand before the first heavy one is saved up for. */
   protected readonly screen: number = 3;
   /** Orders of line units for every heavy one. */
@@ -146,6 +151,7 @@ export abstract class AiPlayer {
     const foes = this.visibleFoes(sim);
     this.hunt(sim, soldiers);
     this.micro(sim, soldiers, foes);
+    this.skills(sim, soldiers, foes);
     if (squad.length > 0) this.lead(sim, squad);
     const at = ultimateProblem(sim, this.me) === null ? this.aimUltimate(sim, soldiers, foes) : null;
     if (at) this.issue(sim, { c: 'ultimate', player: this.me, x: at.x, y: at.y });
@@ -255,12 +261,18 @@ export abstract class AiPlayer {
     const lineType = unitFor(p.faction, 'line').id, keep = this.reserve(sim, buildings), spare = p.compute - keep.compute;
     const { heavy } = this, line0 = UNITS[lineType], gun = UNITS[heavy];
     const guns = soldiers.filter((u) => u.type === heavy).length;
-    const line = (soldiers.length - guns) / (line0.batch ?? 1);
+    const odd = soldiers.filter((u) => u.type === this.special).length;
+    const line = (soldiers.length - guns - odd) / (line0.batch ?? 1);
     const { army } = this.style;
     if (army && soldiers.reduce((n, u) => n + UNITS[u.type].bandwidth, 0) >= army[0] + (army[1] * sim.tick) / sec(60)) return;
     for (const b of buildings) {
       if (BUILDINGS[b.type].role !== 'barracks' || !b.done || b.queue.length > 0) continue;
       const wantGun = UNITS[heavy].requires.every((r) => sim.has(this.me, r)) && ((line >= this.screen && guns * this.linePerHeavy < line) || (guns === 0 && this.ambushes.size > 0)) && (keep.compute === 0 || spare >= gun.compute);
+      const extra = this.special && UNITS[this.special];
+      if (extra && !wantGun && guns > 0 && odd < Math.min(SPECIALS, guns) && extra.requires.every((r) => sim.has(this.me, r)) && spare >= extra.compute && p.data >= keep.data + extra.data) {
+        this.issue(sim, { c: 'train', player: this.me, building: b.id, type: extra.id });
+        continue;
+      }
       if (p.data < keep.data + (wantGun ? gun : line0).data) continue;
       if (wantGun && spare >= gun.compute) this.issue(sim, { c: 'train', player: this.me, building: b.id, type: heavy });
       // Save up for the gun once the infantry screen stands, but never sit on a full bank.
@@ -683,6 +695,20 @@ export abstract class AiPlayer {
     const wells = [...sim.resources.values()].filter((r) => r.res === 'data' && dist(r, hall) < WELL_REACH);
     const well = wells.reduce<{ x: number; y: number }>((a, b) => (dist(b, from) < dist(a, from) ? b : a), wells[0] ?? hall);
     return { x: (well.x + hall.x) / 2, y: (well.y + hall.y) / 2 };
+  }
+
+  /** Aimed skills go where most enemies stand together, one at a time, and never onto a spot that is taken already. */
+  private skills(sim: Sim, soldiers: Unit[], foes: Entity[]): void {
+    const taken: { x: number; y: number }[] = sim.strikes.filter((s) => s.owner === this.me);
+    for (const u of soldiers) {
+      const s = UNITS[u.type].skill;
+      if (!s || !skillReady(u) || u.runaway > 0 || u.orders[0]?.t === 'skill') continue;
+      const near = foes.filter((e) => e.kind === 'unit' && dist(e, u) < (s.range - 0.5) * TILE && !taken.some((t) => dist(t, e) < s.radius * TILE));
+      const spot = crowd(near, s.radius);
+      if (!spot || spot.sum < WORTH) continue;
+      this.issue(sim, { c: 'skill', player: this.me, units: [u.id], x: spot.at.x, y: spot.at.y });
+      taken.push(spot.at);
+    }
   }
 
   /** Stances and abilities of the faction, unit by unit. */

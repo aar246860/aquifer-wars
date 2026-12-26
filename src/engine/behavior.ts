@@ -5,6 +5,7 @@ import { DT, TILE } from './constants';
 import { doBuild, doConstruct, doGather, doRepair } from './economy';
 import { clearRoute, hasArrived, steer, turnTo } from './movement';
 import type { Sim } from './sim';
+import { castSkill, stepAir } from './skills';
 import { rooted, type Entity, type Unit, type UnitMode } from './types';
 
 /** Tiles within which every free soldier takes up a fight, however short its weapon. */
@@ -28,7 +29,7 @@ export function updateUnit(sim: Sim, u: Unit): void {
   if (u.abilityCd > 0) u.abilityCd--;
   if (u.recompile > 0) u.recompile--;
   if (d.wall) u.energy = Math.min(d.wall.maxEnergy, u.energy + d.wall.regen * DT);
-  if (stepHeat(sim, u)) return;
+  if (stepAir(sim, u) || stepHeat(sim, u)) return;
   if (d.faction === 'agents' && stepAgent(sim, u)) return;
   if (u.modeTimer > 0) {
     u.modeTimer--;
@@ -77,6 +78,7 @@ export function updateUnit(sim: Sim, u: Unit): void {
     case 'construct': doConstruct(sim, u, o); break;
     case 'repair': doRepair(sim, u, o); break;
     case 'cast': doCast(sim, u, o.x, o.y); break;
+    case 'skill': doSkill(sim, u, o.x, o.y); break;
   }
 }
 
@@ -125,6 +127,15 @@ function idle(sim: Sim, u: Unit): void {
     if (strayed < (3 * TILE) ** 2) { u.anchorX = u.x; u.anchorY = u.y; }
   }
   restTurret(u);
+}
+
+function doSkill(sim: Sim, u: Unit, x: number, y: number): void {
+  const s = UNITS[u.type].skill;
+  if (!s) { nextOrder(u); return; }
+  if (u.abilityCd > 0) { sim.notice(u.owner, 'onCooldown'); nextOrder(u); return; }
+  if ((x - u.x) ** 2 + (y - u.y) ** 2 > (s.range * TILE) ** 2) { steer(sim, u, x, y); if (u.arrived) nextOrder(u); return; }
+  castSkill(sim, u, x, y);
+  nextOrder(u);
 }
 
 function doCast(sim: Sim, u: Unit, x: number, y: number): void {

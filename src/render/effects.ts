@@ -23,7 +23,7 @@ interface Label { x: number; y: number; life: number; text: string; color: strin
 interface Echo { x: number; y: number; life: number; amount: number }
 interface Decal { x: number; y: number; r: number; seed: number }
 
-const MISS = t('MISS / 雜訊');
+const MISS = t('MISS / 雜訊'), AIR = t('半空 +50%');
 /** 12 px monospace; Chinese characters are square. */
 const textWidth = (s: string): number => [...s].reduce((w, c) => w + (c > '\u2E80' ? 12 : 7), 0);
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -84,6 +84,15 @@ export class Effects {
           if (!seen(ev.x, ev.y)) break;
           if (ev.shield) this.rings.push({ x: ev.x, y: ev.y - 6, life: 0.22, max: 0.22, r0: 12, r1: 21, color: '#2EC4B6', width: 2 });
           else this.sparks(ev.x, ev.y, '#FFB45C', 4, 60);
+          if (ev.air && this.labels.filter((l) => l.text === AIR).length < 3 && !this.labels.some((l) => l.text === AIR && Math.hypot(l.x - ev.x, l.y - ev.y + 74) < 34)) this.labels.push({ x: ev.x, y: ev.y - 74, life: 0.8, text: AIR, color: '#FFD84A' });
+          break;
+        case 'erupt':
+          if (!seen(ev.x, ev.y)) break;
+          this.flashes.push({ x: ev.x, y: ev.y, life: 0.06, r: 60 });
+          this.shake = Math.max(this.shake, 5);
+          this.rings.push({ x: ev.x, y: ev.y, life: 0.35, max: 0.35, r0: 12, r1: 90, color: '#9FE4FF', width: 4 });
+          this.mud(ev.x, ev.y, 26);
+          this.sparks(ev.x, ev.y, '#6FC3E8', 34, 210);
           break;
         case 'splash':
           if (!seen(ev.x, ev.y)) break;

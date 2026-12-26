@@ -7,6 +7,7 @@ import { AiPlayer, crowd, dist, sec } from './ai';
 /** Infantry screen in the implicit stance, deployed rams behind it, ceasefire just short of divergence. */
 export class NumericsAI extends AiPlayer {
   protected readonly heavy = 'mesh';
+  protected override readonly special = 'karst';
   /** Its infantry costs no compute, so data piles up behind two barracks. */
   protected override readonly moreBarracks = 1;
   protected override readonly spareBank = 1000;

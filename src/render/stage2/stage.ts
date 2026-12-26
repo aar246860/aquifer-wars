@@ -5,8 +5,10 @@ import type { Building, PlayerId, Resource, Unit } from '../../engine/types';
 import type { MapId } from '../../map/mapData';
 import { AUGER_DOWN, WALL_LEVELS, WELL_LEVELS } from '../models';
 import { forgetRelief, terrainRelief } from '../terrain';
+import { crackAt } from '../../engine/skills';
+import { drawPool, headOf, swellOf } from '../strikeFx';
 import { isLocal, reachOf } from '../ultimateFx';
-import { Action, EMBER, HOT, TINT, rnd, type Color } from './action';
+import { Action, EMBER, HOT, TINT, WET, rnd, type Color } from './action';
 import { LIFT, fetchAhead, loadAtlas, type Atlas } from './atlas';
 import { Compositor, type Light } from './compositor';
 import { FLASH, charge, recoil } from './feel';
@@ -21,7 +23,7 @@ const RAM = [34, 47] as const, FALL = 15;
 /** Mouth of the weapon before the middle and above the ground, how far it kicks, and whether it sits low enough for the body to hide it when it looks up the screen. */
 const MOUTH: Record<UnitType, { reach: number; z: number; kick: number; low?: boolean }> = {
   theis: { reach: 21, z: 17, kick: 5.5 }, probe: { reach: 18, z: 12, kick: 0, low: true }, mirror: { reach: 17, z: 9, kick: 3, low: true },
-  mesh: { reach: 24, z: 30, kick: 2.6 }, rover: { reach: 15, z: 10, kick: 0 }, upwind: { reach: 18, z: 10, kick: 3.4 },
+  mesh: { reach: 24, z: 30, kick: 2.6 }, karst: { reach: 27, z: 10, kick: -4 }, rover: { reach: 15, z: 10, kick: 0 }, upwind: { reach: 18, z: 10, kick: 3.4 },
   crawler: { reach: 13, z: 12, kick: 0, low: true }, blackbox: { reach: 15, z: 17, kick: 4 }, pinn: { reach: 21, z: 21, kick: 3.5, low: true },
   seed: { reach: 17, z: 9, kick: 0, low: true }, swarm: { reach: 15, z: 7, kick: -5 }, lurker: { reach: 24, z: 8, kick: -4, low: true },
 };
@@ -35,7 +37,7 @@ const FOE = { edge: 2, sure: 3 } as const;
 /** Edge that glows in the colour of a faction, white while `light` (0-1) is high. The shader reads both from one number. */
 const lit = (faction: FactionId, light: number): number => -(2 + FACTIONS.indexOf(faction) + Math.min(0.99, light));
 /** What the renderer knows about a unit in this picture. `tear` breaks it up, 0-1; `double` is how far a loose second image stands off; `light` runs along the edge. */
-export interface Pose { facing: number; turret: number; alt: boolean; float: number; body: number; top: number; tear: number; double: number; certain: boolean; light: number; foe: boolean }
+export interface Pose { facing: number; turret: number; alt: boolean; float: number; /** Thrown up: height above its shadow. */ lift: number; body: number; top: number; tear: number; double: number; certain: boolean; light: number; foe: boolean }
 
 const turn = (a: number): number => ((Math.round((a / TAU) * TURNS) % TURNS) + TURNS) % TURNS;
 /** The ground of the last map: working it out takes a moment, and most matches are followed by one on the same map. */
@@ -53,11 +55,16 @@ export class Stage {
   private view = { x: 0, y: 0, w: 1, h: 1, width: 1, height: 1 };
   private sprites: number[] = [];
   private puffs: number[] = [];
+  /** Those of the sprites that are in the air: they come again above the puffs. */
+  private flying: number[] = [];
+  private aloft = false;
   private steady: Light[] = [];
   /** Height of each ram, which follows its mount without a jump. */
   private readonly rams = new Map<number, number>();
   private readonly action: Action;
   lost = false;
+  /** Tick up to which the crack of a strike has been scored into the ground, by its id. */
+  private readonly scored = new Map<number, number>();
 
   /** Only where the lit picture can be had: it is several megabytes. */
   static fetchAhead(factions: readonly FactionId[], force: boolean): void { if (Compositor.possible(force)) fetchAhead(factions); }
@@ -90,18 +97,23 @@ export class Stage {
   /** Opens a picture and gives the brush for marks on the ground, in px of the world. */
   begin(x: number, y: number, w: number, h: number, scale: number, width: number, height: number): CanvasRenderingContext2D {
     this.view = { x, y, w, h, width, height };
-    this.sprites = []; this.puffs = []; this.steady = [];
+    this.sprites = []; this.flying = []; this.puffs = []; this.steady = [];
     const g = this.sheet;
+    if (this.scored.size > 60) this.scored.clear();
     if (g.canvas.width !== width || g.canvas.height !== height) { g.canvas.width = width; g.canvas.height = height; }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, width, height);
     g.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
+    for (const p of this.action.pools) drawPool(g, p.x, p.y, p.r, 1 - p.life / p.max, p.seed);
     return g;
   }
 
   private put(key: string, x: number, y: number, z = 0, flash = 0, gain = 1, look: Look = PLAIN): void {
     const c = this.atlas.cuts.get(key);
-    if (c) this.sprites.push(x + c.x, y + c.y, c.w, c.h, c.u0, c.v0, c.u1, c.v1, flash, gain, z, look.fade, c.page, look.edge, look.style, look.amount);
+    if (!c) return;
+    const one = [x + c.x, y + c.y, c.w, c.h, c.u0, c.v0, c.u1, c.v1, flash, gain, z, look.fade, c.page, look.edge, look.style, look.amount];
+    this.sprites.push(...one);
+    if (this.aloft) this.flying.push(...one);
   }
   /** Part that turns: the bake keeps as many headings as there are to tell apart. */
   private part(name: string, angle: number, x: number, y: number, z: number, flash: number, gain: number, look: Look): void {
@@ -114,7 +126,15 @@ export class Stage {
 
   /** False for everything the atlas does not hold: that is drawn the old way. */
   unit(sim: Sim, u: Unit, x: number, y: number, p: Pose): boolean {
-    const { type } = u, { action } = this, since = action.time - (action.fired.get(u.id) ?? -9), kick = recoil(since), flash = this.hit(u.id) ? 1 : 0, mouth = MOUTH[type], color = TINT[UNITS[type].faction][0];
+    // Nobody disappears behind water, whether it has thrown them up or not.
+    this.aloft = p.lift > 3 || this.action.hides(x, y);
+    const known = this.figure(sim, u, x, y, p);
+    this.aloft = false;
+    return known;
+  }
+
+  private figure(sim: Sim, u: Unit, x: number, y: number, p: Pose): boolean {
+    const { type } = u, { action } = this, since = action.time - (action.fired.get(u.id) ?? -9), kick = recoil(since), flash = this.hit(u.id) ? 0.6 : 0, mouth = MOUTH[type], color = TINT[UNITS[type].faction][0];
     const armed = UNITS[type].role !== 'worker', ready = armed && u.target && sim.tick - u.lastCombat < TICK_RATE * 4 ? charge(u.cooldown / TICK_RATE) : 0, cos = Math.cos(p.turret), sin = Math.sin(p.turret);
     const calm: Look = p.tear > 0 ? { fade: 1, edge: p.foe ? FOE.edge : 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: p.foe ? FOE.sure : -1 } : p.foe ? { ...PLAIN, edge: FOE.edge } : PLAIN, look = p.light > 0 ? { ...calm, edge: lit(UNITS[type].faction, p.light) } : calm, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
     if (!this.atlas.cuts.has(type === 'pinn' || type === 'swarm' ? `${type}/body/0` : `${type}/body/0/0`)) return false;
@@ -123,17 +143,23 @@ export class Stage {
     const body = `${type}/body/${type === 'lurker' ? (p.alt ? 1 : 0) : p.body}`, top = `${type}/turret/${type === 'lurker' || type === 'upwind' ? (p.alt ? 1 : 0) : type === 'rover' ? (p.top >= AUGER_DOWN ? 1 : 0) : type === 'blackbox' ? p.top : 0}`;
     const turret = (): void => {
       // A second image that has not made up its mind.
-      if (p.double > 0) { const a = Math.floor(action.time * 9 + u.id * 0.61) * 2.4; this.part(top, p.turret, tx + Math.cos(a) * p.double, ty + Math.sin(a) * p.double, p.float, 0, gain, { ...PLAIN, fade: 0.3, edge: 0 }); }
-      this.part(top, p.turret, tx, ty, p.float, flash, gain, look);
+      if (p.double > 0) { const a = Math.floor(action.time * 9 + u.id * 0.61) * 2.4; this.part(top, p.turret, tx + Math.cos(a) * p.double, ty + Math.sin(a) * p.double, p.float + p.lift, 0, gain, { ...PLAIN, fade: 0.3, edge: 0 }); }
+      this.part(top, p.turret, tx, ty, p.float + p.lift, flash, gain, look);
     };
     const bore = (): void => {
+      if (type === 'karst') {
+        // While its water is on the way the head bites into the ground.
+        const busy = sim.strikes.some((s) => s.by === u.id), dig = busy ? 3 + Math.sin(action.time * 60) * 1.2 : 0;
+        this.part(`karst/drill/${busy ? Math.floor(action.time * 30) % 3 : p.top}`, p.turret, tx + cos * dig, ty + sin * dig, p.lift, flash, gain, look);
+        return;
+      }
       if (type !== 'rover') return;
       const boring = p.top >= AUGER_DOWN, spin = boring ? action.time * 1.75 : 0, f = ((Math.round((spin - p.turret / TAU) * 8) % 8) + 8) % 8;
-      this.put(`rover/${boring ? 'down' : 'raised'}/${f}`, x + cos * 15, y + sin * 15, 0, flash, 1, look);
+      this.put(`rover/${boring ? 'down' : 'raised'}/${f}`, x + cos * 15, y + sin * 15, p.lift, flash, 1, look);
     };
     if (up) { bore(); if (mouth.low) turret(); }
-    this.part(body, p.facing, x - cos * kick, y - sin * kick, sway, flash, 1 + ready * 0.8, look);
-    if (u.cargo && CARGO[type]) this.part(`cargo/${u.cargo.res}`, p.facing, x - Math.cos(p.facing) * 7, y - Math.sin(p.facing) * 7, CARGO[type], flash, 1, look);
+    this.part(body, p.facing, x - cos * kick, y - sin * kick, sway + p.lift, flash, 1 + ready * 0.8, look);
+    if (u.cargo && CARGO[type]) this.part(`cargo/${u.cargo.res}`, p.facing, x - Math.cos(p.facing) * 7, y - Math.sin(p.facing) * 7, CARGO[type]! + p.lift, flash, 1, look);
     if (!up || !mouth.low) turret();
     if (!up) bore();
     if (ready > 0.02) this.lamp(x + cos * mouth.reach, y + sin * mouth.reach, mouth.z, 60, color, ready * 1.1);
@@ -144,9 +170,9 @@ export class Stage {
   private mesh(u: Unit, x: number, y: number, p: Pose, kick: number, ready: number, flash: number, look: Look): void {
     const { dt } = this.action, alt = p.alt ? 1 : 0, back = MOUTH.mesh.kick * kick, rest = RAM[alt], old = this.rams.get(u.id) ?? rest, high = old + (rest - old) * (1 - Math.exp(-9 * dt)), cos = Math.cos(p.turret), sin = Math.sin(p.turret), bx = x - cos * back, by = y - sin * back;
     this.rams.set(u.id, high);
-    this.part(`mesh/body/${alt}`, p.facing, x - cos * back * 0.5, y - sin * back * 0.5, 0, flash, 1, look);
-    this.part(`mesh/turret/${alt}`, p.turret, bx, by, 0, flash, 1 + ready * 1.6 + Math.max(0, kick) * 2.4, look);
-    this.part('mesh/head', p.turret, bx, by, Math.max(high - FALL, high + ready * 5 - FALL * kick), flash, 1 + ready * 1.4, look);
+    this.part(`mesh/body/${alt}`, p.facing, x - cos * back * 0.5, y - sin * back * 0.5, p.lift, flash, 1, look);
+    this.part(`mesh/turret/${alt}`, p.turret, bx, by, p.lift, flash, 1 + ready * 1.6 + Math.max(0, kick) * 2.4, look);
+    this.part('mesh/head', p.turret, bx, by, p.lift + Math.max(high - FALL, high + ready * 5 - FALL * kick), flash, 1 + ready * 1.4, look);
     this.lamp(x + cos * 24, y + sin * 24, 30, 74, EMBER, 0.25 + ready * 1.5 + Math.max(0, kick) * 1.6);
     if (alt && u.heat > 45 && Math.random() < dt * 7) this.action.cloud(x - cos * 16, y - sin * 16, 26, 1, 5, 0, 0, 0.2);
   }
@@ -236,10 +262,23 @@ export class Stage {
       this.lamp(f.x, f.y, 60, reachOf(f) * 1.5, color, 1.1 + 0.35 * Math.sin(action.time * 5));
       if (f.k === 'thm' && Math.random() < action.dt * 9) { const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * reachOf(f); action.cloud(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 0, 1, 7, 0, 0, 0.1); action.spray(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 2, 0, Math.PI, 2, 60, EMBER); }
     }
+    for (const s of sim.strikes) {
+      // The crack stays in the ground, pit beside pit.
+      const done = this.scored.get(s.id) ?? s.at;
+      if (sim.tick > done && crackAt(s, done) < 1) {
+        this.scored.set(s.id, sim.tick);
+        for (let i = 1; i <= 4; i++) { const [px, py] = headOf(s, done + ((sim.tick - done) * i) / 4); if (s.owner === viewer || sim.fog[viewer].visibleAt(px, py)) action.decals.push(px, py, 6 + (i % 2), 78 + Math.random() * 0.99); }
+      }
+      const now = sim.tick - 1 + alpha, [hx, hy] = headOf(s, now), swell = swellOf(s, now), there = sim.fog[viewer].visibleAt(s.x, s.y) || s.owner === viewer;
+      if (s.owner === viewer || sim.fog[viewer].visibleAt(hx, hy)) {
+        if (swell === 0) { this.lamp(hx, hy, 10, 100, EMBER, 3); if (Math.random() < action.dt * 60) { action.spray(hx, hy, 2, rnd(0, TAU), 1, 2, 130, Math.random() < 0.5 ? HOT : WET); action.cloud(hx, hy, 0, 1, 6, 0, 0, 0.12); } }
+      }
+      if (there && swell > 0) { this.lamp(s.x, s.y, 14, 170, WET, 6 * swell); if (Math.random() < action.dt * 70 * swell) { const a = rnd(0, TAU), r = rnd(4, 44); action.spray(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, 2, -Math.PI / 2, 0.8, 1, 90, WET); } }
+    }
     // The card takes only so many lights: what flashes comes before what always shines.
     const near = [...extra, ...action.lights(), ...this.steady].filter((l) => l.x > x - l.reach && l.x < x + w + l.reach && l.y > y - l.reach && l.y < y + h + l.reach);
     action.draw(this.puffs, near);
-    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, puffs: this.puffs, decals: action.decals, lights: near, wave, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, time: action.time }, width, height);
+    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, flying: this.flying, puffs: this.puffs, decals: action.decals, lights: near, wave, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, time: action.time }, width, height);
     action.decals = [];
   }
 }

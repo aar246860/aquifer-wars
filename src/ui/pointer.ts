@@ -23,7 +23,7 @@ export function pointerFor(s: Scene): Pointer {
   if (s.barred) return 'invalid';
   switch (s.mode) {
     case 'amove': return 'attack';
-    case 'build': case 'cast': case 'ultimate': return 'ability';
+    case 'build': case 'cast': case 'skill': case 'ultimate': return 'ability';
     case 'move': case 'patrol': case 'gather': case 'repair': case 'rally': return 'move';
     case 'none':
   }

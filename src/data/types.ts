@@ -2,7 +2,7 @@ export type FactionId = 'analyticals' | 'numerics' | 'agents' | 'stochastics';
 export type DamageType = 'normal' | 'siege';
 export type ArmorType = 'light' | 'heavy' | 'building';
 
-export type UnitType = 'probe' | 'theis' | 'mirror' | 'rover' | 'upwind' | 'mesh' | 'crawler' | 'blackbox' | 'pinn' | 'seed' | 'swarm' | 'lurker';
+export type UnitType = 'probe' | 'theis' | 'mirror' | 'rover' | 'upwind' | 'mesh' | 'crawler' | 'blackbox' | 'pinn' | 'seed' | 'swarm' | 'lurker' | 'karst';
 export type BuildingType =
   | 'axiom' | 'boundary' | 'analyticExtractor' | 'darcy' | 'sanctum'
   | 'command' | 'server' | 'refinery' | 'fvm' | 'thmFoundry'
@@ -26,6 +26,19 @@ export interface WeaponDef {
   heat?: number;
   /** Factor on damage to the shields of one faction, above or below 1; what spills over to the hull is not scaled. */
   shieldBonus?: { faction: FactionId; factor: number };
+}
+
+/** An aimed ability of the new units. The ground shows it before it happens. */
+export interface SkillDef {
+  kind: 'karst';
+  name: string;
+  text: string;
+  /** seconds */
+  cooldown: number;
+  /** tiles */
+  range: number;
+  radius: number;
+  damage: number;
 }
 
 export interface UnitDef {
@@ -77,6 +90,9 @@ export interface UnitDef {
   burrow?: number;
   /** Senses enemy units this many tiles beyond its sight. */
   kriging?: number;
+  skill?: SkillDef;
+  /** What a unit is modelled on: a real paper, and what it says in one plain sentence. */
+  research?: { cite: string; doi: string; plain: string };
   implicit?: { speedFactor: number; damageFactor: number };
   siege?: { weapon: WeaponDef; transformTime: number };
   wall?: {
