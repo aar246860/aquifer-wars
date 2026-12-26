@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import type { FactionId } from '../../data';
 import { FACTION_NAME, quote } from '../../i18n/names';
 import type { Game, HudState } from '../game';
-import { DIFFICULTIES, FACTIONS, MAPS, choose, type Difficulty, type MapId } from '../setup';
+import { PHYSICS_MODES, type PhysicsMode } from '../../engine/physics/engine';
+import { COMPUTED, DIFFICULTIES, FACTIONS, MAPS, PHYSICS, choose, type Difficulty, type MapId } from '../setup';
 import { FACE, answer } from './faces';
 import { Painted, Tools } from './parts';
 import { StageView } from './StageView';
@@ -13,6 +14,7 @@ import { t } from '../../i18n';
 export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
   const { setup } = hud, { faction, spectate = false } = setup, hovered = useRef<FactionId | null>(null), latest = useRef(faction);
   latest.current = faction;
+  const pickPhysics = (mode: PhysicsMode): void => { const { physics: _, lag: __, ...rest } = setup; game.setSetup(mode === 'pde2d' ? { ...rest, physics: mode } : rest); };
   // Whoever is only flicking through the sides does not load them all.
   useEffect(() => { const t = setTimeout(() => game.fetchAhead([faction, setup.opponent]), 400); return () => clearTimeout(t); }, [game, faction, setup.opponent]);
   useEffect(() => {
@@ -89,13 +91,24 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
               ))}
             </div>
           </fieldset>
+          <fieldset className="choice physics">
+            <legend>{t('地下水模式')}</legend>
+            <div className="picks two">
+              {PHYSICS_MODES.map((k) => (
+                <label key={k} className="pick" data-testid={`physics-${k}`}>
+                  <input type="radio" name="physics" checked={(setup.physics ?? 'legacy') === k} onChange={() => pickPhysics(k)} />
+                  <b>{PHYSICS[k].name}</b><span>{PHYSICS[k].text}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <fieldset className="choice maps">
             <legend>{t('戰場地圖')}</legend>
             <div className="picks three">
               {(Object.keys(MAPS) as MapId[]).map((m) => (
                 <label key={m} className="pick tall" data-testid={`map-${m}`}>
                   <input type="radio" name="map" checked={setup.map === m} onChange={() => game.setSetup(choose(setup, { map: m }))} />
-                  <b>{MAPS[m].name}</b><span>{MAPS[m].text}</span>
+                  <b>{MAPS[m].name}</b><span>{setup.physics ? COMPUTED[m] : MAPS[m].text}</span>
                 </label>
               ))}
             </div>

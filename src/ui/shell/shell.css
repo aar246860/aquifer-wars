@@ -101,7 +101,11 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .dossier.agents h2, .pick.agents b { color: #C6F26A; }
 .dossier.stochastics h2, .pick.stochastics b { color: #CBA6EE; }
 .tactics-rows { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); gap: var(--sp-12) var(--sp-16); min-width: 0; }
-.tactics-rows .maps { grid-column: 1 / -1; }
+.tactics-rows :is(.maps, .physics) { grid-column: 1 / -1; }
+.physics .pick { flex-flow: row wrap; justify-content: flex-start; align-content: center; align-items: baseline; gap: 0 var(--sp-12); }
+.physics .pick span { min-width: 0; }
+/* Low windows: two rows instead of three, or nothing is left of the stage. */
+@media (max-height: 480px) and (orientation: landscape) { .tactics-rows { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } .tactics-rows :is(.maps, .physics) { grid-column: auto; } .tactics-rows .physics { order: 1; } .physics .pick { height: 100%; } .physics .pick span { display: none; } }
 .picks { display: grid; gap: var(--sp-8); }
 .picks.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .picks.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -141,6 +145,9 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .water dd { font: 700 24px/1 var(--mono); color: #8FE3F0; white-space: nowrap; }
 .water dd small { padding: 0 0 0 var(--sp-4); font: 400 12px/1 var(--ui); color: #B4C1C7; }
 .ending .result th, .ending .result td { font-size: 14px; }
+.water:has(> :nth-child(5)) div { padding: var(--sp-4) 0; }
+.exports { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); font-size: 14px; }
+.exports .secondary { padding: var(--sp-4) var(--sp-16); font-size: 14px; }
 .ending .actions .primary, .ending .actions .secondary { padding: var(--sp-8) var(--sp-24); font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .ending-plate, .telemetry { animation: none; } .title-plate.live, .stage-live, .stand img { transition: none; } }
 
@@ -176,7 +183,7 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .tactics { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); padding: var(--sp-12) var(--sp-12) 0; }
   .tactics-rows { grid-template-columns: minmax(0, 1fr); }
   .picks.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .picks.three { grid-template-columns: minmax(0, 1fr); }
+  .picks.three, .physics .picks { grid-template-columns: minmax(0, 1fr); }
   .pick { min-height: 44px; }
   .go { position: sticky; bottom: 0; min-height: 64px; padding: var(--sp-8); }
   .go span { display: none; }

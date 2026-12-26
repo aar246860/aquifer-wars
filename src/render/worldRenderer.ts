@@ -10,6 +10,7 @@ import { FogLayer } from './fogLayer';
 import { boundingBox, calibrationRing, calibrationZone, glitch, oodBox, oodBoxRect, oodTag } from './agentFx';
 import { buildingFrame, isMined, isRunning } from './activity';
 import { FieldLayer } from './fieldLayer';
+import { HeadLayer } from './headLayer';
 import { pulseNodes, type Pt } from './fields';
 import { cellBlock, concentricRings, drawFlowNet, drawdownRipples, imageWellOutline, placeNet, projectionAreas, sawtooth, siegeMesh, type Ram, type WallNet } from './groundFx';
 import type { Sprite } from './mesh';
@@ -76,6 +77,9 @@ export class WorldRenderer {
   readonly fog = new FogLayer();
   readonly fields = new FieldLayer();
   private readonly correlation = new CorrelationLayer();
+  private readonly heads = new HeadLayer();
+  /** Lines of equal head, where the match computes them. */
+  showHeads = true;
   /** Ground projections on or off; the browser tests compare a frame with and without them. */
   showFields = true;
   /** The lit picture below this one, where there is one: takes ground marks and the sprites it knows. */
@@ -107,6 +111,7 @@ export class WorldRenderer {
     if (!stage) g.drawImage(this.terrain, 0, 0);
     if (sim.layout.id === 'river') drawCurrent(ground, sim.layout, this.time, camY, h);
     for (const s of sim.sinks) if (sim.fog[player].visibleAt(s.x, s.y)) drawSink(ground, s, sim.tick);
+    this.heads.draw(ground, sim, player, scale, this.showHeads);
     if (this.showFields) this.correlation.draw(ground, sim, player, camX, camY, w, h, scale);
     if (!stage) fx.drawGround(g);
 

@@ -197,6 +197,22 @@ describe('4  flux that lags behind the gradient', () => {
     report(`250 m, 12 and 18 h after the stop, tau ${tau} d: exact ${exact.map((v) => v.toFixed(4)).join(' and ')} m, off by ${off.map((v) => `${(v * 1000).toFixed(2)} mm`).join(' and ')}`);
     exact.forEach((v, i) => expect(Math.abs(off[i])).toBeLessThan(v * 0.01));
   });
+
+  it('LIMIT: short bursts ring on the grid when the flux lags; finer cells ring less, and Darcy flow does not', () => {
+    // Two hours of pumping, seen 125 m away 8, 10 and 12 h after its start. The exact solution falls smoothly and never below zero.
+    const error = (tau: number, f: number): number => {
+      const { s, drop } = endless({ tauQ: tau, dx: HYDRO.cell / f, dt: TICK / f }, 80 * f + 1), off: [number, number][] = [];
+      const exact = (h: number): number => (tau ? laggingTheis(Q, T, S, tau, 125, h / 24) - laggingTheis(Q, T, S, tau, 125, (h - 2) / 24) : theis(Q, T, S, 125, h / 24) - theis(Q, T, S, 125, (h - 2) / 24));
+      s.want[0] = Q; run(s, 2 / 24); s.want[0] = 0; run(s, 4 / 24);
+      for (const h of [8, 10, 12]) { run(s, 2 / 24); off.push([drop(4 * f), exact(h)]); }
+      return rmse(off) / rmse(off.map(([, e]) => [e, 0]));
+    };
+    const darcy = error(0, 1), coarse = error(2 / 24, 1), fine = error(2 / 24, 2);
+    report(`two-hour burst at 125 m, relative RMSE: Darcy ${(darcy * 100).toFixed(1)} %; tau 2 h ${(coarse * 100).toFixed(1)} %, on cells of half the size ${(fine * 100).toFixed(1)} %`);
+    expect(darcy).toBeLessThan(0.03);
+    expect(coarse).toBeGreaterThan(0.1);
+    expect(fine).toBeLessThan(coarse * 0.8);
+  });
 });
 
 describe('5  repeatability and speed', () => {

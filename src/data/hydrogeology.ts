@@ -34,7 +34,7 @@ export const HYDRO = {
   },
   /** Compaction from which on the ground slows everybody down, m. It does not come back. */
   sunken: 0.08,
-  /** Relaxation time of the flux, d. 0 is Darcy's law; `?tau=` in hours sets another one. */
+  /** Relaxation time of the flux, d. 0 is Darcy's law; `?tau=` in hours sets another one. Bursts shorter than that then ring on cells of this size. */
   tauQ: 0,
 } as const;
 

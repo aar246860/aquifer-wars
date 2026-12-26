@@ -12,6 +12,7 @@ import { TitleScreen } from './shell/TitleScreen';
 import { VersusScreen } from './shell/VersusScreen';
 import './shell/shell.css';
 import { WatchBar, WatchDeck, ZoomButtons } from './Watch';
+import { WaterPanel } from './WaterPanel';
 import { TutorialPanel } from './TutorialPanel';
 import { CampaignPaused, CampaignScreens } from '../campaign/ui/Campaign';
 import { FieldPanel } from '../campaign/ui/FieldPanel';
@@ -78,6 +79,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
         {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}
         {hud.phase === 'playing' && !hud.paused && hud.campaign && <FieldPanel game={game} view={hud.campaign} />}
         {watch && <ZoomButtons game={game} />}
+        {hud.phase === 'playing' && !hud.loading && hud.water && <WaterPanel game={game} water={hud.water} on={hud.headLines} />}
       </main>
       {watch ? <WatchDeck game={game} hud={hud} watch={watch} /> : <footer className="console">
         <Minimap game={game} />
