@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { AQUIFER, ARMOR_MATRIX, CFL, ENKF, NOISE, OOD, SUBSIDENCE, VARIANCE, type BuildingType, type UnitType } from '../data';
 import { BUILDINGS, FACTION_NAME, UNITS, buildingFor } from '../i18n/names';
-import { onSunkenGround } from '../engine/aquifer';
 import type { Building, Unit } from '../engine/types';
 import { clock } from './report';
 import { SIDE } from './spectate';
@@ -172,7 +171,7 @@ export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): Re
   const side = one && watch ? SIDE[one.owner] : undefined, mine = one?.owner === 0 || !!watch;
   let body: ReactElement;
   if (one) {
-    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} side={side} sunken={onSunkenGround(game.sim, one.x, one.y)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
+    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} side={side} sunken={game.sim.physics.sunken(game.sim, one.x, one.y)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
   } else if (selected.length > 1) {
     const counts = new Map<UnitType | BuildingType, number>();
     for (const e of selected) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
