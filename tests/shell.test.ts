@@ -36,6 +36,14 @@ describe('pictures of the shell', () => {
     expect(readdirSync('assets/shell/beta')).toEqual(['cover.webp']);
     expect(statSync('assets/shell/beta/cover.webp').size).toBeLessThan(60 * 1024);
   });
+  it('the picture for shared links is there, has the size the page promises and stays below 300 KB', () => {
+    const page = readFileSync('index.html', 'utf8'), b = readFileSync('public/og-cover.jpg');
+    // The frame header of a JPEG: two bytes of height, two of width.
+    let at = 2; while (![0xc0, 0xc2].includes(b[at + 1])) at += 2 + b.readUInt16BE(at + 2);
+    expect([b.readUInt16BE(at + 7), b.readUInt16BE(at + 5)]).toEqual([1200, 630]);
+    expect(b.length).toBeLessThan(300_000);
+    for (const [name, value] of [['image', 'https://aar246860.github.io/aquifer-wars/og-cover.jpg'], ['image:width', '1200'], ['image:height', '630']]) expect(page).toContain(`<meta property="og:${name}" content="${value}" />`);
+  });
   it('heroes stay within their budget and have every bone that moves them', () => {
     let all = 0;
     expect(readdirSync('assets/stage').sort()).toEqual(['agents.hero', 'analyticals.hero', 'numerics.hero', 'stochastics.hero']);

@@ -1,6 +1,5 @@
 /**
  * Pictures of the shell around the game, written to assets/shell/: node scripts/shell.mjs <what …> [--port 5188] [--half] [--bare]
- *   cover                      cover.webp, cover-far.webp (nearness, for the drift) and beta/cover.webp, from scripts/cover.glsl
  *   stage                      stage-<faction>.webp, the four in the light of the stage on nothing, for wherever it cannot run
  *   <faction>-won, <faction>-lost   result-<faction>-<won|lost>.webp, from scripts/shell/<faction>.glsl and the hero of the stage
  * --half draws a result quickly into artifacts/, --bare leaves the figure out of it.
@@ -17,7 +16,7 @@ mkdirSync(new URL('beta/', OUT), { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('console', (m) => { if (m.type() === 'error') console.log(m.text().slice(0, 2000)); });
-await page.goto(what.some((w) => w !== 'cover') ? `http://localhost:${port}/package.json` : 'about:blank');
+await page.goto(`http://localhost:${port}/package.json`);
 
 /** Draws a scene of rays in small tiles, twice as fine as asked for, and leaves it in the page under `name`. */
 const rays = (name, source, w, h, values = {}) => page.evaluate(async ([name, source, w, h, values]) => {
@@ -46,38 +45,23 @@ const rays = (name, source, w, h, values = {}) => page.evaluate(async ([name, so
   (window.PLATES ??= {})[name] = copy;
 }, [name, source, w, h, values]);
 
-/** Saves a plate; `job` may draw over it first. */
-async function save(name, file, w, h, quality, job = '') {
-  const url = await page.evaluate(async ([name, w, h, quality, job]) => {
+/** Saves a plate. */
+async function save(name, file, w, h, quality) {
+  const url = await page.evaluate(async ([name, w, h, quality]) => {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h;
     g.imageSmoothingQuality = 'high';
     let from = window.PLATES[name];
     // Halving step by step keeps every line; one large step would skip some.
     while (from.width > w * 2) { const s = document.createElement('canvas'); s.width = from.width >> 1; s.height = from.height >> 1; const q = s.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(from, 0, 0, s.width, s.height); from = s; }
     g.drawImage(from, 0, 0, w, h);
-    if (job === 'spread') {
-      // What stands in front reaches a little over its edge, so that the drift never tears it.
-      const d = g.getImageData(0, 0, w, h), a = d.data, b = new Uint8ClampedArray(a), R = 2;
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 0; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) m = Math.max(m, a[(Math.min(h - 1, Math.max(0, y + j)) * w + Math.min(w - 1, Math.max(0, x + i))) * 4]); const o = (y * w + x) * 4; b[o] = b[o + 1] = b[o + 2] = m; }
-      d.data.set(b); g.putImageData(d, 0, 0); g.filter = 'blur(1.6px)'; g.drawImage(c, 0, 0);
-    }
     return c.toDataURL('image/webp', quality);
-  }, [name, w, h, quality, job]);
+  }, [name, w, h, quality]);
   const bytes = Buffer.from(url.split(',')[1], 'base64');
   writeFileSync(new URL(file, OUT), bytes);
   console.log(`${file}: ${w} x ${h}, ${(bytes.length / 1024).toFixed(0)} KB`);
 }
 
 for (const job of what) {
-  if (job === 'cover') {
-    const scene = read('./cover.glsl');
-    await rays('cover', scene, 3840, 2160);
-    await save('cover', 'cover.webp', 1920, 1080, 0.86);
-    await save('cover', 'beta/cover.webp', 1024, 576, 0.62);
-    await rays('far', scene.replace('#version 300 es\n', '#version 300 es\n#define FAR\n'), 960, 540);
-    await save('far', 'cover-far.webp', 480, 270, 0.9, 'spread');
-    continue;
-  }
   if (job === 'stage') {
     for (const faction of ['analyticals', 'numerics', 'agents', 'stochastics']) {
       await page.evaluate(async (faction) => {

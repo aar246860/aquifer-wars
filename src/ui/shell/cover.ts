@@ -1,6 +1,6 @@
 /**
- * The cover in motion: a painted plate that drifts by its nearness map, the light in the shaft, the fire behind the mesh and
- * dust in the air. Two draw calls. Wherever it cannot run, the plain picture behind it stays.
+ * The cover in motion: a painted plate that drifts by its nearness map, the light in the shaft, the lamp of the great ring, the
+ * furnace of the rig and dust in the air. Two draw calls. Wherever it cannot run, the plain picture behind it stays.
  */
 import { SOFTWARE } from '../../comms/bust/shelf';
 
@@ -16,9 +16,9 @@ void main() {
   vec2 mid = vec2(.5, .5); float n = texture(far, p).r;
   for (int i = 0; i < 2; i++) n = texture(far, p - (sway + (p - mid) * push) * n).r;
   vec2 q = p - (sway + (p - mid) * push) * n; vec3 c = texture(plate, q).rgb;
-  float shaft = exp(-pow((q.x - .5) * 26., 2.)) * smoothstep(.32, .6, q.y), breath = .5 + .3 * sin(time * .9) + .2 * sin(time * 2.3 + 1.);
+  float shaft = exp(-pow((q.x - .5) * 26., 2.)) * smoothstep(.27, .4, q.y), breath = .5 + .3 * sin(time * .9) + .2 * sin(time * 2.3 + 1.);
   c += vec3(.35, .75, .85) * shaft * .16 * breath;
-  vec2 orb = (q - vec2(.241, .743)) * vec2(b, 1.), fire = (q - vec2(.805, .895)) * vec2(b, 1.);
+  vec2 orb = (q - vec2(.234, .69)) * vec2(b, 1.), fire = (q - vec2(.8, .575)) * vec2(b, 1.);
   c *= 1. + .22 * exp(-dot(orb, orb) * 14.) * sin(time * 1.3) * vec3(.4, 1., .95);
   c *= 1. + .26 * exp(-dot(fire, fire) * 20.) * (sin(time * 7.) * .3 + sin(time * 11.3 + 2.) * .2 + sin(time * 2.1) * .5) * vec3(1., .75, .4);
   color = vec4(c, 1.);

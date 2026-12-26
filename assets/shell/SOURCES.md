@@ -1,12 +1,13 @@
 # 外殼圖片來源與規格
 
-全部由本專案的程式算圖，沒有外部素材。`src/ui/shell/art.ts` 是唯一點名這些檔案的程式；`tests/shell.test.ts` 檢查檔名、尺寸與大小。
+全部由本專案的程式算圖，沒有外部素材。封面與分享圖取自本專案自製的 3D 主視覺（C++ 光線追蹤，四派同框），母圖與算圖程式不放在這個 Repo。`src/ui/shell/art.ts` 是唯一點名這些檔案的程式；`tests/shell.test.ts` 檢查檔名、尺寸與大小。
 
 | 檔名 | 尺寸 | 上限 | 產生方式 |
 |---|---|---|---|
-| `cover.webp` | 1920×1080 | 320 KB | `node scripts/shell.mjs cover`（場景 `scripts/cover.glsl`） |
-| `cover-far.webp` | 480×270 | 16 KB | 同上；越白越近，供視差使用 |
-| `beta/cover.webp` | 1024×576 | 60 KB | 同上；單檔版的靜態封面 |
+| `cover.webp` | 1920×1080 | 320 KB | 由 3D 主視覺母圖（3840×2160）縮製 |
+| `cover-far.webp` | 480×270 | 16 KB | 同一場景的主光線距離；越白越近，供視差使用 |
+| `beta/cover.webp` | 1024×576 | 60 KB | 由同一張母圖縮製；單檔版的靜態封面 |
+| `public/og-cover.jpg`（不在本資料夾） | 1200×630 | 300,000 B | 由同一張母圖縮製；分享連結時的縮圖，`index.html` 的 `og:image` 指向它 |
 | `stage-<派系>.webp` | 504×504，透明底 | 40 KB | `node scripts/shell.mjs stage`；沒有顯示卡時代替立體模型 |
 | `result-<派系>-<won\|lost>.webp` | 1920×1080 | 320 KB | `node scripts/shell.mjs <派系>-won <派系>-lost`（場景 `scripts/shell/<派系>.glsl`、姿勢與燈光 `scripts/shell/stills.mjs`） |
 | `film-font.woff` | 開場動畫介面用到的字 | 24 KB | Noto Sans TC（思源黑體）粗體的子集，SIL OFL 1.1，授權全文見 `film-font.LICENSE.txt`；全形括號由同一字型的半形括號移位而成；改動這些按鈕的文字時要重做子集 |

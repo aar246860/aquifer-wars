@@ -183,12 +183,9 @@ vec3 haze(vec3 d) {
   return c * (.8 + .7 * smoothstep(.45, -.05, abs(up))) + vec3(.28, .56, .68) * slot * .50;
 }
 
-/** How far the last ray went. */
-float reached = 60.;
 vec3 shade(vec3 o, vec3 d) {
   float t = .5; vec2 h = vec2(0);
   for (int i = 0; i < 420; i++) { h = map(o + d * t); if (h.x < .0007 * t || t > 60.) break; t += h.x * .88; }
-  reached = min(t, 60.);
   vec3 sky = haze(d) , c = sky;
   if (t < 60.) {
     vec3 p = o + d * t, n = normal(p, .0011 * t + .001), v = -d; float id = h.y;
@@ -243,10 +240,6 @@ void main() {
   vec2 uv = (gl_FragCoord.xy + origin - .5 * size) / size.y;
   vec3 o = vec3(0., 5.3, -12.6), f = normalize(vec3(0., 2.55, 3.) - o), r = normalize(cross(vec3(0, 1, 0), f)), u = cross(f, r);
   vec3 c = shade(o, normalize(f * 1.29 + r * uv.x + u * (uv.y - .098)));
-#ifdef FAR
-  // Nearness instead of the picture, for the slow drift of the title screen (scripts/shell.mjs).
-  color = vec4(vec3((1. / reached - 1. / 60.) / (1. / 5. - 1. / 60.)), 1.); return;
-#endif
   c = c * 1.18; c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14);
   color = vec4(pow(clamp(c, 0., 1.), vec3(1. / 2.2)), 1.);
 }

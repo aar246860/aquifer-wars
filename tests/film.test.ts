@@ -25,7 +25,7 @@ describe('opening film', () => {
   it('is there in two formats and nothing else, each below 10 MB and with its index in front', () => {
     const names = FILM.map((f) => f.src.split('/').at(-1)!);
     expect(names).toEqual(['aquifer-wars-intro-web.mp4', 'aquifer-wars-intro-web.webm']);
-    expect(readdirSync('public')).toEqual(['video']);
+    expect(readdirSync('public').sort()).toEqual(['og-cover.jpg', 'video']);
     expect(readdirSync('public/video').sort()).toEqual(names);
     for (const n of names) { expect(existsSync(`public/video/${n}`)).toBe(true); expect(statSync(`public/video/${n}`).size).toBeLessThanOrEqual(10e6); }
     const mp4 = readFileSync(`public/video/${names[0]}`).toString('latin1');
