@@ -58,7 +58,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
   };
   const { watch } = hud;
   return (
-    <div className={watch ? 'shell watching' : 'shell'}>
+    <div className={watch ? 'shell watching' : 'shell'} data-side={hud.phase === 'menu' && !hud.campaign ? hud.setup.faction : hud.factions[watch && hud.winner === 1 ? 1 : 0]}>
       {watch ? <WatchBar hud={hud} watch={watch} /> : <TopBar game={game} hud={hud} />}
       <main className="field">
         <canvas ref={canvas} data-testid="field" aria-label="戰場" />

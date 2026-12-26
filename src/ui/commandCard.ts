@@ -33,6 +33,8 @@ export interface CardButton {
   locked?: string;
   /** Not affordable right now. */
   poor?: boolean;
+  /** Seconds until it can be used again, and which share of the whole wait that is. */
+  cooling?: { seconds: number; share: number };
   cost?: { data: number; compute: number; bandwidth: number };
   text: string;
   extra?: string;
@@ -119,10 +121,10 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
   if (casters.length > 0) {
     const w = UNITS[casters[0].type].wall!;
     const ready = casters.some((u) => u.abilityCd === 0 && u.energy >= w.energy);
-    const wait = Math.ceil(Math.min(...casters.map((u) => u.abilityCd)) / 24);
+    const ticks = Math.min(...casters.map((u) => u.abilityCd)), wait = Math.ceil(ticks / 24);
     combat.push(glyph('wall', '邊界力場牆', 'F', 'wall', { a: 'aim', mode: 'cast' },
       `生成 ${w.tiles} 格力場，阻擋行軍並吸收砲火，持續 ${w.duration} 秒。`,
-      { active: mode.m === 'cast', poor: !ready, extra: `能量 ${w.energy}，冷卻 ${w.cooldown} 秒${!ready && wait > 0 ? `（剩 ${wait} 秒）` : ''}` }));
+      { active: mode.m === 'cast', poor: !ready, extra: `能量 ${w.energy}，冷卻 ${w.cooldown} 秒${!ready && wait > 0 ? `（剩 ${wait} 秒）` : ''}`, ...(wait > 0 ? { cooling: { seconds: wait, share: Math.min(1, ticks / (w.cooldown * 24)) } } : {}) }));
   }
   if (guns.length > 0) {
     const down = guns.every((u) => u.mode === 'siege' || u.mode === 'deploying');

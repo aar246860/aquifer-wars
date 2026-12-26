@@ -3,6 +3,7 @@
  * time step is halved until the Courant number of the finest cell stays below one. The other three are in telemetry.models.ts.
  */
 import type { FactionId } from '../../data';
+import { NUMBERS, WORDS } from '../../render/lettering';
 import { LAYERS, RANGE, WELL, equipotential, kriging, network, streamline, theis, variogram, where } from './telemetry.models';
 
 export interface Cell { x: number; y: number; s: number; level: number }
@@ -44,8 +45,8 @@ function paintMesh(g: CanvasRenderingContext2D, w: number, h: number, t: number)
   g.textBaseline = 'middle';
   rows.forEach(([name, value], i) => {
     const y = 9 + i * 19;
-    g.font = '12px Bahnschrift, "Microsoft JhengHei UI", sans-serif'; g.textAlign = 'left'; g.fillStyle = '#C9B79E'; g.fillText(name, x, y);
-    g.font = '700 13px Consolas, monospace'; g.textAlign = 'right'; g.fillStyle = i === 3 ? tone : '#FFE3BE'; g.fillText(value, x + wide, y);
+    g.font = `12px ${WORDS}`; g.textAlign = 'left'; g.fillStyle = '#C9B79E'; g.fillText(name, x, y);
+    g.font = `700 13px ${NUMBERS}`; g.textAlign = 'right'; g.fillStyle = i === 3 ? tone : '#FFE3BE'; g.fillText(value, x + wide, y);
   });
   // The gauge ends at the limit: beyond it an explicit scheme blows up.
   const y = 9 + 4 * 19, n = 16;
@@ -59,8 +60,8 @@ function table(g: CanvasRenderingContext2D, x: number, wide: number, rows: reado
   g.textBaseline = 'middle';
   rows.forEach(([a, b, tone], i) => {
     const y = 9 + i * 19;
-    g.font = '12px Bahnschrift, "Microsoft JhengHei UI", sans-serif'; g.textAlign = 'left'; g.fillStyle = name; g.fillText(a, x, y);
-    g.font = '700 13px Consolas, monospace'; g.textAlign = 'right'; g.fillStyle = tone ?? value; g.fillText(b, x + wide, y);
+    g.font = `12px ${WORDS}`; g.textAlign = 'left'; g.fillStyle = name; g.fillText(a, x, y);
+    g.font = `700 13px ${NUMBERS}`; g.textAlign = 'right'; g.fillStyle = tone ?? value; g.fillText(b, x + wide, y);
   });
 }
 function framed(g: CanvasRenderingContext2D, a: number, edge: string, inside: () => void): void {

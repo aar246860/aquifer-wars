@@ -3,6 +3,7 @@ import type { PlayerId } from '../engine/types';
 import type { Sim } from '../engine/sim';
 import { drawSpike, type Spike } from './stochasticFx';
 import { clearSpot, freeSpot, type Rect } from './statusTags';
+import { NUMBERS } from './lettering';
 
 interface Particle {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
@@ -447,7 +448,7 @@ export class Effects {
       busy.push(r);
       return [Math.round(r.x + w / 2), r.y + 10 + room];
     };
-    g.font = '700 12px Consolas, "Cascadia Mono", monospace';
+    g.font = `700 12px ${NUMBERS}`;
     g.textAlign = 'center';
     // The hit that has not happened yet: the same number twice, out of step, in the two phases of the field.
     for (const e of this.echoes.values()) {

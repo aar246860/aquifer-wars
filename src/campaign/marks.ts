@@ -1,5 +1,6 @@
 import { TILE, WORLD_H, WORLD_W } from '../engine/constants';
 import { cased } from '../render/groundFx';
+import { WORDS } from '../render/lettering';
 import type { Beacon, Director } from './director';
 
 const INK = { strike: '#FF8A4A', hold: '#5BF0E2', go: '#FFE27A' } as const;
@@ -7,7 +8,7 @@ type G = CanvasRenderingContext2D;
 interface Look { camX: number; camY: number; w: number; h: number; scale: number }
 
 function label(g: G, text: string, x: number, y: number, color: string): void {
-  g.font = '700 13px Bahnschrift, "Microsoft JhengHei UI", sans-serif';
+  g.font = `700 13px ${WORDS}`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = g.measureText(text).width + 14;
   g.globalAlpha = 0.86; g.fillStyle = '#12171B'; g.fillRect(x - w / 2, y - 10, w, 20);

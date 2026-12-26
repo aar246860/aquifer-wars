@@ -20,6 +20,7 @@ import { SIDE_COLOR, WorldRenderer, type Placement, type View } from '../render/
 import type { Stage } from '../render/stage2/stage';
 import { matchReport, selfRazed } from './report';
 import { aceFor, type AceState } from './ace';
+import { pointerFor, type Pointer } from './pointer';
 import { Camera, FURTHEST, NOTCH, edgePush } from './camera';
 import { cardFor, freeScrollKeys, withStance, type CardButton, type CardAction } from './commandCard';
 import { SCENARIOS, type ScenarioId } from './scenarios';
@@ -892,10 +893,12 @@ export class Game {
     this.issue({ c: 'move', player: ME, units, x, y, queued });
   }
 
+  private mendable(e: AnyEntity | null): e is Unit | Building { return !!e && e.kind !== 'resource' && e.owner === ME && e.hp < e.maxHp && repairable(e); }
+
   /** Sends the selected welders to a damaged machine or building of ours. */
   private repairOrder(e: AnyEntity | null, x: number, y: number, queued: boolean): boolean {
     const units = this.ownUnits().filter((u) => UNITS[u.type].role === 'worker' && UNITS[u.type].mechanical).map((u) => u.id);
-    if (units.length === 0 || !e || e.kind === 'resource' || e.owner !== ME || e.hp >= e.maxHp || !repairable(e)) return false;
+    if (units.length === 0 || !this.mendable(e)) return false;
     this.feedback(x, y, 'gather');
     this.issue({ c: 'repair', player: ME, units, target: e.id, queued });
     return true;
@@ -1095,9 +1098,22 @@ export class Game {
     const at = this.under(), e = this.mouse.over && !this.byFinger && !this.drag && !this.grab && this.mode.m !== 'build' ? this.pick(at.x, at.y) : null;
     this.hover = e?.id ?? 0;
     if (!this.canvas) return;
-    const attack = this.mode.m === 'amove' || this.mode.m === 'ultimate' || (e && e.kind !== 'resource' && e.owner !== ME && this.ownUnits().length > 0);
-    const cursor = this.grab || this.pointers.size > 0 ? 'grabbing' : this.sight ? (e ? 'pointer' : 'grab') : this.mode.m === 'build' ? 'none' : attack ? 'crosshair' : this.mode.m !== 'none' ? 'cell' : 'default';
-    if (this.canvas.style.cursor !== cursor) this.canvas.style.cursor = cursor;
+    const cursor = this.pointer(e, at.x, at.y);
+    if (this.canvas.dataset.cursor !== cursor) this.canvas.dataset.cursor = cursor;
+  }
+
+  /** What a click would do at this place, for the shape of the pointer. */
+  private pointer(e: AnyEntity | null, x: number, y: number): Pointer {
+    const own = this.ownUnits(), { mode, sim } = this, p = sim.players[ME];
+    const placed = mode.m === 'build' && this.mouse.over ? this.placementAt(mode.type, x, y) : null, d = mode.m === 'build' ? BUILDINGS[mode.type] : null;
+    return pointerFor({
+      panning: !!this.grab || this.pointers.size > 0, watching: !!this.sight, still: this.held || (this.paused && !this.sight), mode: mode.m,
+      over: !e ? 'ground' : e.kind === 'resource' ? 'resource' : e.owner === ME ? 'own' : 'foe',
+      armed: own.length > 0, workers: own.some((u) => UNITS[u.type].role === 'worker'),
+      barred: (!!d && (!!placed?.problem || p.data < d.data || p.compute < d.compute))
+        || (mode.m === 'ultimate' && (!!ultimateProblem(sim, ME) || sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED))
+        || (mode.m === 'repair' && !this.mendable(e)),
+    });
   }
 
   // ---- input -------------------------------------------------------------------------------

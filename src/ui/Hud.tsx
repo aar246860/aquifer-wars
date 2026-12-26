@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { AQUIFER, ARMOR_MATRIX, BUILDINGS, CFL, ENKF, FACTION_NAME, NOISE, OOD, SUBSIDENCE, UNITS, VARIANCE, buildingFor, type BuildingType, type UnitType } from '../data';
 import { onSunkenGround } from '../engine/aquifer';
 import type { Building, Unit } from '../engine/types';
@@ -21,10 +21,10 @@ export function TopBar({ game, hud }: { game: Game; hud: HudState }): ReactEleme
       <div className="clock" data-testid="clock">{clock(hud.seconds)}</div>
       <div className="tools">
         {hud.idle > 0 && <button className="tool idle" onClick={() => game.nextIdleWorker()} data-testid="idle">閒置工兵 <b>{hud.idle}</b><kbd>F1</kbd></button>}
-        <button className="tool" onClick={() => game.toggleMute()} aria-pressed={hud.muted}>{hud.muted ? '開啟音效' : '靜音'}</button>
-        {hud.music !== null && <button className="tool" onClick={() => game.toggleMusic()} aria-pressed={!hud.music} data-testid="music">{hud.music ? '關閉音樂' : '開啟音樂'}</button>}
-        {hud.voice !== null && <button className="tool" onClick={() => game.toggleVoice()} aria-pressed={!hud.voice} data-testid="voice">{hud.voice ? '關閉語音' : '開啟語音'}</button>}
-        <button className="tool" onClick={() => game.togglePause()} data-testid="pause">暫停<kbd>F10</kbd></button>
+        <button className="tool" onClick={() => game.toggleMute()} aria-pressed={hud.muted}><Icon name={hud.muted ? 'mute' : 'sound'} size={16} />{hud.muted ? '開啟音效' : '靜音'}</button>
+        {hud.music !== null && <button className="tool" onClick={() => game.toggleMusic()} aria-pressed={!hud.music} data-testid="music"><Icon name={hud.music ? 'music' : 'silence'} size={16} />{hud.music ? '關閉音樂' : '開啟音樂'}</button>}
+        {hud.voice !== null && <button className="tool" onClick={() => game.toggleVoice()} aria-pressed={!hud.voice} data-testid="voice"><Icon name="voice" size={16} />{hud.voice ? '關閉語音' : '開啟語音'}</button>}
+        <button className="tool" onClick={() => game.togglePause()} data-testid="pause"><Icon name="pause" size={14} />暫停<kbd>F10</kbd></button>
       </div>
     </header>
   );
@@ -244,11 +244,13 @@ export function CommandCard({ game, hud }: { game: Game; hud: HudState }): React
         {hud.card.map((b, i) => (b ? (
           <button
             key={i} data-testid={`cmd-${b.id}`} aria-label={b.name} aria-disabled={!!b.locked}
-            className={['cmd', b.active ? 'active' : '', b.locked ? 'locked' : '', b.poor ? 'poor' : ''].join(' ')}
+            className={['cmd', b.active ? 'active' : '', b.locked ? 'locked' : b.cooling ? 'cooling' : b.poor ? 'poor' : ''].join(' ')}
             onMouseEnter={() => setTip(i)} onFocus={() => setTip(i)} onBlur={() => setTip(null)}
             onClick={(e) => { e.currentTarget.blur(); game.act(b.locked ? { a: 'locked', why: b.locked } : b.action); }}
           >
             {'glyph' in b.icon ? <Icon name={b.icon.glyph} /> : <img src={portrait(b.icon.sprite, 44)} alt="" width={44} height={44} />}
+            {b.cooling && !b.locked && <><span className="veil" style={{ '--left': b.cooling.share } as CSSProperties} /><b className="count">{b.cooling.seconds}</b></>}
+            {b.locked && <span className="shut"><Icon name="lock" size={11} /></span>}
             <kbd>{b.hotkey}</kbd>
           </button>
         ) : <span key={i} className="cmd blank" onMouseEnter={() => setTip(null)} />))}

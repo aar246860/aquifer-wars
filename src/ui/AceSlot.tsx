@@ -1,7 +1,7 @@
-import { useState, type ReactElement } from 'react';
+import { useState, type CSSProperties, type ReactElement } from 'react';
 import { portrait } from '../render/sprites';
 import type { Game, HudState } from './game';
-import { ComputeMark } from './icons';
+import { ComputeMark, Icon } from './icons';
 
 /** The ultimate has a place of its own beside the command card, whatever is selected. */
 export function AceSlot({ game, hud }: { game: Game; hud: HudState }): ReactElement {
@@ -29,7 +29,9 @@ export function AceSlot({ game, hud }: { game: Game; hud: HudState }): ReactElem
         onClick={(e) => { e.currentTarget.blur(); game.aimUltimate(); }}
       >
         <img src={portrait(ace.building, 72)} alt="" width={72} height={72} className={locked ? 'dark' : ''} />
-        {(ace.stage === 'site' || ace.stage === 'waiting') && <span className="ace-veil" style={{ height: `${Math.round((1 - ace.progress) * 100)}%` }} />}
+        {(ace.stage === 'site' || ace.stage === 'waiting') && <span className="veil" style={{ '--left': 1 - ace.progress } as CSSProperties} />}
+        {ace.left > 0 && <b className="count">{ace.left}</b>}
+        {locked && <span className="shut"><Icon name="lock" size={14} /></span>}
         <kbd>U</kbd>
       </button>
       <span className="ace-track"><span style={{ width: `${Math.round(ace.progress * 100)}%` }} /></span>
