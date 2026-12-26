@@ -1,6 +1,6 @@
 """Cuts the three typefaces of the game down to the characters it uses, gives them names of their own, and writes them as WOFF2.
 
-    python scripts/fonts.py <GenYoMin2TW-SB.otf> <NotoSansTC[wght].ttf> <Oxanium[wght].ttf>
+    python scripts/fonts.py <GenYoMin2TW-B.otf> <NotoSansTC[wght].ttf> <Oxanium[wght].ttf>
 
 Needs fontTools and brotli. The sources and their licences are in THIRD_PARTY_NOTICES.md. Run it again after the wording of the game has changed;
 tests/fonts.test.ts names every character that is missing.
@@ -12,6 +12,8 @@ from fontTools.varLib import instancer
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 OUT = os.path.join(ROOT, 'assets', 'fonts')
+# GenYoMin leaves this field empty; the words are those of the licence file that comes with it.
+COPYRIGHT = "Copyright 2014-2019 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. Modified by But Ko (GenYoMin2 TW), cut down for AQUIFER WARS."
 ASCII = ''.join(map(chr, range(0x20, 0x7f)))
 
 
@@ -33,11 +35,12 @@ def headings():
     """Whatever may stand in a heading: names of sides, units and buildings, titles of missions and lessons, and what the screens say in theirs."""
     named = read('src/data/*.ts', 'src/campaign/**/*.ts*', 'src/ui/tutorial.ts', 'src/ui/shell/faces.ts', 'src/ui/game.ts', 'src/render/worldRenderer.ts')
     screens = read('src/ui/**/*.ts*', 'src/campaign/ui/*.tsx', 'src/data/*.ts')
-    found = re.findall(r'''\b(?:name|title|who)\s*[:=]\s*(?:'([^']*)'|"([^"]*)"|`([^`]*)`)''', named)
+    found = re.findall(r'''\b(?:name|title|who|victory)\s*[:=]\s*\{?(?:'([^']*)'|"([^"]*)"|`([^`]*)`)''', named)
     found += re.findall(r'<h[12][^>]*>(.*?)</h[12]>', screens, flags=re.S)
     found += re.findall(r'(?:TRIUMPH|HEADLINE|FACTION_NAME|SIDE)\b[^=\n]*=\s*([{\[].*?[}\]])', screens, flags=re.S)
     found += re.findall(r'className="plate[^"]*"[^\n]*?<b>([^\n]*?)</b>', screens)
-    return far(''.join(''.join(f) for f in found))
+    # Put together while the game runs: "第 1 關", "戰後".
+    return far(''.join(''.join(f) for f in found) + '第關　戰後')
 
 
 def cut(source, chars, family, axes=None, features=('kern', 'liga', 'palt', 'tnum', 'lnum')):
@@ -56,6 +59,7 @@ def cut(source, chars, family, axes=None, features=('kern', 'liga', 'palt', 'tnu
     plain = family.replace(' ', '')
     for i, v in ((1, family), (2, 'Regular'), (3, f'{plain};subset'), (4, family), (6, plain)):
         name.setName(v, i, 3, 1, 0x409)
+    if not name.getDebugName(0): name.setName(COPYRIGHT, 0, 3, 1, 0x409)
     if 'CFF ' in font:
         cff = font['CFF '].cff
         cff.fontNames = [plain]
@@ -77,19 +81,22 @@ def main(serif, sans, digits):
     # The story has a vocabulary of its own; its characters come in a second file that a browser fetches only when one of them is shown.
     core = far(read('src/ui/**/*.ts*', 'src/data/*.ts', 'src/engine/*.ts', 'src/ai/*.ts', 'src/map/**/*.ts', 'src/render/**/*.ts', 'src/campaign/ui/*.tsx', 'index.html'))
     story = far(everything) - core
-    total = 0
+    total, faces = 0, []
     for source, chars, family, file, axes in (
         (serif, headings(), 'Aquifer Serif', 'aquifer-serif.woff2', None),
         (sans, core, 'Aquifer Sans', 'aquifer-sans.woff2', {'wght': (400, 700)}),
         (sans, story, 'Aquifer Sans Story', 'aquifer-sans-story.woff2', {'wght': (400, 700)}),
-        (digits, far('×±−–—·・…％'), 'Aquifer Digits', 'aquifer-digits.woff2', {'wght': (400, 800)}),
+        (digits, far('×±−–—·…'), 'Aquifer Digits', 'aquifer-digits.woff2', {'wght': (400, 800)}),
     ):
         font, missing = cut(source, chars, family, axes)
         size = save(font, file)
         total += size
         print(f'{file}: {len(chars)} characters beside ASCII, {size:,} bytes{", not in the source: " + "".join(sorted(missing)) if missing else ""}')
-        if 'story' in file:
-            print('unicode-range:', ', '.join(f'U+{ord(c):X}' for c in sorted(chars))[:200], '...')
+        weights = '{} {}'.format(*axes['wght']) if axes else '400 900'
+        ranges = f' unicode-range: {", ".join(f"U+{ord(c):X}" for c in sorted(chars))};' if chars is story else ''
+        faces.append(f'@font-face {{ font-family: "{"Aquifer Sans" if chars is story else family}"; src: url("../../assets/fonts/{file}") format("woff2"); font-weight: {weights}; font-display: swap;{ranges} }}')
+    with open('src/ui/fonts.css', 'w', encoding='utf-8', newline='\n') as out:
+        out.write('/* Written by scripts/fonts.py: the typefaces, cut down to the characters of the game. The second file of the sans is fetched only where the story speaks. */\n' + '\n'.join(faces) + '\n')
     print(f'{total:,} bytes together')
 
 

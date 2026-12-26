@@ -7,7 +7,9 @@ import { parseSetup } from './setup';
 import { introPlays, introSeen } from './shell/film';
 import { still } from './shell/parts';
 import { CHAPTER_COUNT } from './tutorial';
+import './fonts.css';
 import './styles.css';
+import './cursors.css';
 
 const params = new URLSearchParams(location.search);
 const { setup, seed, direct, notes } = parseSetup(location.search);

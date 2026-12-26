@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 /** Puts script and styles into index.html, clips included, so that the game opens with a double click, without a server. */
@@ -24,8 +25,11 @@ const singleFile = (): Plugin => ({
   },
 });
 
+/** The licences of fonts and icons go out with the pages that use them. */
+const notices = (): Plugin => ({ name: 'notices', apply: 'build', generateBundle() { this.emitFile({ type: 'asset', fileName: 'THIRD_PARTY_NOTICES.md', source: readFileSync('THIRD_PARTY_NOTICES.md', 'utf8') }); } });
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), ...(mode === 'beta' ? [singleFile()] : [])],
+  plugins: [react(), mode === 'beta' ? singleFile() : notices()],
   // GitHub Pages serves the game below its name: VITE_BASE=/aquifer-wars/. The beta is opened from disk and stays relative.
   // The opening film lies beside the page (public/video/); the beta is one file and goes without.
   publicDir: mode === 'beta' ? false : 'public',

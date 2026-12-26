@@ -23,6 +23,8 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `npm run beta` | 封測版：單一 `dist-beta/index.html`，點兩下即可開啟 |
 | `node scripts/balance.mjs 101-108,201-208,301-308 balance` | 電腦對電腦的平衡統計，三批種子共 864 場：四派所有對陣、三張地圖、先後手互換 |
 | `node scripts/cover.mjs` | 產生舊版兩派構圖的 1200×630 圖 `artifacts/cover.png`（網頁分享圖改用 `public/og-cover.jpg`，來源見 `assets/shell/SOURCES.md`）。場景是 `scripts/cover.glsl`，由顯示卡即時繪製，不用外部圖片，也不放進遊戲 |
+| `python scripts/fonts.py <源樣明體> <思源黑體> <Oxanium>` | 重做 `assets/fonts/` 的字型子集與 `src/ui/fonts.css`；改了畫面文字而 `tests/fonts.test.ts` 報缺字時執行 |
+| `node scripts/cursors.mjs` | 重畫 `assets/cursors/` 的滑鼠指標（32 px 與 64 px）；熱點座標寫在 `src/ui/cursors.css` |
 | `node scripts/trailer.mjs` | 產生 43.2 秒宣傳片與封面圖：直式 `artifacts/trailer-reels-9x16.mp4`、橫式 `artifacts/trailer-landscape-16x9.mp4`。在真實遊戲中逐格錄製，分鏡、字幕與語音時刻在 `scripts/trailer.shots.mjs`。只重混聲音加 `--sound`，只看某幾秒加 `--stills 1.2,30`；需要 ffmpeg |
 | `node scripts/trailer.mjs --lang=en` | 英文版宣傳片，2.5D 畫面：`artifacts/trailer-en-reels-9x16.mp4`、`trailer-en-landscape-16x9.mp4` 與兩張封面。分鏡在 `scripts/trailer.shots.en.mjs`。`--from 9 --to 14` 只重錄其中幾個鏡頭，`--draft` 用顯示卡試剪。字幕一律整行淡入並由 96% 放大到 100%，錄製時逐格檢查，畫面上不會出現半個單字。先執行一次 `node scripts/stage2/bake.mjs "" "" artifacts/trailer/atlas 3` 可換成 3 倍圖集，畫面較銳利 |
 | `node scripts/shell.mjs stage\|<派系>-won\|<派系>-lost` | 重新算選角備用圖與四派結算圖，寫入 `assets/shell/`（檔名、尺寸與替換方式見該處的 SOURCES.md）；需要先開 `npm run dev` |
@@ -180,3 +182,7 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 - 閒置與攻擊移動中的戰鬥單位至少會注意 6 格內的敵人（`NOTICE`），近戰單位才不會站著挨打；原三派的射程都夠長，不受影響。
 - 四派電腦共用 `src/ai/ai.ts`，各派差異在 `numerics.ts`、`analyticals.ts`、`agents.ts`、`stochastics.ts`；強度調整見 `STANDARD_AI`。
 - 電腦不會無限對峙：固定地點都搜過後，改去最久沒看到的地方；出兵時間過了 150 秒仍湊不滿人數也會出發。
+
+## 第三方素材
+
+字型與圖示的來源、作者與授權見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

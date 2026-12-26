@@ -53,6 +53,7 @@ export function About(): ReactElement {
         <h2 id="about-title">關於《AQUIFER WARS》</h2>
         <p>這是一款免費、免安裝的地下水科普與教學互動模擬（公開測試版）。</p>
         <p>雙方共用同一座含水層，抽水會使水位下降，超抽則引發地層下陷；理論解析解派的王牌取材自延遲達西定律（Lagging Darcy's Law）。為配合遊戲節奏，物理與數值設定已適度簡化，僅供概念體驗與課堂輔助。</p>
+        <p className="credits">圖示取自 game-icons.net，作者為 Lorc、Delapouite、Skoll、Sbed、Carl Olsen 與 Guard13007，採創用 CC 姓名標示 3.0 授權（CC BY 3.0），已去底改色。字型由源樣明體、思源黑體與 Oxanium 取部分字元製成，採 SIL 開放字型授權 1.1。</p>
         <p className="about-links">
           <a href={HOME} target="_blank" rel="noopener noreferrer" data-testid="about-home">作者的學術網頁（新分頁）</a>
           <a href={FEEDBACK} target="_blank" rel="noopener noreferrer" data-testid="about-feedback">回報問題與建議（GitHub，新分頁）</a>

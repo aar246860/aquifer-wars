@@ -1,5 +1,4 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { FADE, FILM, PATIENCE, introPlays } from '../src/ui/shell/film';
 
@@ -35,27 +34,5 @@ describe('opening film', () => {
     const at = mp4.indexOf('avcC');
     const codec = `avc1.${[5, 6, 7].map((i) => mp4.charCodeAt(at + i).toString(16).padStart(2, '0')).join('')}`;
     expect(FILM[0].type).toContain(codec);
-  });
-});
-
-describe('words around the film', () => {
-  it('every character is in the lettering that comes along', () => {
-    const text = [...`${readFileSync('src/ui/shell/Intro.tsx', 'utf8')}${readFileSync('src/ui/shell/TitleScreen.tsx', 'utf8').split('\n').find((l) => l.includes('title-film'))!}`.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').matchAll(/[\u2026\u3000-\uffef]/g)].map((m) => m[0]);
-    expect(new Set(text).size).toBeGreaterThan(15);
-    // WOFF 1: tables are deflated one by one; the character map is format 4 or 12.
-    const b = readFileSync('assets/shell/film-font.woff'), have = new Set<number>();
-    for (let i = 0; i < b.readUInt16BE(12); i++) {
-      const e = 44 + i * 20;
-      if (b.toString('latin1', e, e + 4) !== 'cmap') continue;
-      const raw = b.subarray(b.readUInt32BE(e + 4), b.readUInt32BE(e + 4) + b.readUInt32BE(e + 8)), t = raw.length < b.readUInt32BE(e + 12) ? inflateSync(raw) : raw;
-      for (let k = 0; k < t.readUInt16BE(2); k++) {
-        const at = t.readUInt32BE(4 + k * 8 + 4);
-        if (t.readUInt16BE(at) !== 4) continue;
-        const n = t.readUInt16BE(at + 6) / 2;
-        for (let s = 0; s < n; s++) for (let c = t.readUInt16BE(at + 16 + n * 2 + s * 2); c <= t.readUInt16BE(at + 14 + s * 2); c++) have.add(c);
-      }
-    }
-    expect([...new Set(text)].filter((c) => !have.has(c.charCodeAt(0))).join('')).toBe('');
-    expect(b.length).toBeLessThan(24 * 1024);
   });
 });
