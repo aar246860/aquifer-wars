@@ -12,8 +12,11 @@ export const HYDRO = {
   dayPerSecond: 1 / 24,
   /** Head at rest, also the level of the river and of the aquifer around the map, m above the bottom of the wells' screens. */
   rest: 40,
-  /** Drawdown inside a well at which its pump runs dry, m. The gauge of a well counts it down from 100 to 0. */
-  available: 20,
+  /**
+   * Drawdown inside a well at which its pump runs dry, m. The gauge of a well counts it down from 100 to 0.
+   * Chosen so that a match brings home as much data as under the standard rules: at 20 the wells hardly ever ran low, and cheap armies won.
+   */
+  available: 16,
   /** m */
   wellRadius: 0.25,
   /** What one worker draws while it works at a well, m3/d. */
