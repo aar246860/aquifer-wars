@@ -10,6 +10,8 @@ const CACHE = buildingFor('agents', 'supply');
 
 /** Caches carry the calibration this share of the way to the enemy, one step at a time. */
 const FORWARD = { limit: 0.55, after: 100, step: 9 };
+/** Where nothing fits within one step, as at a river, the longest one that leaves no gap between the two fields. */
+const LEAP = 2 * CACHE.calibration! - 1;
 /** The early harassment: a few black boxes against the workers of the other side. */
 const RAID = { first: 120, gap: 60, size: 4, longest: 40, most: 3 };
 /** Single units break off to cool above `hot`; a whole squad pulls back above `squad`. */
@@ -37,15 +39,21 @@ export class AgentsAI extends AiPlayer {
     return [...buildings.filter((b) => b.type === CACHE.id), ...halls.slice(0, 1)];
   }
 
+  /** The next post towards the enemy; it may lie across a river that a normal step does not span. */
+  private nextPost(sim: Sim, def: BuildingDef, buildings: Building[], halls: Building[]): Site | null {
+    const posts = this.posts(buildings, halls);
+    return this.forwardSite(sim, def, posts, FORWARD.step, FORWARD.limit) ?? this.forwardSite(sim, def, posts, LEAP, FORWARD.limit);
+  }
+
   protected override supplySite(sim: Sim, def: BuildingDef, buildings: Building[], halls: Building[]): Site | null {
     const ready = buildings.some((b) => BUILDINGS[b.type].role === 'barracks');
-    return (ready ? this.forwardSite(sim, def, this.posts(buildings, halls), FORWARD.step, FORWARD.limit) : null) ?? this.findSite(sim, def, halls);
+    return (ready ? this.nextPost(sim, def, buildings, halls) : null) ?? this.findSite(sim, def, halls);
   }
 
   protected override extraPlans(sim: Sim, buildings: Building[], halls: Building[]): Plan[] {
     const caches = buildings.filter((b) => b.type === CACHE.id);
     return [{
-      def: CACHE, site: () => this.forwardSite(sim, CACHE, this.posts(buildings, halls), FORWARD.step, FORWARD.limit),
+      def: CACHE, site: () => this.nextPost(sim, CACHE, buildings, halls),
       when: caches.every((b) => b.done) && buildings.some((b) => BUILDINGS[b.type].role === 'extractor') && sim.tick > sec(FORWARD.after)
         && this.phase !== 'defend' && (this.frontOf(sim, this.posts(buildings, halls))?.share ?? 1) < FORWARD.limit - 0.08,
     }];

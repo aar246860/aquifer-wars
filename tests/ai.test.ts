@@ -3,7 +3,7 @@ import { createAi, type AiPhase } from '../src/ai';
 import { AgentsAI } from '../src/ai/agents';
 import { EASY_AI, STANDARD_AI } from '../src/ai/ai';
 import { BUILDINGS, UNITS, buildingFor, unitFor, type BuildingType, type FactionId, type UnitType } from '../src/data';
-import { TILE } from '../src/engine/constants';
+import { MAP_W, TILE } from '../src/engine/constants';
 import { Sim } from '../src/engine/sim';
 import type { PlayerId, Unit } from '../src/engine/types';
 import type { MapId } from '../src/map/mapData';
@@ -73,9 +73,9 @@ describe('NumericsAI', () => {
 });
 
 /** One computer player against an idle opponent. */
-function solo(faction: FactionId, seat: PlayerId, seed: number, ticks: number) {
+function solo(faction: FactionId, seat: PlayerId, seed: number, ticks: number, map?: MapId) {
   const rival: FactionId = faction === 'numerics' ? 'analyticals' : 'numerics';
-  const sim = new Sim({ seed, factions: seat === 0 ? [faction, rival] : [rival, faction] });
+  const sim = new Sim({ seed, factions: seat === 0 ? [faction, rival] : [rival, faction], map });
   const ai = createAi(faction, seat, seed);
   const placed: Partial<Record<BuildingType, number>> = {}, done: typeof placed = {}, trained: Partial<Record<UnitType, number>> = {};
   let wave = Infinity, lowest = Infinity;
@@ -133,6 +133,14 @@ describe('AgentsAI', () => {
     // Half of the 52 tiles between the halls.
     expect(reach(m.sim, seat, 'tokenCache'), log).toBeGreaterThan(20);
     expect(solo('agents', seat, 2, 7200).wave).toBeLessThanOrEqual(7200);
+  });
+
+  it.each([0, 1] as PlayerId[])('seat %i: the chain of caches crosses the river, and its fields still touch', (seat) => {
+    const { sim } = solo('agents', seat, 2, 6000, 'river');
+    const own = [...sim.buildings.values()].filter((b) => b.owner === seat && BUILDINGS[b.type].calibration), foe = sim.layout.starts[seat === 0 ? 1 : 0].tx * TILE;
+    const over = own.filter((b) => Math.abs(b.x - foe) < Math.abs((MAP_W / 2) * TILE - foe) - 2 * TILE);
+    expect(over.length, JSON.stringify(own.map((b) => [b.type, b.tx, b.ty]))).toBeGreaterThan(0);
+    for (const b of over) expect(own.some((o) => o !== b && Math.hypot(o.x - b.x, o.y - b.y) <= (BUILDINGS[o.type].calibration! + BUILDINGS[b.type].calibration!) * TILE)).toBe(true);
   });
 
   it('breaks off before it hallucinates: far fewer runaways than the same army without that rule', () => {
