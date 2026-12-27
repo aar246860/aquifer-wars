@@ -1,22 +1,18 @@
 import type { FactionId } from '../../../data';
+import { LOOK } from './look';
 import { FRAGMENT, VERTEX } from './shaders';
 
 export interface Plates { plate: string; back: string; maps: string }
 export interface Box { x: number; y: number; w: number; h: number }
 interface Leader { textures: WebGLTexture[]; on: number; hover: number; flash: number; shown: number; box: Box }
 
-/** Where the face is on each plate (0 to 1), the colour of what glows there, and which way things in its air move. */
-export const LOOK: Record<FactionId, { face: [number, number]; tone: [number, number, number]; rise: [number, number] }> = {
-  analyticals: { face: [0.44, 0.37], tone: [1, 0.82, 0.45], rise: [0.35, -0.6] },
-  numerics: { face: [0.5, 0.36], tone: [1, 0.5, 0.14], rise: [0.5, -2.2] },
-  agents: { face: [0.42, 0.36], tone: [0.3, 1, 0.68], rise: [-1.4, -0.4] },
-  stochastics: { face: [0.52, 0.36], tone: [0.76, 0.52, 1], rise: [0.2, -0.9] },
-};
+/** Width of a plate over its height. */
+const SHAPE = 1500 / 1320;
 
-/** How a plate of 4 to 5 lies in a panel: it covers it, with the face where it can be seen. x, y, width and height in the pixels of the panel. */
+/** How a plate lies in a panel: it covers it, with the face where it can be seen. x, y, width and height in the pixels of the panel. */
 export function lay(face: [number, number], w: number, h: number, zoom = 1): Box {
-  const W = Math.max(w, h * 0.8) * zoom, H = W * 1.25, hold = (v: number, least: number): number => Math.min(0, Math.max(least, v));
-  return { x: hold(w * 0.5 - face[0] * W, w - W), y: hold(h * 0.44 - face[1] * H, h - H), w: W, h: H };
+  const W = Math.max(w, h * SHAPE) * zoom, H = W / SHAPE, hold = (v: number, least: number): number => Math.min(0, Math.max(least, v));
+  return { x: hold(w * 0.5 - face[0] * W, w - W), y: hold(h * 0.35 - face[1] * H, h - H), w: W, h: H };
 }
 
 /** Whether the browser draws on a real card: on a processor the plates would only stutter. */

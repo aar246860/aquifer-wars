@@ -18,6 +18,6 @@ export const COVER = art('cover');
 export const COVER_FAR = art('cover-far');
 /** The end of a match as this side sees it. */
 export const ending = (f: FactionId, won: boolean): string | undefined => art(`result-${f}-${won ? 'won' : 'lost'}`);
-/** The leader of a side as a picture, 4 to 5. */
+/** The leader of a side as a picture: the plate, or the small upright one of the beta. */
 export const leader = (f: FactionId): string | undefined => LEADERS[`../../../assets/leaders/${f}.webp`] ?? art(`leader-${f}`);
 export const plates = (f: FactionId): { plate: string; back: string; maps: string } => { const of = (part: string): string => LEADERS[`../../../assets/leaders/${f}${part}.webp`]; return { plate: of(''), back: of('-back'), maps: of('-maps') }; };

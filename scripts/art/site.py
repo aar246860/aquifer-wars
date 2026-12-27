@@ -1,6 +1,7 @@
 """Pictures of the leaders for the codex of the website: python scripts/art/site.py <folder public/media of the site> [folder of the plates]
 
 aquifer-codex/leader/<faction>.webp, -480.webp    the tall plate, 960 x 1200 and 480 x 600, for the banner
+aquifer-codex/leader/<faction>-prop.webp          what the leader holds, 320 x 344, beside the motto
 aquifer-codex/film/stage-<faction>.webp           the wide plate, 1800 x 1296, behind the words about a side
 aquifer-codex/bust/<hall>.webp, -480.webp         the head alone, 928 x 992 and 480 x 513
 aquifer-wars/codex-cast-1280.webp, -768.webp      the four side by side, for the way to the codex
@@ -10,7 +11,9 @@ import sys
 
 from PIL import Image, ImageDraw
 
-WHO = {'eos': ('analyticals', 'axiom', (.43, .36)), 'korr': ('numerics', 'command', (.50, .36)), 'null': ('agents', 'datalake', (.43, .37)), 'mist': ('stochastics', 'prior', (.52, .36))}
+WHO = {'eos': ('analyticals', 'axiom', (.44, .34)), 'korr': ('numerics', 'command', (.50, .32)), 'null': ('agents', 'datalake', (.41, .36)), 'mist': ('stochastics', 'prior', (.50, .35))}
+# What each holds, on the stage plate: middle, and width in parts of its height.
+PROP = {'eos': (0.659, 0.476, 0.318), 'korr': (0.272, 0.588, 0.430), 'null': (0.711, 0.476, 0.310), 'mist': (0.302, 0.381, 0.344)}
 to, src = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'artifacts/art'
 
 
@@ -23,12 +26,18 @@ def save(im, path, size, quality=82):
 
 cast = Image.new('RGB', (2560, 1440), '#05090c')
 for i, (name, (faction, hall, (x, y))) in enumerate(WHO.items()):
-    tall, wide = (Image.open(f'{src}/{name}{t}.png').convert('RGB') for t in ('', '-wide'))
-    w, h = tall.size
+    stage, wide = (Image.open(f'{src}/{name}{t}.png').convert('RGB') for t in ('-stage', '-wide'))
+    h = stage.height
+    tall = stage.crop((round(stage.width / 2 - 0.4 * h), 0, round(stage.width / 2 + 0.4 * h), h))
+    w = tall.width
     save(tall, f'aquifer-codex/leader/{faction}.webp', (960, 1200))
     save(tall, f'aquifer-codex/leader/{faction}-480.webp', (480, 600))
+    px, py, pk = PROP[name]
+    pk *= h
+    px, py = px * stage.width - pk / 2, py * h - pk * .5375
+    save(stage.crop((round(px), round(py), round(px + pk), round(py + pk * 1.075))), f'aquifer-codex/leader/{faction}-prop.webp', (320, 344))
     save(wide, f'aquifer-codex/film/stage-{faction}.webp', (1800, 1296))
-    k = .74 * w
+    k = .64 * w
     at = min(max(x * w - k / 2, 0), w - k), max(y * h - k * .53, 0)
     head = tall.crop((round(at[0]), round(at[1]), round(at[0] + k), round(at[1] + k * 992 / 928)))
     save(head, f'aquifer-codex/bust/{hall}.webp', (928, 992))

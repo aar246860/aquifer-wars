@@ -1,19 +1,19 @@
 // Korr, foreman of the numericals. A broad man in gun metal, lit from below by the slag in his own gauntlet.
 // 1 skin 2 eye 3 beard 4 bare steel 5 cloth 6 rubber 7 slag 8 lips 9 painted plate 10 lamp glass 11 brass
-Face who() { return Face(1.13, 1.30, 1.10, 1.05, .20, 1.5, vec3(0)); }
+Face who() { return Face(1.13, 1.25, 1.05, 1.25, .10, 1.5, vec3(1, 1.3, 0)); }
 const vec3 LOOK = vec3(3.3, -2.0, 8.);
-const vec3 FIST = vec3(-.55, -1.42, 2.15);
-vec3 toHead(vec3 p) { p -= vec3(.04, -.16, .20); p.xz *= rot(.04); p.yz *= rot(-.10); p.xy *= rot(.10); return p; }
+const vec3 FIST = vec3(-.52, -1.60, 2.10);
+vec3 toHead(vec3 p) { p -= vec3(.04, -.16, .20); p.xz *= rot(-.17); p.yz *= rot(-.08); p.xy *= rot(.10); return p; }
 vec3 toBody(vec3 p) { p.y -= .50; p.xz *= rot(-.20); p.xy *= rot(-.07); return p; }
 float beard(vec3 p) {
   float away = length(p - vec3(0, -.8, .45)) - 1.05; if (away > .3) return away;
   vec3 q = vec3(abs(p.x), p.yz); float d = 1e9;
   for (int i = 0; i < 5; i++) { float t = float(i) / 4.; vec3 a = mix(vec3(.72, -.02, .06), vec3(.40, -.80, .62), t); d = smin(d, blade(q, a, a + vec3(.07, -.22, .06), a + vec3(-.10, -.42 - .10 * t, .10), vec3(0, .3, 1), .18, 1.8, 4., .16), .02); }
   for (int i = 0; i < 7; i++) {
-    float k = float(i) - 3., s = k / 3., odd = i % 2 == 0 ? 1. : -1.; vec3 a = vec3(s * .40, -.82 + .12 * s * s, .86 - .22 * s * s);
-    d = smin(d, blade(p, a, vec3(s * .50, -1.12, 1.06 - .20 * s * s), vec3(s * .40 + .03 * odd, -1.40 - .10 * (1. - s * s) + .05 * odd, .92 - .12 * abs(s)), vec3(1, 0, -.6 * s), .16, 1.4, 3., .17), .015);
+    float k = float(i) - 3., s = k / 3., odd = i % 2 == 0 ? 1. : -1.; vec3 a = vec3(s * .40, -.70 + .06 * s * s, .86 - .22 * s * s);
+    d = smin(d, blade(p, a, vec3(s * .50, -1.06, 1.08 - .20 * s * s), vec3(s * .40 + .03 * odd, -1.40 - .10 * (1. - s * s) + .05 * odd, .92 - .12 * abs(s)), vec3(1, 0, -.6 * s), .16, 1.4, 3., .17), .015);
   }
-  d = min(d, blade(q, vec3(.0, -.48, .99), vec3(.24, -.47, 1.05), vec3(.46, -.98, .84), vec3(.5, .8, 0), .115, 1.3, 4., .17));
+  d = min(d, blade(q, vec3(.0, -.52, .99), vec3(.20, -.58, 1.08), vec3(.50, -1.10, .84), vec3(.5, .8, 0), .155, 1.7, 4., .17));
   return min(d, blade(q, vec3(.14, -.47, .95), vec3(.36, -.48, .94), vec3(.56, -.86, .68), vec3(.5, .8, 0), .085, 1.4, 3., .16));
 }
 float brows(vec3 p) {
@@ -30,7 +30,7 @@ vec2 helmet(vec3 p) {
   float gate = max(max(p.y - .36, -(p.z - .10 - .22 * (p.y))), q.x - .84); s = smax(s, -gate, .01); s = max(s, -.62 - p.y - .3 * p.z);
   float seams = min(abs(q.x - .30), abs(p.z + .18 + .1 * p.y)); s = max(s, -(max(seams - .012, -(s + .035))));
   vec2 r = vec2(s, 9.);
-  vec3 k = p - vec3(0, .37, .98); k.yz *= rot(-.30); float peak = max(max(cham(k, vec3(.66, .055, .34), .04), cut(vec3(abs(k.x), k.yz), vec3(.46, 0, .24), vec3(.75, 0, .8))), -1.); r = nearer(r, vec2(peak, 4.));
+  vec3 k = p - vec3(0, .335, .93); k.yz *= rot(-.46); vec3 ak = vec3(abs(k.x), k.yz); float peak = max(max(cham(k, vec3(.70, .050, .27), .035), cut(ak, vec3(.34, 0, .24), vec3(.55, 0, .8))), -k.y - .05); peak = max(peak, .010 - abs(ak.x - .30)); vec3 ch = k - vec3(-.42, 0, .20); ch.xz *= rot(.6); peak = max(peak, -cham(ch, vec3(.05, .2, .06), .01)); r = nearer(r, vec2(peak, 9.)); r = nearer(r, vec2(max(max(cham(k - vec3(0, .02, .01), vec3(.72, .055, .28), .035), cut(ak, vec3(.36, 0, .25), vec3(.55, 0, .8))), -cut(ak, vec3(.32, 0, .20), vec3(.55, 0, .8))), 4.));
   // Brow band, bolted; keel over the crown.
   float band_ = max(max(abs(p.y - .42 - .05 * p.z) - .085, ell(p - vec3(0, .34, -.12), vec3(1.05, 1.03, 1.22))), -gate); band_ = max(band_, cut(q, vec3(.55, .5, .85), vec3(.75, .0, .8))); r = nearer(r, vec2(band_, 4.));
   r = nearer(r, vec2(max(max(max(abs(p.x) - .13, ell(p - vec3(0, .34, -.14), vec3(1.05, 1.08, 1.24))), .42 - p.y), p.y - 1.08 + .1 * p.z), 4.));
@@ -43,32 +43,33 @@ vec2 helmet(vec3 p) {
 }
 /** The glass before one eye: a grid in a square frame, on an arm from the ear. */
 vec2 monocle(vec3 p) {
-  vec3 q = p - vec3(-.40, .0, 1.03); q.xz *= rot(.42); q.xy *= rot(.05); if (length(q) > 1.6) return vec2(length(q) - 1.2, 4.);
-  float o = cham(q, vec3(.265, .225, .055), .05), i = cham(q, vec3(.205, .165, .2), .035); vec2 r = vec2(max(o, -i), 4.);
-  r = nearer(r, vec2(cham(q, vec3(.21, .17, .012), .03), 10.));
-  vec2 g = abs(fract(q.xy / vec2(.1025, .0825) + .5) - .5) * vec2(.1025, .0825); r = nearer(r, vec2(max(min(g.x, g.y) - .007, cham(q, vec3(.21, .17, .030), .03)), 4.));
-  r = nearer(r, vec2(bar(p, vec3(-.62, .02, .92), vec3(-.96, .06, .02), vec3(0, 1, 0), vec2(.035, .06), .02), 11.));
-  return r;
+  // It stands before the far eye, square to where that eye looks, and hangs on a bent arm from the brow band.
+  vec3 q = p - vec3(-.345, .0, 1.00); q.xz *= rot(.22); q.xy *= rot(.10); if (length(q) > 1.6) return vec2(length(q) - 1.2, 4.);
+  float o = cham(q, vec3(.225, .190, .060), .07), i = cham(q, vec3(.165, .130, .2), .05); vec2 r = vec2(max(o, -i), 4.);
+  r = nearer(r, vec2(cham(q + vec3(0, 0, .02), vec3(.17, .135, .010), .05), 10.));
+  vec2 g = abs(fract(q.xy / vec2(.11, .0867) + .5) - .5) * vec2(.11, .0867); r = nearer(r, vec2(max(min(g.x, g.y) - .008, cham(q, vec3(.17, .135, .026), .05)), 4.));
+  r = nearer(r, vec2(bar(p, vec3(-.50, .14, .98), vec3(-.70, .42, .62), vec3(0, 1, .4), vec2(.030, .045), .015), 11.)); return nearer(r, vec2(bar(p, vec3(-.70, .42, .64), vec3(-.88, .44, .20), vec3(0, 1, 0), vec2(.035, .055), .02), 4.));
 }
 vec2 fist(vec3 p) {
   vec3 l = p - FIST; float away = length(l - vec3(0, 0, -.5)) - 1.9; if (away > .4) return vec2(away, 9.);
-  l.xz *= rot(-.62); l.yz *= rot(.18); l.xy *= rot(.10); l /= 1.62; vec2 r = vec2(1e9, 0.); float core = box(l - vec3(0, .02, -.06), vec3(.40, .24, .28), .1);
+  // Turned by a third, so that the backs of the fingers, the knuckles and the thumb are all seen.
+  l.xz *= rot(-1.02); l.yz *= rot(.26); l.xy *= rot(.16); l /= 1.36; vec2 r = vec2(1e9, 0.); float hot = cham(l - vec3(-.02, -.05, .13), vec3(.36, .25, .33), .12);
   for (int i = 0; i < 4; i++) {
-    float x = (float(i) - 1.5) * .225, k = 1. - .05 * abs(float(i) - 1.2) * 1.3; vec3 K = vec3(x, .27 * k, .20), A = vec3(x * 1.02, -.09, .47 * k), B = vec3(x, -.335, .27), C = vec3(x * .96, -.20, .02);
-    r = nearer(r, vec2(bar(l, K, A - vec3(0, -.03, .02), vec3(0, 1, .6), vec2(.096, .092), .035), 9.)); r = nearer(r, vec2(bar(l, A - vec3(0, .07, .01), B, vec3(0, .3, 1), vec2(.090, .080), .03), 4.)); r = nearer(r, vec2(bar(l, B, C, vec3(0, -1, .4), vec2(.082, .072), .03), 9.));
-    core = min(core, min(cap(l, K, A, .072), cap(l, A, B, .07)));
-    r = nearer(r, vec2(cyl((l - K - vec3(0, .02, .03)).yxz, .100, .088) - .006, 4.)); r = nearer(r, vec2(sphere(l - K - vec3(0, .105, .07), .030), 11.));
+    // Four fingers of different strength; each joint has its own angle.
+    float k = float(i), x = -.345 + .225 * k - .008 * k * k, big = i == 0 ? 1.0 : i == 1 ? 1.06 : i == 2 ? .98 : .82, drop = .035 * sq(k - 1.2); vec3 K = vec3(x, .285 - drop, .235), A = vec3(x * 1.03, .02 - drop, .545 * big + .02), B = vec3(x * 1.02, -.30 - .02 * k, .43 * big), C = vec3(x, -.33, .10); float w = .089 * big;
+    r = nearer(r, vec2(slab(l, K + vec3(0, -.02, -.02), A + vec3(0, .03, -.02), vec3(0, 1, .9), vec2(w, .10 * big), vec2(w * .93, .085 * big), .045), 9.));
+    r = nearer(r, vec2(slab(l, A + vec3(0, .035, -.03), B + vec3(0, .03, .0), vec3(0, .1, 1), vec2(w * .95, .085 * big), vec2(w * .86, .075 * big), .035), 4.)); r = nearer(r, vec2(slab(l, B, C, vec3(0, -1, .3), vec2(w * .84, .075), vec2(w * .78, .07), .03), 9.));
+    // Knuckle: a wedge that rides over the joint. Second joint: a clasp.
+    vec3 u = l - K - vec3(0, .035, .015); u.yz *= rot(.62); r = nearer(r, vec2(max(cham(u, vec3(w * 1.08, .085, .135), .05), cut(u, vec3(0, .06, .10), vec3(0, .7, 1))), 4.)); r = nearer(r, vec2(slab(l, A + vec3(0, .055, -.005), A + vec3(0, -.065, .0), vec3(0, .1, 1), vec2(w * 1.04, .098 * big), vec2(w * 1.02, .090 * big), .04), 9.));
   }
-  // Thumb, laid across.
-  r = nearer(r, vec2(bar(l, vec3(.50, .02, -.02), vec3(.44, -.26, .36), vec3(1, 0, .4), vec2(.10, .10), .035), 9.)); r = nearer(r, vec2(bar(l, vec3(.40, -.31, .40), vec3(.02, -.36, .56), vec3(0, 0, 1), vec2(.095, .085), .03), 4.)); core = min(core, cap(l, vec3(.48, -.05, .05), vec3(.36, -.30, .40), .08));
-  // Back of the hand: four plates, each split again, as a mesh is refined.
-  vec3 b = l - vec3(0, .27, -.17); b.yz *= rot(-.14); vec2 c = vec2(b.x / .235, b.z / .18), f = abs(fract(c) - .5); float cells = max(cham(b, vec3(.46, .075, .33), .05), (max(f.x * .235, f.y * .18) - .0) - min(.235 * .5 - .016, .18 * .5 - .0)); cells = max(cells, -(.0155 - min((.5 - f.x) * .235, (.5 - f.y) * .18)));
-  r = nearer(r, vec2(cells, 9.));
-  // Cuff: thick rings and the arm in a cage.
-  vec3 w = (l - vec3(0, .02, -.50)).xzy; r = nearer(r, vec2(band(w, .40, vec2(.075, .085), .02), 4.)); r = nearer(r, vec2(band(w + vec3(0, .24, 0), .45, vec2(.06, .07), .02), 9.)); r = nearer(r, vec2(band(w + vec3(0, .48, 0), .50, vec2(.07, .10), .02), 4.));
-  float a = atan(w.x, w.z), n = floor(a / (PI / 4.) + .5) * PI / 4.; vec3 v = w; v.xz *= rot(n); r = nearer(r, vec2(cham(v - vec3(0, -.32, .47), vec3(.05, .30, .05), .02), 11.));
-  core = min(core, cyl(w + vec3(0, .35, 0), .36, .45));
-  r = nearer(r, vec2(core, 7.)); r.x *= 1.62 * .9; return r;
+  // Thumb: two plates and a nail plate, bent across the first two fingers.
+  r = nearer(r, vec2(slab(l, vec3(.50, .02, -.08), vec3(.55, -.24, .30), vec3(1, .2, .2), vec2(.13, .115), vec2(.115, .10), .05), 9.)); r = nearer(r, vec2(slab(l, vec3(.54, -.22, .28), vec3(.28, -.36, .60), vec3(.5, -.1, 1), vec2(.115, .095), vec2(.10, .08), .045), 4.)); r = nearer(r, vec2(slab(l, vec3(.32, -.345, .575), vec3(.03, -.38, .63), vec3(.1, -.1, 1), vec2(.095, .08), vec2(.075, .055), .04), 9.));
+  // Back of the hand: one shield, split once lengthwise and once across, as a mesh is refined; its last quarter is split again.
+  vec3 b = l - vec3(.0, .275, -.12); b.yz *= rot(-.20); float plate = max(cham(b, vec3(.44, .085, .31), .09), cut(b, vec3(0, .085, .1), vec3(0, 1, .35))); vec2 c = b.xz; float seam = min(abs(c.x - .02), abs(c.y + .03)); if (c.x > .02 && c.y > -.03) seam = min(seam, min(abs(c.x - .22), abs(c.y - .12))); plate = max(plate, .012 - seam); r = nearer(r, vec2(plate, 9.));
+  // Cuff: two heavy rings of eight sides, and the furnace between them.
+  vec3 w = (l - vec3(0, .0, -.52)).xzy; float a = atan(w.x, w.z), n = floor(a / (PI / 4.) + .5) * PI / 4.; vec3 v = w; v.xz *= rot(-n); float oct = v.z;
+  r = nearer(r, vec2(max(abs(oct - .40) - .07, abs(w.y) - .10), 4.)); r = nearer(r, vec2(max(abs(oct - .47) - .09, abs(w.y + .42) - .17), 9.)); r = nearer(r, vec2(max(oct - .575, abs(w.y + .42) - .045), 4.)); r = nearer(r, vec2(cham(v - vec3(0, -.18, .41), vec3(.055, .14, .05), .02), 4.));
+  hot = min(hot, max(oct - .36, abs(w.y + .2) - .4)); r = nearer(r, vec2(hot, 7.)); r.x *= 1.36 * .85; return r;
 }
 vec2 trunk(vec3 p) {
   vec3 q = vec3(abs(p.x), p.yz); vec2 r = vec2(ell(p - vec3(0, -3.0, -.35), vec3(1.95, 1.6, .95)), 6.);
@@ -85,15 +86,14 @@ vec2 trunk(vec3 p) {
 }
 vec2 pauldron(vec3 p) {
   vec2 r = vec2(1e9, 0.);
-  // The near one, a block of armour in three steps with a burnt edge.
-  vec3 q = p - vec3(1.98, -1.62, .10); q /= 1.12; q.xy *= rot(-.24); q.xz *= rot(.10); float away = length(q) - 2.;
+  // The near one: lames over a dome, large above, small below, each tucked under the one before; a strap holds them.
+  vec3 q = p - vec3(1.62, -1.98, .10); q.xy *= rot(-.10); q.xz *= rot(.18); float away = length(q) - 2.3;
   if (away < .4) {
-    for (int i = 0; i < 3; i++) { float k = float(i); vec3 s = q - vec3(.13 * k, -.42 * k, .02 * k), t = s; float d = cham(t, vec3(.98 - .10 * k, .30, .98 - .07 * k), .22); d = max(d, cut(vec3(s.x, s.y, abs(s.z)), vec3(.2, .22, .5), vec3(.30, 1, .42))); d = max(d, -cham(t + vec3(.1, .22, 0), vec3(.92 - .1 * k, .30, .88 - .07 * k), .2));
-      r = nearer(r, vec2(d, 9.)); float rim = max(max(cham(t, vec3(1.015 - .10 * k, .32, 1.015 - .07 * k), .22), abs(s.y + .24) - .055), -cham(t, vec3(.90 - .1 * k, .5, .90 - .07 * k), .2)); r = nearer(r, vec2(rim, 4.)); }
-    for (int i = 0; i < 4; i++) { vec3 s = q - vec3(-.52 + .36 * float(i), .02, .97 - .05 * abs(float(i) - 1.5)); r = nearer(r, vec2(sphere(s, .05), 11.)); }
-    // Stacks behind the shoulder.
-    for (int i = 0; i < 2; i++) { vec3 s = p - vec3(1.28 + .46 * float(i), -.62 - .20 * float(i), -1.0); s.xy *= rot(-.10); float t = max(cyl(s, .19, .95), -cyl(s - vec3(0, .5, 0), .135, .9)); r = nearer(r, vec2(t, 4.)); r = nearer(r, vec2(band(s - vec3(0, .62, 0), .20, vec2(.045, .06), .01), 11.)); r = nearer(r, vec2(cyl(s - vec3(0, .55, 0), .14, .02), 7.)); }
+    vec3 R = vec3(1.36, 1.24, 1.28), l = lames(q, R, 8, 1.98, .50, .95); r = vec2(max(l.x, -q.x - .75) * .8, 9.); r = nearer(r, vec2(max(l.y, -q.x - .75) * .8, 4.)); r = nearer(r, vec2(ell(q, R * .76), 9.));
+    vec3 c = q; c.z -= .52; float st = max(max(abs(ell(q, R * 1.0)) - .075, abs(c.z) - .075), max(-q.x - .1, .1 - q.y)); r = nearer(r, vec2(st * .8, 6.)); for (int i = 0; i < 2; i++) { float t = 1.22 - .62 * float(i); vec3 b = q - vec3(cos(t) * 1.30, sin(t) * 1.17, .56); r = nearer(r, vec2(sphere(b, .070), 11.)); }
   } else r = vec2(away, 9.);
+  // Stacks behind the shoulder, one taller, cut aslant.
+  for (int i = 0; i < 2; i++) { vec3 s = p - vec3(1.12 + .50 * float(i), -.55 - .34 * float(i), -1.05); s.xy *= rot(-.10); float t = max(max(cyl(s, .20, 1.1), s.y - .62 + .5 * s.x), -cyl(s - vec3(0, .5, 0), .145, .9)); r = nearer(r, vec2(t, 4.)); r = nearer(r, vec2(band(s - vec3(0, .30, 0), .21, vec2(.045, .06), .01), 9.)); r = nearer(r, vec2(cyl(s - vec3(0, .38, 0), .15, .02), 7.)); }
   // The far one is only the harness of the gauntlet.
   vec3 f = p - vec3(-1.62, -2.0, -.05); r = nearer(r, vec2(max(sphere(f, .72), cut(f, vec3(-.3, .2, .4), vec3(-.6, .5, .6))), 9.)); return r;
 }
@@ -106,17 +106,27 @@ vec2 map(vec3 p) {
   if (far < 2.2) { r = face(h, who()); r = nearer(r, vec2(beard(h), 3.)); r = nearer(r, vec2(brows(h), 3.)); r = nearer(r, helmet(h)); r = nearer(r, monocle(h)); } else r = vec2(far - 1.9, 9.);
   r = nearer(r, vec2(throat(p), 1.)); r = nearer(r, trunk(b)); r = nearer(r, pauldron(b)); r = nearer(r, arm(p)); return nearer(r, fist(p));
 }
+#define CASTS casts
+/** The slag shines out between the fingers: the gauntlet does not shade its own light. */
+float casts(vec3 p) { vec3 h = toHead(p), b = toBody(p); return min(min(min(face(h, who()).x, beard(h)), min(helmet(h).x, monocle(h).x)), min(trunk(b).x, pauldron(b).x)); }
 void stuff(float m, vec3 p, vec3 n, inout vec3 c, inout float gloss, inout float metal, inout vec3 glow) {
   int k = int(m + .5); vec3 h = toHead(p); float w = fbm(p * 3.), s = fbm(p * 13.);
-  if (k == 1) { c = mix(vec3(.50, .29, .19), vec3(.56, .24, .15), smoothstep(.34, .0, length(vec3(abs(h.x) - .42, h.y + .22, h.z - .7)))); c = mix(c, vec3(.46, .17, .11), smoothstep(.22, .05, length(h - vec3(0, -.33, 1.05))) * .6); c = mix(c, vec3(.11, .075, .06), smoothstep(.50, .72, fbm(h * 5. + 2.)) * .55);
-    float scar = length(vec2(h.x - .47 - .10 * (h.y + .1) , max(abs(h.y + .12) - .36, 0.))); c = mix(c, vec3(.62, .36, .29), smoothstep(.026, .012, scar) * step(0., h.x)); gloss = .42; }
-  else if (k == 2) { float q; c = ball(h, toHead(LOOK), vec3(.52, .27, .09), q); gloss = .95; }
+  if (k == 1) { c = vec3(.48, .285, .19) * (.94 + .12 * w); c *= 1. - .40 * hollow(h) * vec3(.85, 1., 1.); c = mix(c, vec3(.075, .055, .048), step(.52, fbm(h * 6. + 2.)) * step(h.y, -.30 + .5 * (abs(h.x) - .4)) * .8);
+    float scar = abs(h.x - .47 - .16 * (h.y + .1)) + max(abs(h.y + .10) - .34, 0.) * 2.; c = mix(c, vec3(.60, .38, .31), step(scar, .0095) * step(0., h.x) * step(.25, noise(h * 14.))); c = mix(c, vec3(.05, .03, .025), mouthline(h)); gloss = .4; }
+  else if (k == 2) { float q; c = ball(h, toHead(LOOK), vec3(.62, .30, .06), q); glow = vec3(1., .85, .6) * spark(h, toHead(LOOK)); gloss = .2; }
   else if (k == 3) { c = mix(vec3(.050, .036, .032), vec3(.17, .14, .125), smoothstep(.45, .65, w)); gloss = .35; }
   else if (k == 4) { c = mix(vec3(.085, .09, .105), vec3(.17, .165, .165), w); c = mix(c, vec3(.26, .10, .04), smoothstep(.56, .70, s) * .6); gloss = .7; metal = 1.; }
   else if (k == 6) { c = vec3(.030, .029, .032); gloss = .4; }
-  else if (k == 7) { float q = fbm(p * 5. + 4.); c = vec3(.6, .2, .05); glow = mix(vec3(1.0, .13, .01), vec3(2.3, 1.0, .20), smoothstep(.36, .66, q)); }
+  else if (k == 7) { float q = fbm(p * 5. + 4.); c = vec3(.6, .2, .05); glow = q > .60 ? vec3(2.2, 1.15, .28) : q > .46 ? vec3(1.5, .42, .05) : vec3(.75, .10, .01); }
   else if (k == 8) { c = vec3(.36, .17, .13); gloss = .4; }
-  else if (k == 9) { c = mix(vec3(.030, .036, .047), vec3(.050, .055, .068), w); c = mix(c, vec3(.16, .06, .03), smoothstep(.55, .75, fbm(p * vec3(6., 1.6, 6.) + 9.)) * .5); gloss = .55; metal = 1.; }
+  else if (k == 9) { c = mix(vec3(.030, .036, .047), vec3(.050, .055, .068), w); c = mix(c, vec3(.16, .06, .03), smoothstep(.55, .75, fbm(p * vec3(6., 1.6, 6.) + 9.)) * .5); gloss = .55; metal = 1.;
+    // The shoulder bears the stripes of the rig, half rubbed off, and four gouges.
+    if (p.x > .8) {
+      gloss = .16; float along = p.x * .9 - p.y * .55, across = p.y + .30 * p.x;
+      float stripe = step(.5, fract(along * 2.6)) * step(abs(across + 1.02), .20) * smoothstep(.40, .50, fbm(p * 7. + 2.)); c = mix(c, vec3(.50, .19, .035), stripe * .85);
+      for (int i = 0; i < 4; i++) { float f = float(i), t = abs(p.y + 1.05 + .34 * f * (1. - .15 * f) - (p.x - 1.5) * (.55 - .22 * f)) ; c = mix(c, vec3(.42, .40, .39), step(t, .010 * smoothstep(.42, .10, abs(p.x - 1.35 - .16 * f)))); }
+    }
+  }
   else if (k == 10) { c = vec3(.4, .16, .04); glow = vec3(1.25, .42, .06) * (.55 + .9 * smoothstep(.2, -.2, h.y)); gloss = 1.; }
   else { c = mix(vec3(.52, .28, .09), vec3(.70, .42, .14), w); gloss = .75; metal = 1.; }
 }

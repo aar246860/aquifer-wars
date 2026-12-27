@@ -69,6 +69,9 @@ class Plate:
         self.soft, self.metal, self.ao = unit(g[4, ..., :3]), g[4, ..., 3] >= 2, np.mod(g[4, ..., 3], 2)
         self.u, self.scale, self.marks = s['paint'], h / 1500, meta['marks']
         zoom, shift = s['zoom'], s.get('shift', [0, 0])
+        # The upright plate round the figure, by which everything behind it is placed.
+        self.span = w * zoom / s['upright']
+        self.left, self.top = (w - self.span) / 2 + shift[0] * w / 2, h / 2 - shift[1] * w / 2 - 0.625 * self.span
         y, x = np.mgrid[0:h, 0:w].astype(F)
         ux, uy = (x + 0.5 - w / 2) / w * 2 - shift[0], (h / 2 - y - 0.5) / w * 2 - shift[1]
         ray = unit(np.asarray(meta['ahead'], F) * zoom + ux[..., None] * np.asarray(meta['right'], F) + uy[..., None] * np.asarray(meta['up'], F))
@@ -88,14 +91,17 @@ def light(q):
     n = unit(q.n * 0.65 + q.soft * 0.35)
     skinny = np.isin(q.id, [1, 8])
     n = np.where(skinny[..., None], unit(q.n * 0.45 + q.soft * 0.55), n)
-    see = step(blur(q.see[..., 0], 1.2 * q.scale), 0.25, 0.60)
-    k = np.clip((n @ lamps[0]), -1, 1) * see + wander
+    # Thin locks shade themselves in ripples: there the shadow is taken broader.
+    see = step(np.where(q.id == 3, blur(q.see[..., 0], 9 * q.scale), blur(q.see[..., 0], 2.4 * q.scale)), 0.34, 0.58)
+    # The first lamp is far away, or it stands in the scene (keyAt).
+    sun = lamps[0] if 'keyAt' not in q.set else unit(np.asarray(q.set['keyAt'], F) - q.p)
+    k = np.clip((n * sun).sum(-1), -1, 1) * see + wander
     a, b, c = step(k, 0.17 - width, 0.17 + width), step(k, 0.50 - width, 0.50 + width), step(k, 0.80 - width, 0.80 + width)
     # The lamp is hooded: it finds the head and leaves the rest to the dark.
     hood = u.get('hood')
     if hood:
-        d = np.linalg.norm(q.p - np.asarray(hood['at'], F), axis=-1) + wander * 4
-        a, b, c = a * (hood['rest'] + (1 - hood['rest']) * step(d, hood['to'], hood['from'])), b * step(d, hood['to'], hood['from']), c * step(d, hood['to'] * 0.9, hood['from'] * 0.8)
+        off = np.linalg.norm(q.p - np.asarray(hood['at'], F), axis=-1) + wander * 4
+        a, b, c = a * (hood['rest'] + (1 - hood['rest']) * step(off, hood['to'], hood['from'])), b * step(off, hood['to'], hood['from']), c * step(off, hood['to'] * 0.9, hood['from'] * 0.8)
     lit = (0.50 * a + 0.32 * b + 0.26 * c) * np.where(skinny, u.get('keySkin', 1), 1)
     # What the shadow gets: sky from above, the ground of the side from below, both in one step each.
     ao = step(q.ao, 0.10, 0.85)
@@ -132,15 +138,18 @@ def light(q):
     shine = base * (key * 0.8 + 0.12) * room[..., None] * 1.7 + deep * cool * 0.35 * (1 - a[..., None]) + deep * warm * under[..., None] * 0.55
     out = np.where(q.metal[..., None], out * 0.42 + shine, out)
     # Highlights are shapes, not a haze.
-    half = unit(lamps[0] - q.ray)
+    half = unit(sun - q.ray)
     s = np.clip((n * half).sum(-1), 0, 1) * see
     gloss = np.clip(q.gloss, 0, 1)
     spot = step(s ** (8 + 90 * gloss ** 2), 0.50, 0.62) * gloss ** 1.5
-    out += (key * 0.75 + base * 0.5) * spot[..., None] * np.where(q.metal, 1.5, np.where(skinny, 0.32, 0.5))[..., None]
+    out += (key * 0.75 + base * 0.5) * spot[..., None] * np.where(q.metal, u.get('metalSpot', 1.5), np.where(skinny, 0.32, 0.5))[..., None]
     # Light from behind, cut hard, along one side only.
     facing = np.clip(-(q.n * q.ray).sum(-1), 0, 1)
     back = np.clip(q.n @ lamps[1], 0, 1) * step(q.see[..., 1], 0.2, 0.5)
-    r1 = step(back * (1 - facing) ** 0.8 + wander * 0.5, 0.20, 0.27)
+    r1 = step(back * (1 - facing) ** u.get('rimEdge', 0.8) + wander * 0.5, 0.20, 0.27)
+    # It belongs to the head; further out it only whispers.
+    if hood:
+        r1 = r1 * (0.30 + 0.70 * step(off, hood['to'] * 0.95, hood['from'] * 1.05))
     out += (base * 0.8 + 0.10) * rim * r1[..., None]
     out += q.glow
     # Air between the eye and what lies further back.
@@ -152,7 +161,7 @@ def light(q):
     for (name, (cx, cy)) in q.marks.items():
         reach = u.get('focus', {}).get(name, 0)
         if reach:
-            focus = np.maximum(focus, np.exp(-(((x - cx) ** 2 + (y - cy) ** 2) / (reach * w) ** 2) ** 1.5))
+            focus = np.maximum(focus, np.exp(-(((x - cx) ** 2 + (y - cy) ** 2) / (reach * q.span) ** 2) ** 1.5))
     return out.astype(F), focus, r1
 
 
@@ -297,8 +306,9 @@ def ink(q, img, rim):
     crease = np.zeros_like(t)
     for i in range(3):
         crease = np.maximum(crease, cv2.dilate(q.n[..., i], k) - cv2.erode(q.n[..., i], k))
-    crease = step(crease, 0.75, 1.25) * q.hit * 0.55
-    ids = q.id.astype(F)
+    # On skin a turn of the form is told by the light alone.
+    crease = step(crease, 0.75, 1.25) * q.hit * 0.55 * np.where(q.id == 1, 0.12, 1)
+    ids = np.where(q.id == 8, 1, q.id).astype(F)
     seam = (cv2.dilate(ids, k) != cv2.erode(ids, k)).astype(F) * 0.55
     raw = np.maximum(np.maximum(jump, crease), seam)
     size = blur(raw, 0.9 * s) * 1.5

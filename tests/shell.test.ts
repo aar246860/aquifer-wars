@@ -8,7 +8,8 @@ import { createAi } from '../src/ai';
 import { Hydro } from '../src/ui/hydro';
 import { chapterOf } from '../src/ui/shell/TitleScreen';
 import { answer } from '../src/ui/shell/faces';
-import { LOOK, lay } from '../src/ui/shell/leaders/renderer';
+import { LOOK } from '../src/ui/shell/leaders/look';
+import { lay } from '../src/ui/shell/leaders/renderer';
 import { FINEST, courant, refine, well } from '../src/ui/shell/telemetry';
 import { WELL, drawdown, equipotential, estimate, kriging, network, streamline, theis, variogram } from '../src/ui/shell/telemetry.models';
 
@@ -44,7 +45,7 @@ describe('pictures of the shell', () => {
   });
   it('every leader has a plate, a ground and maps of one shape, and the four together stay light', () => {
     let all = 0;
-    for (const f of ['analyticals', 'numerics', 'agents', 'stochastics']) for (const [part, w, h] of [['', 1200, 1500], ['-back', 600, 750], ['-maps', 600, 2250]] as const) { expect(sizeOf(`assets/leaders/${f}${part}.webp`)).toEqual([w, h]); all += statSync(`assets/leaders/${f}${part}.webp`).size; }
+    for (const f of ['analyticals', 'numerics', 'agents', 'stochastics']) for (const [part, w, h] of [['', 1500, 1320], ['-back', 750, 660], ['-maps', 750, 1980]] as const) { expect(sizeOf(`assets/leaders/${f}${part}.webp`)).toEqual([w, h]); all += statSync(`assets/leaders/${f}${part}.webp`).size; }
     expect(readdirSync('assets/leaders')).toHaveLength(12);
     expect(all).toBeLessThan(1.4 * 1024 * 1024);
   });

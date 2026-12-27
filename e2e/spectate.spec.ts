@@ -6,7 +6,7 @@ async function fits(page: Page, root: string): Promise<void> {
   const bad = await page.evaluate((q) => {
     const d = document.documentElement, all = [...document.querySelectorAll<HTMLElement>(`${q} *`)].filter((e) => e.offsetWidth > 1 && !e.closest('dialog, .unseen'));
     const cut = all.filter((e) => e.childElementCount === 0 && e.textContent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => `cut: ${e.textContent}`);
-    const wide = all.filter((e) => { const r = e.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1; }).filter((e) => !e.closest('.stage-hall, .ending-plate')).map((e) => `outside: ${e.className || e.tagName}`);
+    const wide = all.filter((e) => { const r = e.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1; }).filter((e) => !e.closest('.stage-hall, .ending-plate, .ring-still')).map((e) => `outside: ${e.className || e.tagName}`);
     const keys = [...document.querySelectorAll<HTMLElement>(`${q} button`)].filter((e) => e.offsetWidth > 0).map((e) => ({ e, r: e.getBoundingClientRect() }));
     const over = keys.flatMap((a, i) => keys.slice(i + 1).filter((b) => a.r.left < b.r.right - 2 && b.r.left < a.r.right - 2 && a.r.top < b.r.bottom - 2 && b.r.top < a.r.bottom - 2).map((b) => `${a.e.textContent} on ${b.e.textContent}`));
     return [...(d.scrollWidth > innerWidth || d.scrollHeight > innerHeight ? ['page scrolls'] : []), ...cut, ...wide, ...(q === '.shell' ? over : [])];

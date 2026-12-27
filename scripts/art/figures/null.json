@@ -8,7 +8,7 @@
   8.1
  ],
  "at": [
-  0.42,
+  0.48,
   -0.62,
   0
  ],
@@ -20,9 +20,9 @@
  "step": 0.7,
  "lamps": [
   [
-   -3.2,
-   1.7,
-   3.4
+   -3.6,
+   1.5,
+   3.0
   ],
   [
    3.4,
@@ -42,35 +42,35 @@
    0.95
   ],
   "hand": [
-   0.85,
-   -1.0,
-   2.1
+   0.8,
+   -1.15,
+   2.0
   ]
  },
  "paint": {
-  "key": "#DDF5EC",
+  "key": "#EEF7E2",
   "keyPower": 1.15,
-  "shade": "#2C5678",
+  "shade": "#2B5A66",
   "shadePower": 0.9,
-  "bounce": "#1FE08A",
+  "bounce": "#3BE86A",
   "bouncePower": 0.8,
-  "rim": "#5CFFB0",
-  "rimPower": 2.8,
+  "rim": "#9CFF6E",
+  "rimPower": 2.2,
   "flesh": [
-   0.16,
-   0.27,
-   0.29
+   0.17,
+   0.29,
+   0.27
   ],
   "blood": 0,
   "spots": [
    {
     "at": [
-     0.7,
-     -0.82,
-     2.55
+     0.62,
+     -1.0,
+     2.6
     ],
-    "colour": "#2CFF9C",
-    "power": 1.0
+    "colour": "#7CFF6A",
+    "power": 1.7
    }
   ],
   "hood": {
@@ -81,37 +81,47 @@
    ],
    "from": 1.4,
    "to": 3.2,
-   "rest": 0.35
+   "rest": 0.5
   },
   "near": 8.2,
   "farther": 11.5,
   "haze": 0.5,
-  "air": "#0C2A22",
-  "low": "#030706",
-  "mid": "#07202A",
-  "high": "#1C6A62",
-  "lines": "#4DFFB0",
+  "air": "#0C2A1C",
+  "low": "#030705",
+  "mid": "#072218",
+  "high": "#1F6E40",
+  "lines": "#7CFF8A",
   "line": "#030807",
   "motif": "network",
   "heart": [
-   0.52,
-   0.4
+   0.74,
+   0.32
   ],
   "shaft": 0.15,
-  "beam": 0.45,
-  "linePower": 0.3,
+  "beam": 0.22,
+  "linePower": 0.18,
   "focus": {
    "face": 0.24,
    "hand": 0.15
   },
-  "worn": 0.22
+  "worn": 0.12,
+  "metalSpot": 0.35,
+  "place": "chasm"
  },
  "wide": {
   "aspect": 0.72,
-  "zoom": 2.343,
+  "near": 1.0,
   "shift": [
-   0.18700000000000003,
-   -0.0
+   0.187,
+   0
+  ]
+ },
+ "stage": {
+  "aspect": 0.88,
+  "near": 0.86,
+  "shift": [
+   0,
+   0.088
   ]
  }
 }

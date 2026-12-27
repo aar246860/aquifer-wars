@@ -68,3 +68,50 @@ float shard(vec3 p, vec3 a, vec3 b, vec3 c, float thick) {
   float e = max(dot(q, normalize(cross(b - a, n))), max(dot(p - b, normalize(cross(c - b, n))), dot(p - c, normalize(cross(a - c, n)))));
   return max(abs(u) - thick, (e + abs(u) * .9) * .743);
 }
+/** A bar that narrows: half width and half height s1 at a, s2 at b; up: the way its flat back looks. */
+float slab(vec3 p, vec3 a, vec3 b, vec3 up, vec2 s1, vec2 s2, float c) {
+  vec3 z = b - a; float l = length(z); z /= l; vec3 x = normalize(cross(up, z)), y = cross(z, x), q = p - a; float t = dot(q, z); vec2 s = mix(s1, s2, clamp(t / l, 0., 1.)), v = abs(vec2(dot(q, x), dot(q, y))) - s;
+  float cc = c * min(1., min(s.x, s.y) / .05); return max(max(max(v.x, v.y), (v.x + v.y) * .7071 + cc * .7071), abs(t - l * .5) - l * .5);
+}
+/**
+ * A finger in three planed bones from a along d, bent towards g by the angles c. r: half breadth, tip: breadth of the end against that of the root.
+ * x: distance, y: 0 at the first joint, 3 at the tip, z: distance to the plates over the joints.
+ */
+vec3 digit(vec3 p, vec3 a, vec3 d, vec3 g, vec3 c, vec3 len, float r, float tip) {
+  float t = 0., best = 1e9, along = 0., knuckle = 1e9; d = normalize(d); g = normalize(g - d * dot(g, d)); vec3 root = a; float whole = len.x + len.y + len.z;
+  if (length(p - a) - whole - r > .4) return vec3(length(p - a) - whole - r, 0., 1e9);
+  for (int i = 0; i < 3; i++) {
+    float k = float(i), w1 = r * (1. - .13 * k), w2 = i == 2 ? r * tip : r * (1. - .13 * (k + 1.)) * .92; float t0 = t; t += c[i];
+    vec3 dir = d * cos(t) + g * sin(t), up = d * sin(t) - g * cos(t), e = a + dir * len[i]; float l = slab(p, a - dir * r * .25, e, up, vec2(w1, w1 * .92), vec2(w2, w2 * .86), r * .42);
+    if (l < best) along = k + clamp(dot(p - a, dir) / len[i], 0., 1.); best = smin(best, l, r * .12);
+    float m = (t0 + t) * .5; vec3 bend = d * cos(m) + g * sin(m), back = d * sin(m) - g * cos(m);
+    knuckle = min(knuckle, slab(p, a - bend * w1 * .85 + back * w1 * .35, a + bend * w1 * .95 + back * w1 * .35, back, vec2(w1 * 1.10, w1 * .82), vec2(w1 * .98, w1 * .70), r * .35)); a = e;
+  }
+  return vec3(best, along, knuckle);
+}
+/**
+ * Lames that fan out over a dome, one tucked under the other: x plate, y its lower border, z which one. a0: where the first begins, da: how wide one is, both as
+ * angles round the z axis; piv: how far inward the fan turns.
+ */
+vec3 lames(vec3 q, vec3 R, int N, float a0, float da, float piv) {
+  float th = atan(q.y, q.x + piv), far = length(q.xy + vec2(piv, 0.)); vec3 r = vec3(1e9, 1e9, 0.);
+  for (int i = 0; i < N; i++) {
+    float k = float(i), hi = a0 - da * k * (1. - .035 * k), lo = hi - da * 1.12, e = ell(q, R * (1. - .045 * k)); float w = max(th - hi - .30, lo - th) * far * .8;
+    float pl = max(abs(e) - .030, w), rim = max(abs(e) - .062, abs(th - lo - .045) * far * .8 - .038);
+    if (min(pl, rim) < min(r.x, r.y)) r.z = k; r.x = min(r.x, pl); r.y = min(r.y, rim);
+  }
+  return r;
+}
+/** A crystal with two points, l1 up and l2 down. */
+float gem(vec3 p, vec3 a, vec3 d, float l1, float l2, float r, float turn) {
+  d = normalize(d); vec3 x = normalize(cross(d, vec3(.31, .1, .95))), z = cross(x, d), o = p - a, q = vec3(dot(o, x), dot(o, d), dot(o, z)); q.xz *= rot(turn); vec2 b = abs(q.xz); float hex = max(b.x * .866 + b.y * .5, b.y);
+  return max(hex - r, max((q.y - l1) * .42 + hex * .90, (-q.y - l2) * .42 + hex * .90)) * .95;
+}
+/** A ribbon of hair from a over b to c: two flats that meet in a ridge, w half its breadth, h how high the ridge stands. ax: the way it is broad. It ends in a point. */
+float ribbon(vec3 p, vec3 a, vec3 b, vec3 c, vec3 ax, float w, float h) {
+  vec3 mid = (a + b * 2. + c) * .25; float reach = max(length(a - mid), length(c - mid)) + w, away = length(p - mid) - reach; if (away > .4) return away;
+  float best = 1e9, t = 0.; vec3 q = a, o = vec3(0), g = vec3(0, 1, 0);
+  for (int i = 1; i <= 12; i++) { float k = float(i) / 12.; vec3 r = mix(mix(a, b, k), mix(b, c, k), k), d = r - q, e = p - q; float f = clamp(dot(e, d) / dot(d, d), 0., 1.); vec3 v = e - d * f; float l = dot(v, v); if (l < best) { best = l; t = (float(i) - 1. + f) / 12.; o = v; g = d; } q = r; }
+  g = normalize(g); ax = normalize(ax - g * dot(ax, g)); float s = abs(dot(o, ax)), u = abs(dot(o, cross(g, ax))), W = w * min(1., 1.8 * t + .55) * pow(max(1. - t, 0.), .62) + .004, H = h * (1. - .55 * t) * min(1., W / w * 1.6);
+  return max((s / W + u / H - 1.) / length(vec2(1. / W, 1. / H)), abs(dot(o, g)) - .01) * .9;
+}

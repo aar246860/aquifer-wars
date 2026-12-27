@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactElement, type RefObject } from '
 import type { FactionId } from '../../data';
 import { FACTIONS } from '../setup';
 import { leader, plates } from './art';
-import { LOOK, type LeaderStage } from './leaders/renderer';
+import { LOOK } from './leaders/look';
+import type { LeaderStage } from './leaders/renderer';
 import { still } from './parts';
 
 declare global { interface Window { __STAGE__?: LeaderStage | null } }
@@ -40,9 +41,10 @@ export function StageView({ chosen, hovered }: { chosen: FactionId; hovered: Ref
         if (made.lost) { close(); setLive(false); return; }
         raf = requestAnimationFrame(draw);
         made.choose(wanted.current); made.hovered = hovered.current;
-        const o = place.getBoundingClientRect();
-        for (const [f, panel] of panels) { const r = panel.getBoundingClientRect(); made.place(f, { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }); }
-        made.frame(now, slantOf(place.clientHeight, place.clientWidth));
+        // The two outer panels fill the corners that their lean would leave open.
+        const o = place.getBoundingClientRect(), slant = slantOf(place.clientHeight, place.clientWidth);
+        for (const [f, panel] of panels) { const r = panel.getBoundingClientRect(); const first = f === FACTIONS[0] ? slant / 2 : 0, last = f === FACTIONS.at(-1) ? slant / 2 : 0; made.place(f, { x: r.left - o.left - first, y: r.top - o.top, w: r.width + first + last, h: r.height }); }
+        made.frame(now, slant);
       };
       raf = requestAnimationFrame(draw);
       setLive(true);

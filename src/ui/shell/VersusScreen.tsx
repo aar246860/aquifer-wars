@@ -31,19 +31,19 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
   return (
     <form className="versus" data-testid="versus-screen" onSubmit={(e) => { e.preventDefault(); game.start(); }}>
       <header className="versus-head">
-        <button type="button" className="plate small" data-testid="to-title" onClick={() => game.openTitle()}>{t('返回')}</button>
-        <div className="versus-mode">
+        <div className="versus-lead">
+          <button type="button" className="plate small" data-testid="to-title" onClick={() => game.openTitle()}>{t('返回')}</button>
           <h1>{spectate ? t('選擇對戰組合') : t('選擇你的解法')}</h1>
-          <fieldset className="switch">
-            <legend className="unseen">{t('對戰模式')}</legend>
-            {([[false, 'play', t('親自指揮')], [true, 'spectate', t('電腦觀戰')]] as const).map(([on, id, name]) => (
-              <label key={id} data-testid={`mode-${id}`}>
-                <input type="radio" name="mode" checked={spectate === on} onChange={() => game.setSetup({ ...setup, spectate: on })} />
-                <b>{name}</b>
-              </label>
-            ))}
-          </fieldset>
         </div>
+        <fieldset className="switch">
+          <legend className="unseen">{t('對戰模式')}</legend>
+          {([[false, 'play', t('親自指揮')], [true, 'spectate', t('電腦觀戰')]] as const).map(([on, id, name]) => (
+            <label key={id} data-testid={`mode-${id}`}>
+              <input type="radio" name="mode" checked={spectate === on} onChange={() => game.setSetup({ ...setup, spectate: on })} />
+              <b>{name}</b>
+            </label>
+          ))}
+        </fieldset>
         <Tools game={game} hud={hud} />
       </header>
       <div className="stage-box">
@@ -54,20 +54,19 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
             <label key={f} className={`ring ${f}`} data-testid={`faction-${f}`} onPointerEnter={() => { hovered.current = f; }} onPointerLeave={() => { hovered.current = null; }}>
               <Still faction={f} />
               <input type="radio" name="faction" checked={faction === f} onChange={() => game.pickFaction(f)} />
-              <span className="ring-name"><b>{FACTION_NAME[f]}</b><i>{FACE[f].who}</i></span>
-              {f === faction && (
+              {f === faction ? (
                 <span className="telemetry" data-testid="telemetry">
-                  <span className="telemetry-who"><strong>{FACE[f].who}</strong><small>{FACE[f].office}</small><q>{quote(answer(f).text).replaceAll('|', '')}</q></span>
+                  <span className="telemetry-who"><b>{FACTION_NAME[f]}</b><strong>{FACE[f].who}</strong><small>{FACE[f].office}</small><q>{quote(answer(f).text).replaceAll('|', '')}</q></span>
                   <Painted className="telemetry-mesh" paint={INSTRUMENT[f]} />
                 </span>
-              )}
+              ) : <span className="ring-name"><b>{FACTION_NAME[f]}</b><i>{FACE[f].who}</i></span>}
             </label>
           ))}
         </fieldset>
         {hud.setupNote && <p className="setup-note" role="status" data-testid="setup-note">{hud.setupNote}</p>}
       </div>
       <div className="tactics">
-        <section className={`dossier ${faction}`}><h2>{FACTION_NAME[faction]}</h2><p>{FACE[faction].text}</p></section>
+        <section className={`dossier ${faction}`}><p>{FACE[faction].text}</p></section>
         <div className="tactics-rows">
           <fieldset className="choice">
             <legend>{spectate ? t('陣營 B（電腦）') : t('電腦對手')}</legend>
@@ -103,7 +102,7 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
             </div>
           </fieldset>
         </div>
-        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>{spectate ? t('開始觀戰') : t('開始對戰')}</b><span>Enter</span></button>
+        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>{spectate ? t('開始觀戰') : t('開始對戰')}</b><span>Enter</span><small>{[FACTION_NAME[setup.opponent], DIFFICULTIES[setup.difficulty].name, MAPS[setup.map].name].join('・')}</small></button>
       </div>
     </form>
   );

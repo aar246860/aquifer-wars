@@ -29,7 +29,7 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `node scripts/cursors.mjs` | 重畫 `assets/cursors/` 的滑鼠指標（32 px 與 64 px）；熱點座標寫在 `src/ui/cursors.css` |
 | `node scripts/trailer.mjs` | 產生 43.2 秒宣傳片與封面圖：直式 `artifacts/trailer-reels-9x16.mp4`、橫式 `artifacts/trailer-landscape-16x9.mp4`。在真實遊戲中逐格錄製，分鏡、字幕與語音時刻在 `scripts/trailer.shots.mjs`。只重混聲音加 `--sound`，只看某幾秒加 `--stills 1.2,30`；需要 ffmpeg |
 | `node scripts/trailer.mjs --lang=en` | 英文版宣傳片，2.5D 畫面：`artifacts/trailer-en-reels-9x16.mp4`、`trailer-en-landscape-16x9.mp4` 與兩張封面。分鏡在 `scripts/trailer.shots.en.mjs`。`--from 9 --to 14` 只重錄其中幾個鏡頭，`--draft` 用顯示卡試剪。字幕一律整行淡入並由 96% 放大到 100%，錄製時逐格檢查，畫面上不會出現半個單字。先執行一次 `node scripts/stage2/bake.mjs "" "" artifacts/trailer/atlas 3` 可換成 3 倍圖集，畫面較銳利 |
-| `node scripts/art/sculpt.mjs <人物>[-wide] <寬度>`，再 `python scripts/art/paint.py <人物>[-wide] --layers` | 重畫四派領袖立繪（`eos`、`korr`、`null`、`mist`；加 `-wide` 為橫幅構圖）。前者用顯示卡算出人物每一點的朝向、深度、材質與受光，後者以程式筆觸上色；需要 numpy、OpenCV、numba。人物造型與燈光在 `scripts/art/figures/` |
+| `node scripts/art/sculpt.mjs <人物>-stage 2300`，再 `python scripts/art/paint.py <人物>-stage --layers` | 重畫四派領袖立繪（`eos`、`korr`、`null`、`mist`；`-stage` 為選擇畫面的構圖，`-wide` 為網站橫幅）。前者用顯示卡算出人物每一點的朝向、深度、材質與受光，後者以程式筆觸上色；需要 numpy、OpenCV、numba。人物造型與燈光在 `scripts/art/figures/` |
 | `python scripts/art/pack.py` | 把畫好的立繪縮成遊戲用檔案，寫入 `assets/leaders/` 與單檔版的小圖 |
 | `node scripts/busts/bake.mjs [角色名…] [--fast]` | 重新雕塑 3D 頭像（共 16 尊），寫入 `assets/busts/`；每尊上限 384 KB |
 | `node scripts/busts/look.mjs <埠> <輸出.jpg> <角色,…> [狀態,…]` | 產生指定角色的檢視圖，需開發伺服器與顯示卡 |

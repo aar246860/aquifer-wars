@@ -15,9 +15,9 @@ def motif(q, x, y):
     from scipy.special import exp1
     u, w, h, s = q.u, q.w, q.h, q.scale
     g = np.zeros((h, w), F)
+    X, Y, W, L, T = (x - q.left) / q.span, (y - q.top) / q.span, q.span, q.left, q.top
     if u['motif'] == 'theis':
         # Heads round two pumped wells, s = Q / 4πT · (W(u1) + 0.6 W(u2)), as a caustic: bright on the contours.
-        X, Y = x / w, y / w
         r1, r2 = (X - 0.90) ** 2 + (Y - 0.30) ** 2 + 1e-5, (X - 0.02) ** 2 + (Y - 1.02) ** 2 + 1e-5
         z = (exp1(r1 * 1.1) + 0.6 * exp1(r2 * 1.1)) * 2.2
         f = np.abs((z + 0.5) % 1 - 0.5)
@@ -35,10 +35,10 @@ def motif(q, x, y):
                         yield from cells(cx + i * size / 2, cy + j * size / 2, size / 2, level + 1)
             else:
                 yield cx, cy, size, level
-        for i in range(-1, 4):
+        for i in range(-3, 6):
             for j in range(-1, 5):
                 for cx, cy, size, level in cells(i * 0.4, j * 0.4, 0.4, 1):
-                    at = lambda a, b: ((a + 0.10 * (b - 0.5)) * w, (b + 0.16 * (a - 0.5)) * w)
+                    at = lambda a, b: (L + (a + 0.10 * (b - 0.5)) * W, T + (b + 0.16 * (a - 0.5)) * W)
                     pen(g, [at(cx, cy), at(cx + size, cy), at(cx + size, cy + size), at(cx, cy + size), at(cx, cy)], (2.4 - 0.22 * level) * s, 0.35 + 0.09 * level)
         g *= np.clip(0.55 + 0.55 * field(h, w, 130 * s, 31, 3), 0.05, 1.2)
     if u['motif'] == 'network':
@@ -50,10 +50,10 @@ def motif(q, x, y):
                 for p2 in b:
                     v = abs(rng.normal())
                     if v > 0.7:
-                        pen(g, [(p1[0] * w, p1[1] * w), (p2[0] * w, p2[1] * w)], (0.5 + 0.9 * v) * s, 0.10 + 0.22 * v)
+                        pen(g, [(L + p1[0] * W, T + p1[1] * W), (L + p2[0] * W, T + p2[1] * W)], (0.5 + 0.9 * v) * s, 0.10 + 0.22 * v)
         for layer in layers:
             for cx, cy in layer:
-                cv2.circle(g, (int(cx * w * S), int(cy * w * S)), int(7 * s * S), 0.9, max(1, int(2 * s)), cv2.LINE_AA, 3)
+                cv2.circle(g, (int((L + cx * W) * S), int((T + cy * W) * S)), int(7 * s * S), 0.9, max(1, int(2 * s)), cv2.LINE_AA, 3)
         g *= np.clip(0.55 + 0.55 * field(h, w, 130 * s, 31, 3), 0.05, 1.2)
     if u['motif'] == 'variogram':
         # Spherical model with the scattered pairs it was fitted to, and contours of one draw of the field.
@@ -63,13 +63,13 @@ def motif(q, x, y):
         g = np.exp(-(f / e / (0.9 * s)) ** 2) * 0.40
         lag = np.linspace(0, 1.25, 120)
         model = np.where(lag < 0.8, 1.5 * lag / 0.8 - 0.5 * (lag / 0.8) ** 3, 1)
-        at = lambda l, m: (0.10 * w + l * 0.80 * w, 0.62 * w - m * 0.46 * w)
+        at = lambda l, m: (L + (-0.42 + l * 0.42) * W, T + (0.52 - m * 0.34) * W)
         pen(g, [at(l, m) for l, m in zip(lag, model)], 4 * s, 1.0)
         rng = np.random.default_rng(8)
         for l in np.linspace(0.06, 1.2, 22):
             cx, cy = at(l, np.interp(l, lag, model) + rng.normal(0, 0.07))
             cv2.circle(g, (int(cx * S), int(cy * S)), int(6 * s * S), 0.9, -1, cv2.LINE_AA, 3)
         g *= np.clip(0.55 + 0.55 * field(h, w, 130 * s, 31, 3), 0.05, 1.2)
-    fade = step(np.hypot(x / w - 0.5, y / w - 0.62), 0.75, 0.25) * 0.6 + 0.4
+    fade = step(np.hypot(X - 0.5, Y - 0.62), 0.75, 0.25) * 0.6 + 0.4
     light = (g * fade)[..., None] * colour(u['lines']) * u.get('linePower', 0.25)
     return g, light.astype(F)
