@@ -1,7 +1,7 @@
 import { STYLES, createAi, type AiPlayer } from '../ai';
 import { GameAudio } from '../audio/audio';
 import { Comms, type CommsView, type Spoken } from '../comms/machine';
-import { BUST_OF } from '../comms/bust/cast';
+import { SQUAD } from '../comms/bust/cast';
 import { LivePortrait } from '../comms/bust/live';
 import { shelf } from '../comms/bust/shelf';
 import { PortraitRenderer } from '../comms/portraitRenderer';
@@ -401,7 +401,7 @@ export class Game {
   /** Puts the lit picture under the canvas. Without WebGL2, or without its files, everything stays as it was. */
   private async openStage(): Promise<void> {
     // The four of our own side are fetched right away; whoever else is looked at comes when it is looked at.
-    const faces = this.sight ? [] : Object.values(BUST_OF[this.sim.players[ME].faction]).map((id) => shelf.want(id));
+    const faces = this.sight ? [] : SQUAD[this.sim.players[ME].faction].map((id) => shelf.want(id));
     await this.openLight();
     await Promise.all(faces);
   }

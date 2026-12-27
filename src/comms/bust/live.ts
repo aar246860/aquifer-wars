@@ -1,6 +1,6 @@
 import type { CommsView } from '../machine';
 import { PICTURE, type PortraitRenderer } from '../portraitRenderer';
-import { BUST_OF, type BustId } from './cast';
+import { bustFor, type BustId } from './cast';
 import { Performer, type Voice } from './performer';
 import { shelf } from './shelf';
 
@@ -17,8 +17,8 @@ export class LivePortrait {
   private size = sizeFor(0);
   constructor(private readonly drawn: PortraitRenderer, salt = 1) { this.play = new Performer(salt); }
 
-  /** Whose head it is follows from faction and rank unless `who` says otherwise. True when the sculpture was shown. */
-  draw(g: CanvasRenderingContext2D, v: CommsView, voice: Voice | null, calm: boolean, who: BustId = BUST_OF[v.faction][v.rank]): boolean {
+  /** Whose head it is follows from the unit on the line unless `who` says otherwise. True when the painted figure was shown. */
+  draw(g: CanvasRenderingContext2D, v: CommsView, voice: Voice | null, calm: boolean, who: BustId = bustFor(v)): boolean {
     const c = g.canvas, act = this.play.step(v, voice, calm), sculpted = shelf.has(who);
     // Reading the size of an element may cost a layout, so not with every picture.
     if (this.count++ % 30 === 0) this.size = sizeFor(c.clientWidth * devicePixelRatio);

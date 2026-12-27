@@ -29,11 +29,14 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `node scripts/cursors.mjs` | 重畫 `assets/cursors/` 的滑鼠指標（32 px 與 64 px）；熱點座標寫在 `src/ui/cursors.css` |
 | `node scripts/trailer.mjs` | 產生 43.2 秒宣傳片與封面圖：直式 `artifacts/trailer-reels-9x16.mp4`、橫式 `artifacts/trailer-landscape-16x9.mp4`。在真實遊戲中逐格錄製，分鏡、字幕與語音時刻在 `scripts/trailer.shots.mjs`。只重混聲音加 `--sound`，只看某幾秒加 `--stills 1.2,30`；需要 ffmpeg |
 | `node scripts/trailer.mjs --lang=en` | 英文版宣傳片，2.5D 畫面：`artifacts/trailer-en-reels-9x16.mp4`、`trailer-en-landscape-16x9.mp4` 與兩張封面。分鏡在 `scripts/trailer.shots.en.mjs`。`--from 9 --to 14` 只重錄其中幾個鏡頭，`--draft` 用顯示卡試剪。字幕一律整行淡入並由 96% 放大到 100%，錄製時逐格檢查，畫面上不會出現半個單字。先執行一次 `node scripts/stage2/bake.mjs "" "" artifacts/trailer/atlas 3` 可換成 3 倍圖集，畫面較銳利 |
-| `node scripts/art/sculpt.mjs <人物>-stage 2300`，再 `python scripts/art/paint.py <人物>-stage --layers` | 重畫四派領袖立繪（`eos`、`korr`、`null`、`mist`；`-stage` 為選擇畫面的構圖，`-wide` 為網站橫幅）。前者用顯示卡算出人物每一點的朝向、深度、材質與受光，後者以程式筆觸上色；需要 numpy、OpenCV、numba。人物造型與燈光在 `scripts/art/figures/` |
-| `python scripts/art/pack.py` | 把畫好的立繪縮成遊戲用檔案，寫入 `assets/leaders/` 與單檔版的小圖 |
-| `node scripts/busts/bake.mjs [角色名…] [--fast]` | 重新雕塑 3D 頭像（共 16 尊），寫入 `assets/busts/`；每尊上限 384 KB |
-| `node scripts/busts/look.mjs <埠> <輸出.jpg> <角色,…> [狀態,…]` | 產生指定角色的檢視圖，需開發伺服器與顯示卡 |
-| `node scripts/busts/table.mjs [放 ref-<角色>.jpg 的資料夾]` | 產生 16 尊「角色 × 狀態」對照表 `artifacts/portraits-table-<派系>.jpg`，需開發伺服器與顯示卡 |
+| `python scripts/portraits/prompts.py generate [角色…]` | 依 `docs/portrait_gen_prompts.md` 的 Prompt 呼叫 `codex` 生圖，四視圖設定圖存入 `assets/art-ref/portraits/`（共 20 張，約 32 MB，只留在本機、不進 Git；沒有這些圖仍可遊玩與建置，只有重新烘焙才需要） |
+| `python scripts/portraits/bake.py [角色…]` | OpenCV 量測設定圖的剪影，還原立體形狀並貼回筆觸，寫入 `assets/busts/`（共 20 尊）；校正數據在 `scripts/portraits/calibration.json`。需要 numpy、scipy、OpenCV、Pillow |
+| `python scripts/portraits/plates.py [派系…]` | 由同一批設定圖製作四派領袖立繪，寫入 `assets/leaders/` 與單檔版的小圖 |
+| `python scripts/portraits/stretch.py [角色…]` | 列出各轉角下被拉長的畫面比例；烘焙時據此算出每尊的安全轉角 |
+| `node scripts/portraits/frames.mjs <資料夾> [角色…]` | 逐格擷取每種狀態的動作（每秒 30 格），供下一項檢查；需開發伺服器與顯示卡，全部約 1.6 GB |
+| `python scripts/portraits/check.py <資料夾>` | OpenCV 檢查拉長、撕裂、漏縫、模糊與跳動，寫入 `scripts/portraits/motion.json` 與單張總表 `artifacts/portraits-motion.jpg` |
+| `node scripts/portraits/table.mjs [角色…]` | 產生 20 尊「角色 × 狀態」對照表 `artifacts/portraits-table-<派系>.jpg`，需開發伺服器與顯示卡（埠號用 `AW_PORT`） |
+| `node scripts/art/sculpt.mjs <人物>-stage 2300`，再 `python scripts/art/paint.py <人物>-stage --layers` | 重畫選擇畫面的背景（`-back`）與網站用的舊版領袖圖（`eos`、`korr`、`null`、`mist`；`-stage` 為選擇畫面的構圖，`-wide` 為網站橫幅）。前者用顯示卡算出人物每一點的朝向、深度、材質與受光，後者以程式筆觸上色；需要 numpy、OpenCV、numba。人物造型與燈光在 `scripts/art/figures/` |
 | `node scripts/stage2/bake.mjs` | 以 three.js 在本機 Chromium 烘焙 2.5D 圖集到 `assets/stage2/`：共用一套、四派各一套，每套有漫反射、法線、自發光、影子四張，同一組座標。全部約 2 分鐘，只烘一派加派系名稱；需要 ffmpeg。模型在 `scripts/stage2/` 的各派檔案 |
 | `node scripts/stage2-compare.mjs` | 開發伺服器執行中時，輸出新舊畫面對照、灰階、點光掃描與 FPS 到 `artifacts/stage2/` |
 | `python scripts/balance_charts.py balance` | 由上列統計畫圖（需要 matplotlib），圖存在資料夾裡的 `figures/`；目前的結果見 `BALANCE_BASELINE.md` |
@@ -51,7 +54,7 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `physics=legacy\|pde2d` | 地下水模式，預設 `legacy`；只影響自由對戰與電腦觀戰，教學與戰役一律 `legacy` |
 | `tau=2` | 只用於 `pde2d`：通量鬆弛時間（小時，0 至 12），預設 0 即達西定律 |
 | `stage2=off\|force` | `off` 強制使用舊的 2D 畫面；`force` 在沒有顯示卡時也用 2.5D（測試與錄影用，很慢） |
-| `debug&scenario=portraits-preview` | 16 尊 3D 頭像預覽，可切換四派主力或單一派系：七種狀態、警告原因、播錄音、新舊切換、量測耗時；加 `battle=agents` 等場景名稱可疊在實際戰場上 |
+| `debug&scenario=portraits-preview` | 20 尊 3D 頭像預覽，可切換四派主力或單一派系：七種狀態、警告原因、播錄音、新舊切換、量測耗時；加 `battle=agents` 等場景名稱可疊在實際戰場上 |
 | `scenario=stage2-slice` | 解析派對攻城車的光影試驗場，按 `U` 可放王牌 |
 | `scenario=skirmish\|agents\|stochastics\|ultimates` | 直接看交火場面；`ultimates` 可加 `faction=`，按 `U` 再點左鍵即可施放（序率隨機派按 `U` 立即施放） |
 | `campaign` | 直接開啟戰役選單；`campaign=<關卡>` 直接進簡報：`ideal`、`shield`、`unmapped`、`confidence`、`axiom`、`unsteady` |
@@ -146,11 +149,11 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 
 ### 3D 頭像
 
-四派各四尊（工兵、主力、戰術、總部），由 `scripts/busts/` 的程式雕塑，執行時以 three.js 即時繪製。主控台、戰役簡報室與局內電台都使用；`CAST` 在 `src/comms/bust/cast.ts`。
+四派各五尊（工兵、主力、兩種戰術單位、總部），每個單位都有自己的頭像，不共用；建築由總部代答。`scripts/portraits/` 把設定圖量成立體浮雕，待機姿勢看到的就是原畫，轉頭、呼吸與打光由 three.js 即時繪製。主控台、戰役簡報室與局內電台都使用；`CAST` 與 `SQUAD` 在 `src/comms/bust/cast.ts`。
 
-- 狀態完全來自 `src/comms/machine.ts`；`performer.ts` 只負責把狀態轉成動作。嘴型由語音的低頻與高頻兩段音量驅動，沒有錄音時依字幕節奏開合。
-- three.js 與頭像檔都在需要時才下載：對戰開始時載入自己的四尊，點到敵方才載入那一尊。單檔封測版不含這兩者。
-- 顯示卡上平時最多留 4 尊，最久沒顯示的先釋放；正在畫面上的不釋放，總數以 6 尊為限（`shelf.ts`）。不再使用的畫面尺寸也會釋放。
+- 狀態完全來自 `src/comms/machine.ts`；`performer.ts` 只負責把狀態轉成動作。下顎由語音的低頻音量驅動，戴頭盔的角色改由光學件隨音量明滅；沒有錄音時依字幕節奏。
+- three.js 與頭像檔都在需要時才下載：對戰開始時載入自己的五尊（每派約 0.4 MB），點到敵方才載入那一尊。單檔封測版不含這兩者。
+- 顯示卡上平時最多留 5 尊，最久沒顯示的先釋放；正在畫面上的不釋放，總數以 7 尊為限（`shelf.ts`）。不再使用的畫面尺寸也會釋放。
 - 無法使用 WebGL2、檔案載入失敗或繪圖環境中斷時，自動改用原頭像。頭像與戰場使用各自的繪圖環境，互不影響。
 - 參考圖中數值派總部的正確名稱是 `RIG COMMANDER`。
 

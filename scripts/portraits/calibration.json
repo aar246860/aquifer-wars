@@ -1,0 +1,822 @@
+{
+ "probe": {
+  "id": "probe",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9931,
+   "side": 0.9985,
+   "quarter": 0.9749
+  },
+  "drift": {
+   "front": [
+    3,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    -7,
+    0
+   ],
+   "back": [
+    3,
+    0
+   ]
+  },
+  "reach": [
+   -0.42,
+   0.3,
+   0.3
+  ],
+  "corners": 6268,
+  "triangles": 12092,
+  "mesh_kb": 20,
+  "paint_kb": 57,
+  "paint": [
+   421,
+   556
+  ],
+  "glow": 0.0204
+ },
+ "theis": {
+  "id": "theis",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9998,
+   "side": 0.9976,
+   "quarter": 0.9843
+  },
+  "drift": {
+   "front": [
+    -1,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    1,
+    0
+   ],
+   "back": [
+    -1,
+    0
+   ]
+  },
+  "reach": [
+   -0.42,
+   0.42,
+   0.3
+  ],
+  "corners": 6065,
+  "triangles": 11668,
+  "mesh_kb": 17,
+  "paint_kb": 58,
+  "paint": [
+   420,
+   642
+  ],
+  "glow": 0.0062
+ },
+ "mirror": {
+  "id": "mirror",
+  "turn": 34.0,
+  "iou": {
+   "front": 0.9871,
+   "side": 0.9984,
+   "quarter": 0.9596
+  },
+  "drift": {
+   "front": [
+    1,
+    2
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    -1,
+    -4
+   ],
+   "back": [
+    1,
+    2
+   ]
+  },
+  "reach": [
+   -0.24,
+   0.34,
+   0.3
+  ],
+  "corners": 5260,
+  "triangles": 9970,
+  "mesh_kb": 22,
+  "paint_kb": 57,
+  "paint": [
+   409,
+   603
+  ],
+  "glow": 0.0188
+ },
+ "tide": {
+  "id": "tide",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9992,
+   "side": 1.0,
+   "quarter": 0.9899
+  },
+  "drift": {
+   "front": [
+    2,
+    1
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    1,
+    -1
+   ],
+   "back": [
+    1,
+    -2
+   ]
+  },
+  "reach": [
+   -0.34,
+   0.32,
+   0.3
+  ],
+  "corners": 6629,
+  "triangles": 12818,
+  "mesh_kb": 18,
+  "paint_kb": 59,
+  "paint": [
+   425,
+   582
+  ],
+  "glow": 0.0265
+ },
+ "axiom": {
+  "id": "axiom",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9998,
+   "side": 1.0,
+   "quarter": 0.9882
+  },
+  "drift": {
+   "front": [
+    0,
+    -1
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    2,
+    0
+   ],
+   "back": [
+    1,
+    -1
+   ]
+  },
+  "reach": [
+   -0.42,
+   0.42,
+   0.3
+  ],
+  "corners": 7234,
+  "triangles": 13986,
+  "mesh_kb": 21,
+  "paint_kb": 75,
+  "paint": [
+   419,
+   751
+  ],
+  "glow": 0.0046
+ },
+ "rover": {
+  "id": "rover",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9988,
+   "side": 1.0,
+   "quarter": 0.9879
+  },
+  "drift": {
+   "front": [
+    2,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    2,
+    0
+   ],
+   "back": [
+    1,
+    0
+   ]
+  },
+  "reach": [
+   -0.42,
+   0.42,
+   0.3
+  ],
+  "corners": 6984,
+  "triangles": 13552,
+  "mesh_kb": 18,
+  "paint_kb": 55,
+  "paint": [
+   450,
+   573
+  ],
+  "glow": 0.014
+ },
+ "upwind": {
+  "id": "upwind",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9995,
+   "side": 1.0,
+   "quarter": 0.9831
+  },
+  "drift": {
+   "front": [
+    -2,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    2,
+    0
+   ],
+   "back": [
+    -5,
+    0
+   ]
+  },
+  "reach": [
+   -0.14,
+   0.14,
+   0.28
+  ],
+  "corners": 5243,
+  "triangles": 10032,
+  "mesh_kb": 17,
+  "paint_kb": 46,
+  "paint": [
+   406,
+   488
+  ],
+  "glow": 0.0124
+ },
+ "mesh": {
+  "id": "mesh",
+  "turn": 34.0,
+  "iou": {
+   "front": 0.9979,
+   "side": 0.9959,
+   "quarter": 0.9709
+  },
+  "drift": {
+   "front": [
+    7,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    0,
+    0
+   ],
+   "back": [
+    7,
+    0
+   ]
+  },
+  "reach": [
+   -0.12,
+   0.12,
+   0.18
+  ],
+  "corners": 5076,
+  "triangles": 9782,
+  "mesh_kb": 20,
+  "paint_kb": 40,
+  "paint": [
+   430,
+   414
+  ],
+  "glow": 0.0106
+ },
+ "karst": {
+  "id": "karst",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9947,
+   "side": 1.0,
+   "quarter": 0.9902
+  },
+  "drift": {
+   "front": [
+    -1,
+    1
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    -1,
+    0
+   ],
+   "back": [
+    0,
+    1
+   ]
+  },
+  "reach": [
+   -0.42,
+   0.42,
+   0.3
+  ],
+  "corners": 7347,
+  "triangles": 14242,
+  "mesh_kb": 20,
+  "paint_kb": 80,
+  "paint": [
+   452,
+   673
+  ],
+  "glow": 0.0111
+ },
+ "command": {
+  "id": "command",
+  "turn": 44.0,
+  "iou": {
+   "front": 1.0,
+   "side": 0.9998,
+   "quarter": 0.978
+  },
+  "drift": {
+   "front": [
+    2,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    0,
+    0
+   ],
+   "back": [
+    2,
+    0
+   ]
+  },
+  "reach": [
+   -0.38,
+   0.42,
+   0.3
+  ],
+  "corners": 6459,
+  "triangles": 12522,
+  "mesh_kb": 20,
+  "paint_kb": 58,
+  "paint": [
+   437,
+   547
+  ],
+  "glow": 0.0083
+ },
+ "crawler": {
+  "id": "crawler",
+  "turn": 44.0,
+  "iou": {
+   "front": 0.9967,
+   "side": 0.9935,
+   "quarter": 0.9612
+  },
+  "drift": {
+   "front": [
+    -1,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    -4,
+    0
+   ],
+   "back": [
+    -2,
+    0
+   ]
+  },
+  "reach": [
+   -0.12,
+   0.2,
+   0.14
+  ],
+  "corners": 4686,
+  "triangles": 8752,
+  "mesh_kb": 22,
+  "paint_kb": 45,
+  "paint": [
+   492,
+   558
+  ],
+  "glow": 0.0348
+ },
+ "blackbox": {
+  "id": "blackbox",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.999,
+   "side": 1.0,
+   "quarter": 0.9878
+  },
+  "drift": {
+   "front": [
+    0,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    2,
+    0
+   ],
+   "back": [
+    0,
+    -1
+   ]
+  },
+  "reach": [
+   -0.42,
+   0.42,
+   0.3
+  ],
+  "corners": 5850,
+  "triangles": 11304,
+  "mesh_kb": 16,
+  "paint_kb": 39,
+  "paint": [
+   415,
+   565
+  ],
+  "glow": 0.0284
+ },
+ "pinn": {
+  "id": "pinn",
+  "turn": 32.0,
+  "iou": {
+   "front": 0.9947,
+   "side": 0.998,
+   "quarter": 0.9601
+  },
+  "drift": {
+   "front": [
+    4,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    0,
+    0
+   ],
+   "back": [
+    2,
+    0
+   ]
+  },
+  "reach": [
+   -0.26,
+   0.3,
+   0.24
+  ],
+  "corners": 6290,
+  "triangles": 11994,
+  "mesh_kb": 26,
+  "paint_kb": 49,
+  "paint": [
+   426,
+   549
+  ],
+  "glow": 0.0269
+ },
+ "graph": {
+  "id": "graph",
+  "turn": 46.0,
+  "iou": {
+   "front": 0.9949,
+   "side": 0.9993,
+   "quarter": 0.9751
+  },
+  "drift": {
+   "front": [
+    1,
+    1
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    2,
+    0
+   ],
+   "back": [
+    0,
+    0
+   ]
+  },
+  "reach": [
+   -0.22,
+   0.22,
+   0.3
+  ],
+  "corners": 6509,
+  "triangles": 12454,
+  "mesh_kb": 25,
+  "paint_kb": 61,
+  "paint": [
+   394,
+   743
+  ],
+  "glow": 0.0229
+ },
+ "datalake": {
+  "id": "datalake",
+  "turn": 45.0,
+  "iou": {
+   "front": 1.0,
+   "side": 0.9991,
+   "quarter": 0.9802
+  },
+  "drift": {
+   "front": [
+    1,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    -2,
+    0
+   ],
+   "back": [
+    1,
+    -1
+   ]
+  },
+  "reach": [
+   -0.4,
+   0.24,
+   0.3
+  ],
+  "corners": 6369,
+  "triangles": 12206,
+  "mesh_kb": 25,
+  "paint_kb": 38,
+  "paint": [
+   400,
+   583
+  ],
+  "glow": 0.0104
+ },
+ "seed": {
+  "id": "seed",
+  "turn": 45.0,
+  "iou": {
+   "front": 1.0,
+   "side": 0.9995,
+   "quarter": 0.9862
+  },
+  "drift": {
+   "front": [
+    6,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    3,
+    0
+   ],
+   "back": [
+    7,
+    0
+   ]
+  },
+  "reach": [
+   -0.4,
+   0.42,
+   0.3
+  ],
+  "corners": 4870,
+  "triangles": 9382,
+  "mesh_kb": 14,
+  "paint_kb": 51,
+  "paint": [
+   398,
+   487
+  ],
+  "glow": 0.0338
+ },
+ "swarm": {
+  "id": "swarm",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9965,
+   "side": 0.9969,
+   "quarter": 0.9812
+  },
+  "drift": {
+   "front": [
+    -4,
+    15
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    4,
+    12
+   ],
+   "back": [
+    3,
+    8
+   ]
+  },
+  "reach": [
+   -0.4,
+   0.4,
+   0.3
+  ],
+  "corners": 5814,
+  "triangles": 11160,
+  "mesh_kb": 20,
+  "paint_kb": 50,
+  "paint": [
+   398,
+   582
+  ],
+  "glow": 0.0011
+ },
+ "lurker": {
+  "id": "lurker",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9979,
+   "side": 0.9954,
+   "quarter": 0.9863
+  },
+  "drift": {
+   "front": [
+    -4,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    -3,
+    -1
+   ],
+   "back": [
+    1,
+    -1
+   ]
+  },
+  "reach": [
+   -0.16,
+   0.16,
+   0.3
+  ],
+  "corners": 4671,
+  "triangles": 8998,
+  "mesh_kb": 13,
+  "paint_kb": 39,
+  "paint": [
+   438,
+   377
+  ],
+  "glow": 0.0041
+ },
+ "braid": {
+  "id": "braid",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9984,
+   "side": 1.0,
+   "quarter": 0.9867
+  },
+  "drift": {
+   "front": [
+    -2,
+    0
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    7,
+    0
+   ],
+   "back": [
+    -2,
+    1
+   ]
+  },
+  "reach": [
+   -0.42,
+   0.42,
+   0.3
+  ],
+  "corners": 6351,
+  "triangles": 12306,
+  "mesh_kb": 19,
+  "paint_kb": 57,
+  "paint": [
+   393,
+   598
+  ],
+  "glow": 0.0084
+ },
+ "prior": {
+  "id": "prior",
+  "turn": 45.0,
+  "iou": {
+   "front": 0.9924,
+   "side": 1.0,
+   "quarter": 0.9852
+  },
+  "drift": {
+   "front": [
+    -1,
+    5
+   ],
+   "quarter": [
+    0,
+    0
+   ],
+   "side": [
+    1,
+    -40
+   ],
+   "back": [
+    1,
+    -1
+   ]
+  },
+  "reach": [
+   -0.42,
+   0.26,
+   0.3
+  ],
+  "corners": 6644,
+  "triangles": 12886,
+  "mesh_kb": 18,
+  "paint_kb": 46,
+  "paint": [
+   415,
+   585
+  ],
+  "glow": 0.0094
+ }
+}

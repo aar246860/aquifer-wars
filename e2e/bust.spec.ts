@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { Mood } from '../src/comms/machine';
-import { BUST_OF, CAST, type BustId } from '../src/comms/bust/cast';
+import { CAST, SQUAD, type BustId } from '../src/comms/bust/cast';
 import { layoutIsSound, open, shot, test } from './helpers';
 
 interface Stage { shelf: { want(unit: string): Promise<void> }; busts: { lost: boolean; canvas: HTMLCanvasElement } | null; problem: string; feel(who: readonly unknown[], mood: Mood): void; actors: readonly unknown[]; pose(unit: string, mood: Mood, age: number, g: CanvasRenderingContext2D, o?: object): boolean; release(): void }
@@ -76,7 +76,7 @@ test('a file that does not come leaves the drawn portrait to that one alone', as
 const portrait = (page: Page) => page.getByTestId('portrait');
 const held = (page: Page) => page.evaluate(() => (window as unknown as { __SHELF__: { held: readonly string[]; renderer: { memory: number; canvas: HTMLCanvasElement } } }).__SHELF__.held);
 
-test('a match fetches the four of its own side and nobody else; without a graphics card, or by wish, nothing at all', async ({ page }) => {
+test('a match fetches the five of its own side and nobody else; without a graphics card, or by wish, nothing at all', async ({ page }) => {
   const asked: string[] = [];
   page.on('request', (r) => { if (/\.bust|comms\/bust\/renderer/.test(r.url()) && r.resourceType() === 'fetch') asked.push(r.url().match(/(\w+)\.bust/)![1]); });
   await open(page, 'debug&seed=1&faction=analyticals&opponent=numerics&portraits=drawn');
@@ -86,17 +86,16 @@ test('a match fetches the four of its own side and nobody else; without a graphi
   await open(page, 'debug&seed=1&faction=analyticals&opponent=numerics');
   await expect(portrait(page)).toHaveAttribute('data-look', process.env.AW_GPU ? 'sculpted' : 'drawn', { timeout: 20_000 });
   await page.waitForTimeout(1500);
-  expect(asked.sort()).toEqual(process.env.AW_GPU ? Object.values(BUST_OF.analyticals).sort() : []);
+  expect(asked.sort()).toEqual(process.env.AW_GPU ? [...SQUAD.analyticals].sort() : []);
 });
 
-test('the console shows whoever is selected, friend or foe, and never keeps more than four figures', async ({ page }) => {
+test('the console shows whoever is selected, friend or foe, and never keeps more than five figures', async ({ page }) => {
   test.skip(!process.env.AW_GPU, 'sculpted portraits need a graphics card');
   test.setTimeout(240_000);
   for (const [f, foe] of [['analyticals', 'numerics'], ['stochastics', 'agents']] as const) {
     await open(page, `debug&seed=1&faction=${f}&opponent=${foe}`);
     await expect(portrait(page)).toHaveAttribute('data-look', 'sculpted', { timeout: 20_000 });
-    for (const [owner, side] of [[0, f], [1, foe]] as const) for (const rank of ['worker', 'line', 'tactical'] as const) {
-      const id = BUST_OF[side][rank];
+    for (const [owner, side] of [[0, f], [1, foe]] as const) for (const id of SQUAD[side].slice(0, 4)) {
       await page.evaluate(([type, o]) => {
         const g = window.__AW__, s = g.sim, hall = [...s.buildings.values()].find((b) => b.owner === 0)!;
         (g as unknown as { ai: null }).ai = null;
@@ -106,10 +105,10 @@ test('the console shows whoever is selected, friend or foe, and never keeps more
       }, [id, owner] as const);
       await expect.poll(async () => (await held(page)).at(-1)).toBe(id);
       await expect(portrait(page)).toHaveAttribute('data-look', 'sculpted');
-      expect((await held(page)).length).toBeLessThanOrEqual(6);
+      expect((await held(page)).length).toBeLessThanOrEqual(7);
     }
     await page.waitForTimeout(1800);
-    expect((await held(page)).length).toBe(4);
+    expect((await held(page)).length).toBe(5);
     await layoutIsSound(page);
     await shot(page, `p2-hud-${f}`);
   }

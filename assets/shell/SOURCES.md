@@ -1,6 +1,6 @@
 # 外殼圖片來源與規格
 
-全部由本專案的程式算圖，沒有外部素材；字型與圖示的來源與授權另見 `THIRD_PARTY_NOTICES.md`。封面與分享圖取自本專案自製的 3D 主視覺（C++ 光線追蹤，四派同框），母圖與算圖程式不放在這個 Repo。`src/ui/shell/art.ts` 是唯一點名這些檔案的程式；`tests/shell.test.ts` 檢查檔名、尺寸與大小。
+除領袖立繪外，全部由本專案的程式算圖；領袖立繪與局內頭像取自以 AI 生圖工具產生的設定圖（`assets/art-ref/portraits/`，只留在本機、不進 Git；Prompt 在 `docs/portrait_gen_prompts.md`），再由 `scripts/portraits/` 加工。沒有使用其他外部素材。字型與圖示的來源與授權另見 `THIRD_PARTY_NOTICES.md`。封面與分享圖取自本專案自製的 3D 主視覺（C++ 光線追蹤，四派同框），母圖與算圖程式不放在這個 Repo。`src/ui/shell/art.ts` 是唯一點名這些檔案的程式；`tests/shell.test.ts` 檢查檔名、尺寸與大小。
 
 | 檔名 | 尺寸 | 上限 | 產生方式 |
 |---|---|---|---|
@@ -8,7 +8,7 @@
 | `cover-far.webp` | 480×270 | 16 KB | 同一場景的主光線距離；越白越近，供視差使用 |
 | `beta/cover.webp` | 1024×576 | 60 KB | 由同一張母圖縮製；單檔版的靜態封面 |
 | `public/og-cover.jpg`（不在本資料夾） | 1200×630 | 300,000 B | 由同一張母圖縮製；分享連結時的縮圖，`index.html` 的 `og:image` 指向它 |
-| `beta/leader-<派系>.webp` | 480×600 | 40 KB | `python scripts/art/pack.py`；單檔版的領袖立繪 |
+| `beta/leader-<派系>.webp` | 480×600 | 40 KB | `python scripts/portraits/plates.py`；單檔版的領袖立繪 |
 | `result-<派系>-<won\|lost>.webp` | 1920×1080 | 320 KB | 由舊版 3D 選角舞台算圖；該程式已隨舞台移除，仍可在提交 `3a21926` 的 `scripts/shell.mjs` 找到 |
 
 派系代號：`analyticals`、`numerics`、`agents`、`stochastics`。

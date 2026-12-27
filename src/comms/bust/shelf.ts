@@ -4,13 +4,13 @@ import type { Act } from './performer';
 import type { BustRenderer } from './renderer';
 
 /** So many figures stay on the graphics card. Whoever has not been shown for the longest time makes room. */
-export const KEEP = 4;
+export const KEEP = 5;
 /** Milliseconds for which somebody counts as being on the screen: those stay even if there are more than KEEP of them, up to MOST. */
-const PRESENT = 1500, MOST = 6;
+const PRESENT = 1500, MOST = 7;
 /** Drawn by the processor a picture would take seconds. */
 export const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 
-/** Whether this machine can draw the sculpted portraits while a battle is running. */
+/** Whether this machine can draw the painted portraits while a battle is running. */
 function fit(): boolean {
   if (import.meta.env.MODE === 'beta') return false;
   try {
@@ -22,7 +22,7 @@ function fit(): boolean {
 }
 
 /**
- * The sculpted portraits of the whole page, on one context: the console, the radio of the campaign and its briefing room
+ * The painted portraits of the whole page, on one context: the console, the radio of the campaign and its briefing room
  * all draw from here. A figure is fetched when it is first wanted; until it is there, and wherever it cannot be drawn,
  * `draw` says no and the caller shows the drawn portrait.
  */
@@ -74,8 +74,7 @@ export class Shelf {
     const { renderer, broken } = this;
     if (!renderer || this.off || renderer.lost || renderer.has(id) || broken.has(id)) return;
     try {
-      const { data } = await loadBust(id);
-      await renderer.add(id, data);
+      await renderer.add(id, await loadBust(id));
       if (renderer.has(id)) { this.shown.unshift(id); this.seen.set(id, performance.now()); this.tidy(id); }
     } catch (e) { broken.add(id); this.problem = String(e); }
   }

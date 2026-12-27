@@ -11,17 +11,18 @@ void main() {
 
 export const FRAGMENT = `#version 300 es
 precision highp float;
-uniform sampler2D plate, back, maps; uniform vec4 fit; uniform vec4 box; uniform vec2 gaze; uniform vec3 tone;
+uniform sampler2D plate, back, maps; uniform vec4 fit, own, box; uniform vec2 gaze; uniform vec3 tone;
 uniform float time, on, hover, flash, seed, shown, drift; uniform vec2 rise;
 in vec2 at; out vec4 colour;
 float map(vec2 uv, float row) { return texture(maps, vec2(uv.x, (clamp(uv.y, .002, .998) + row) / 3.)).r; }
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main() {
-  vec2 uv = (at - fit.xy) / fit.zw;
+  // The ground fills the panel; the figure may stand smaller before it.
+  vec2 uv = (at - fit.xy) / fit.zw, fv = (at - own.xy) / own.zw;
   // Breath: what is near comes and goes a little; the head follows the pointer.
   vec2 way = (gaze * vec2(.017, .010) + drift * vec2(.0045 * sin(time * .43 + seed), .0030 * sin(time * .9 + seed * 2.))) * (.35 + .65 * on);
-  float near = map(uv, 0.); vec2 q = uv; for (int i = 0; i < 3; i++) { q = uv - way * (near - .42); near = mix(near, map(q, 0.), .6); }
-  vec3 behind = texture(back, uv + way * .75).rgb, front = texture(plate, q).rgb; float inside = map(q, 1.), shine = map(q, 2.);
+  float near = map(fv, 0.); vec2 q = fv; for (int i = 0; i < 3; i++) { q = fv - way * (near - .42); near = mix(near, map(q, 0.), .6); }
+  vec3 behind = texture(back, uv + way * .75).rgb, front = texture(plate, q).rgb; float edge = own.z < fit.z ? smoothstep(0., .05, q.x) * smoothstep(1., .95, q.x) : 1., inside = map(q, 1.) * edge, shine = map(q, 2.) * edge;
   vec3 c = mix(behind, front, inside);
   float pulse = .5 + .5 * sin(time * 1.7 + seed * 3.) * drift + .22 * sin(time * 5.3 + uv.y * 9. + seed) * drift;
   c += front * shine * (.10 + .30 * pulse) * (.3 + .7 * on);

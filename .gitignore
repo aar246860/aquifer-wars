@@ -8,6 +8,9 @@ playwright-report/
 .impeccable/
 __pycache__/
 
+# Reference sheets of the portraits (32 MB, kept on the machine only; prompts are in docs/portrait_gen_prompts.md)
+/assets/art-ref/
+
 # Internal planning papers and drafts
 /*_PLAN.md
 /*REQUIREMENTS.md

@@ -9,7 +9,7 @@ import { Hydro } from '../src/ui/hydro';
 import { chapterOf } from '../src/ui/shell/TitleScreen';
 import { answer } from '../src/ui/shell/faces';
 import { LOOK } from '../src/ui/shell/leaders/look';
-import { lay } from '../src/ui/shell/leaders/renderer';
+import { lay, stand } from '../src/ui/shell/leaders/renderer';
 import { FINEST, courant, refine, well } from '../src/ui/shell/telemetry';
 import { WELL, drawdown, equipotential, estimate, kriging, network, streamline, theis, variogram } from '../src/ui/shell/telemetry.models';
 
@@ -50,10 +50,18 @@ describe('pictures of the shell', () => {
     expect(all).toBeLessThan(1.4 * 1024 * 1024);
   });
   it('a plate covers its panel whatever its shape, and the face stays inside', () => {
-    for (const [f, { face }] of Object.entries(LOOK)) for (const [w, h] of [[585, 680], [285, 680], [390, 400], [130, 132], [700, 260], [200, 900]]) {
-      const b = lay(face, w, h), x = b.x + face[0] * b.w, y = b.y + face[1] * b.h;
+    for (const [f, { face, crown }] of Object.entries(LOOK)) for (const [w, h] of [[585, 680], [285, 680], [390, 400], [130, 132], [700, 260], [200, 900]]) {
+      const b = lay(face, w, h, 1, crown), x = b.x + face[0] * b.w, y = b.y + face[1] * b.h;
       expect([b.x <= 0, b.y <= 0, b.x + b.w >= w - 1e-6, b.y + b.h >= h - 1e-6], `${f} ${w} x ${h}`).toEqual([true, true, true, true]);
       expect([x > 0.2 * w, x < 0.8 * w, y > 0.2 * h, y < 0.8 * h], `${f} ${w} x ${h}`).toEqual([true, true, true, true]);
+    }
+  });
+  it('tall headgear keeps air above it in the open card', () => {
+    for (const f of ['analyticals', 'numerics'] as const) for (const [w, h] of [[1000, 782], [700, 560], [317, 782], [1200, 900], [1295, 783], [680, 484], [820, 340], [390, 340]]) {
+      const { face, crown } = LOOK[f], b = stand(lay(face, w, h, 1.06, crown), face, w, h, 1.06, crown!);
+      expect(b.y + crown! * b.h, `${f} ${w} x ${h}`).toBeGreaterThan(0.035 * h);
+      // The eyes stay above the lettering, which begins at six tenths.
+      expect(b.y + face[1] * b.h, `${f} ${w} x ${h}`).toBeLessThan(0.58 * h);
     }
   });
 });

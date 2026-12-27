@@ -6,18 +6,17 @@ declare module 'three' {
   export const LinearSRGBColorSpace: string;
   export interface IUniform { value: unknown }
   export class Vector2 { x: number; y: number; constructor(x?: number, y?: number); set(x: number, y: number): this }
-  export class Vector3 { x: number; y: number; z: number; constructor(x?: number, y?: number, z?: number); set(x: number, y: number, z: number): this; copy(v: Vector3): this; sub(v: Vector3): this; normalize(): this }
+  export class Vector3 { x: number; y: number; z: number; constructor(x?: number, y?: number, z?: number); set(x: number, y: number, z: number): this; copy(v: Vector3): this; sub(v: Vector3): this; normalize(): this; lerp(v: Vector3, k: number): this }
   export class Matrix4 { multiplyMatrices(a: Matrix4, b: Matrix4): this; copy(m: Matrix4): this }
   export class Object3D {
     readonly position: Vector3;
     readonly rotation: { set(x: number, y: number, z: number, order?: string): void };
-    matrixWorld: Matrix4; matrixWorldInverse: Matrix4; frustumCulled: boolean;
+    readonly up: Vector3; matrixWorld: Matrix4; matrixWorldInverse: Matrix4; frustumCulled: boolean;
     add(...children: Object3D[]): this;
     lookAt(x: number, y: number, z: number): void;
     updateMatrixWorld(force?: boolean): void;
   }
   export class Scene extends Object3D {}
-  export class Bone extends Object3D {}
   export class Camera extends Object3D { projectionMatrix: Matrix4; projectionMatrixInverse: Matrix4 }
   export class PerspectiveCamera extends Camera { aspect: number; constructor(fov: number, aspect: number, near: number, far: number); updateProjectionMatrix(): void }
   export class OrthographicCamera extends Camera { constructor(left: number, right: number, top: number, bottom: number, near: number, far: number) }
@@ -25,11 +24,8 @@ declare module 'three' {
   export class BufferGeometry { readonly attributes: Record<string, BufferAttribute>; readonly index: BufferAttribute | null; setAttribute(name: string, a: BufferAttribute): this; setIndex(a: BufferAttribute): this; dispose(): void }
   export class ShaderMaterial { readonly uniforms: Record<string, IUniform>; constructor(options: object); dispose(): void }
   export class Mesh extends Object3D { geometry: BufferGeometry; material: ShaderMaterial; constructor(g: BufferGeometry, m: ShaderMaterial) }
-  export class Skeleton { constructor(bones: Bone[]); dispose(): void }
-  export class SkinnedMesh extends Mesh { skeleton: Skeleton; bind(s: Skeleton, m?: Matrix4): void }
-  export class Texture { dispose(): void }
-  export class DepthTexture extends Texture { constructor(w: number, h: number, type?: number) }
-  export class WebGLRenderTarget { readonly texture: Texture; readonly depthTexture: DepthTexture | null; readonly width: number; readonly height: number; constructor(w: number, h: number, options?: object); dispose(): void }
+  export class Texture { flipY: boolean; premultiplyAlpha: boolean; needsUpdate: boolean; minFilter: number; magFilter: number; anisotropy: number; constructor(image?: ImageBitmap); dispose(): void }
+  export class WebGLRenderTarget { readonly texture: Texture; readonly width: number; readonly height: number; constructor(w: number, h: number, options?: object); dispose(): void }
   export class WebGLRenderer {
     toneMapping: number; outputColorSpace: string; autoClear: boolean;
     readonly debug: { checkShaderErrors: boolean };

@@ -1,24 +1,25 @@
 import {
-  BufferAttribute, BufferGeometry, DepthTexture, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, NearestFilter, NoToneMapping,
-  OrthographicCamera, PerspectiveCamera, RedFormat, RepeatWrapping, Scene, ShaderMaterial, UnsignedByteType, UnsignedShortType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  BufferAttribute, BufferGeometry, GLSL3, HalfFloatType, LinearSRGBColorSpace, Matrix4, Mesh, NoToneMapping, OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
+import type { BustData } from './assets';
 import { CAST, FACTION_INDEX, LARGEST, type BustId, type Role } from './cast';
-import { build, scrap, uniforms, weigh, type Figure } from './figure';
-import type { BustData } from './file';
+import { build, scrap, uniforms, type Figure } from './figure';
 import type { Act } from './performer';
-import { BLUR, BRIGHT, COMPOSE, GRAIN, HALL, SCREEN } from './shaders';
+import { BLUR, BRIGHT, COMPOSE, HALL, SCREEN } from './shaders';
 
-const FOV = 19, SHADOW = 1024;
+/** A long lens: the figure is seen almost the way it was painted. */
+const FOV = 12, HALL_SIZE = 384;
 /** Milliseconds after which a size of picture that nobody asks for is given up. */
 const STALE = 1500;
-/** The mouth is sculpted a little open; this much shuts it. */
-const SHUT = -0.058;
+/** Where the main light comes from when it has sunk. */
+const BELOW = [0.55, -0.5, 0.66] as const;
 
 interface Bust extends Figure { role: Role; scene: Scene; hall: WebGLRenderTarget }
 interface Plates { w: number; h: number; used: number; shot: WebGLRenderTarget; soft: [WebGLRenderTarget, WebGLRenderTarget] }
 interface TimerExt { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number }
 
-const within = (x: number, a: number): number => Math.max(-a, Math.min(a, x));
+/** Slows down before the end of its way instead of running into it. */
+const within = (x: number, a: number): number => a * Math.tanh(x / a);
 
 /**
  * Draws the busts. It owns a canvas of its own that nobody sees, and the picture is copied from there: whoever shows it
@@ -33,14 +34,12 @@ export class BustRenderer {
   private readonly gl: WebGLRenderer;
   private readonly busts = new Map<BustId, Bust>();
   private readonly plates = new Map<string, Plates>();
-  private readonly camera = new PerspectiveCamera(FOV, LARGEST.w / LARGEST.h, 40, 220);
-  private readonly lampCamera = new OrthographicCamera(-29, 29, 29, -29, 1, 120);
-  private readonly lamp: WebGLRenderTarget;
-  private readonly grain: WebGLRenderTarget;
+  private readonly camera = new PerspectiveCamera(FOV, LARGEST.w / LARGEST.h, 80, 320);
   private readonly flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly sheet: Mesh;
+  private readonly below = new Vector3(...BELOW);
   private readonly sheetScene = new Scene();
-  private readonly passes: Record<'grain' | 'hall' | 'bright' | 'blur' | 'compose', ShaderMaterial>;
+  private readonly passes: Record<'hall' | 'bright' | 'blur' | 'compose', ShaderMaterial>;
   private timer: { ext: TimerExt; open: WebGLQuery[] } | null = null;
 
   /** Throws when the card cannot do it. */
@@ -56,37 +55,33 @@ export class BustRenderer {
     this.gl.debug.checkShaderErrors = import.meta.env.DEV;
     const pass = (fragmentShader: string, values: Record<string, unknown> = {}): ShaderMaterial => new ShaderMaterial({ glslVersion: GLSL3, vertexShader: SCREEN, fragmentShader, uniforms: uniforms(values), depthTest: false, depthWrite: false });
     this.passes = {
-      grain: pass(GRAIN),
-      hall: pass(HALL, { deep: new Vector3(), haze: new Vector3(), lightA: new Vector3(), lightB: new Vector3(), seed: 0 }),
+      hall: pass(HALL, { deep: new Vector3(), haze: new Vector3(), light: new Vector3(), seed: 0, faction: 0 }),
       bright: pass(BRIGHT, { src: null }),
       blur: pass(BLUR, { src: null, way: new Vector2() }),
       compose: pass(COMPOSE, {
-        src: null, bloom: null, hall: null, size: new Vector2(), sway: new Vector2(), tone: new Vector3(), ink: new Vector3(), time: 0, tear: 0, fringe: 0, snow: 0, red: 0, vignette: 0.55, contrast: 0,
-        heat: 0, crack: 0, ring: 0, weak: 0, bars: new Float32Array(16), voice: 0, launch: 0, seed: 0, lines: 0.1, faction: 0, focus: 0,
+        src: null, bloom: null, hall: null, size: new Vector2(), sway: new Vector2(), tone: new Vector3(), ink: new Vector3(), rim: new Vector3(), time: 0, tear: 0, fringe: 0, snow: 0, red: 0, vignette: 0.55, contrast: 0,
+        heat: 0, crack: 0, ring: 0, weak: 0, bars: new Float32Array(16), voice: 0, launch: 0, pace: 0, halo: 0, dusk: 0, lines: 0.1, faction: 0, focus: 0,
       }),
     };
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
-    this.sheet = new Mesh(g, this.passes.grain);
+    this.sheet = new Mesh(g, this.passes.hall);
     this.sheet.frustumCulled = false;
     this.sheetScene.add(this.sheet);
-    this.lamp = new WebGLRenderTarget(SHADOW, SHADOW, { format: RedFormat, type: UnsignedByteType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: new DepthTexture(SHADOW, SHADOW, UnsignedShortType) });
-    this.grain = new WebGLRenderTarget(512, 512, { type: UnsignedByteType, wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, depthBuffer: false, anisotropy: 4 });
-    this.once();
     this.canvas.addEventListener('webglcontextlost', () => { this.lost = true; if (this.timer) this.timer.open.length = 0; });
     // three has put its own things back by the time this one is called; what was drawn only once has to be drawn again.
-    this.canvas.addEventListener('webglcontextrestored', () => { this.once(); for (const b of this.busts.values()) this.paintHall(b); this.lost = false; });
+    this.canvas.addEventListener('webglcontextrestored', () => { for (const b of this.busts.values()) this.paintHall(b); this.lost = false; });
     const ext = measured ? (context.getExtension('EXT_disjoint_timer_query_webgl2') as TimerExt | null) : null;
     if (ext) this.timer = { ext, open: [] };
   }
 
   has(unit: BustId): boolean { return this.busts.has(unit); }
-  trianglesOf(unit: BustId): number { return this.busts.get(unit)?.triangles ?? 0; }
+  trianglesOf(unit: BustId): number { return this.busts.get(unit)?.header.triangles ?? 0; }
   /** Bytes that the card holds for the busts, as far as they can be counted from here. */
   get memory(): number {
-    let sum = SHADOW * SHADOW * 3 + 512 * 512 * 4 * 1.33 + this.canvas.width * this.canvas.height * 8;
-    for (const p of this.plates.values()) sum += p.w * p.h * (8 + 4 * (8 + 4)) + 2 * p.soft[0].width * p.soft[0].height * 8;
-    for (const b of this.busts.values()) sum += 256 * 256 * 8 + weigh(b);
+    let sum = this.canvas.width * this.canvas.height * 8;
+    for (const p of this.plates.values()) sum += p.shot.width * p.shot.height * (8 + 4 * (8 + 4)) + 2 * p.soft[0].width * p.soft[0].height * 8;
+    for (const b of this.busts.values()) sum += HALL_SIZE * HALL_SIZE * 8 + b.bytes;
     return sum;
   }
 
@@ -94,9 +89,9 @@ export class BustRenderer {
   async add(unit: BustId, data: BustData): Promise<void> {
     const role = CAST[unit];
     if (this.busts.has(unit)) return;
-    const figure = build(data, role, this.grain.texture, this.lamp.depthTexture), scene = new Scene();
+    const figure = build(data, role), scene = new Scene();
     scene.add(figure.mesh);
-    const bust: Bust = { ...figure, role, scene, hall: new WebGLRenderTarget(256, 256, { type: HalfFloatType, depthBuffer: false }) };
+    const bust: Bust = { ...figure, role, scene, hall: new WebGLRenderTarget(HALL_SIZE, HALL_SIZE, { type: HalfFloatType, depthBuffer: false }) };
     await this.gl.compileAsync(scene, this.camera);
     if (this.lost || this.busts.has(unit)) { this.free(bust); return; }
     this.paintHall(bust);
@@ -116,11 +111,6 @@ export class BustRenderer {
     const t0 = performance.now(), query = this.clock(), { gl } = this, plates = this.plate(w, h);
     this.pose(b, act);
     this.light(b, act, w / h);
-    b.mesh.material = b.depth;
-    gl.setRenderTarget(this.lamp);
-    gl.clear(true, true, false);
-    gl.render(b.scene, this.lampCamera);
-    b.mesh.material = b.paint;
     gl.setRenderTarget(plates.shot);
     gl.setClearColor(0, 0);
     gl.clear(true, true, false);
@@ -133,12 +123,14 @@ export class BustRenderer {
       blur.uniforms.src.value = c.texture; way.set(0, reach); this.screen(blur, a);
     }
     const u = compose.uniforms;
-    for (const k of ['time', 'tear', 'fringe', 'snow', 'red', 'contrast', 'heat', 'crack', 'ring', 'weak', 'voice', 'launch'] as const) u[k].value = act[k];
+    for (const k of ['time', 'tear', 'fringe', 'snow', 'red', 'contrast', 'heat', 'crack', 'ring', 'weak', 'voice', 'launch', 'pace', 'halo', 'dusk'] as const) u[k].value = act[k];
     u.src.value = plates.shot.texture; u.bloom.value = a.texture; u.hall.value = b.hall.texture; u.bars.value = act.bars; u.faction.value = FACTION_INDEX[b.role.faction]; u.focus.value = act.joined;
     (u.size.value as Vector2).set(w, h);
     (u.sway.value as Vector2).set(-act.head.yaw * 0.03 + act.shake[0] * 0.01, act.shake[1] * 0.01);
     (u.tone.value as Vector3).set(...b.role.glow);
     (u.ink.value as Vector3).set(...b.role.ink);
+    const { rim } = b.role;
+    (u.rim.value as Vector3).set(rim[0] * act.rim, rim[1] * act.rim, rim[2] * act.rim);
     gl.setViewport(0, 0, w, h);
     this.screen(compose, null);
     if (query) (gl.getContext() as WebGL2RenderingContext).endQuery(this.timer!.ext.TIME_ELAPSED_EXT);
@@ -151,8 +143,6 @@ export class BustRenderer {
     for (const b of this.busts.values()) this.free(b);
     for (const [key, p] of this.plates) this.scrap(key, p);
     this.busts.clear();
-    this.lamp.dispose();
-    this.grain.dispose();
     this.gl.dispose();
     this.gl.forceContextLoss();
   }
@@ -160,12 +150,11 @@ export class BustRenderer {
   // ---- inside -------------------------------------------------------------------------------
 
   private free(b: Bust): void { scrap(b); b.hall.dispose(); }
-  private once(): void { this.screen(this.passes.grain, this.grain); }
 
-  private paintHall({ role: { hall }, hall: target }: Bust): void {
+  private paintHall({ role: { hall, faction }, hall: target }: Bust): void {
     const u = this.passes.hall.uniforms;
-    for (const [name, value] of [['deep', hall.deep], ['haze', hall.haze], ['lightA', hall.a], ['lightB', hall.b]] as const) (u[name].value as Vector3).set(...value);
-    u.seed.value = hall.seed;
+    for (const [name, value] of [['deep', hall.deep], ['haze', hall.haze], ['light', hall.light]] as const) (u[name].value as Vector3).set(...value);
+    u.seed.value = hall.seed; u.faction.value = FACTION_INDEX[faction];
     this.screen(this.passes.hall, target);
   }
 
@@ -180,8 +169,9 @@ export class BustRenderer {
     const key = `${w}x${h}`, now = performance.now();
     let p = this.plates.get(key), changed = false;
     if (!p) {
-      const soft = (): WebGLRenderTarget => new WebGLRenderTarget(Math.ceil(w / 4), Math.ceil(h / 4), { type: HalfFloatType, depthBuffer: false });
-      p = { w, h, used: now, shot: new WebGLRenderTarget(w, h, { type: HalfFloatType, samples: 4 }), soft: [soft(), soft()] };
+      // Small pictures are drawn at twice their size: the strokes stay crisp.
+      const fine = w <= LARGEST.w / 2 ? 2 : 1, soft = (): WebGLRenderTarget => new WebGLRenderTarget(Math.ceil(w / 4), Math.ceil(h / 4), { type: HalfFloatType, depthBuffer: false });
+      p = { w, h, used: now, shot: new WebGLRenderTarget(w * fine, h * fine, { type: HalfFloatType, samples: 4 }), soft: [soft(), soft()] };
       this.plates.set(key, p);
       changed = true;
     }
@@ -192,53 +182,34 @@ export class BustRenderer {
   }
   private scrap(key: string, p: Plates): void { p.shot.dispose(); p.soft.forEach((s) => s.dispose()); this.plates.delete(key); }
 
-  private pose({ role, bones }: Bust, act: Act): void {
-    const turn = (name: string, x: number, y: number, z: number): void => { bones.get(name)?.bone.rotation.set(x, y, z, 'YXZ'); };
-    const shift = (name: string, x: number, y: number, z: number): void => { const b = bones.get(name); if (b) b.bone.position.set(b.at.x + x, b.at.y + y, b.at.z + z); };
-    const [ry, rp, rr] = role.head, yaw = ry + act.head.yaw, pitch = rp + act.head.pitch, roll = rr + act.head.roll, open = act.jaw;
-    turn('body', act.body.pitch, role.yaw + act.body.yaw, act.body.roll);
-    shift('body', Math.sin(role.yaw) * act.body.z, act.body.y, Math.cos(role.yaw) * act.body.z);
-    turn('neck', pitch * 0.35, yaw * 0.35, roll * 0.4);
-    turn('head', pitch * 0.65, yaw * 0.65, roll * 0.6);
-    turn('jaw', SHUT + open * 0.21, 0, 0);
-    // Lips: rounded they come forward, spread they show the teeth.
-    const round = Math.max(0, -act.wide), spread = Math.max(0, act.wide);
-    shift('lipU', 0, 0.1 * open + 0.3 * act.snarl + 0.06 * spread, 0.28 * round);
-    shift('lipD', 0, 0.06 - 0.12 * open - 0.05 * spread, 0.28 * round);
-    for (const s of [1, -1]) {
-      const side = s > 0 ? 'L' : 'R';
-      shift(`corner${side}`, s * (0.3 * spread - 0.42 * round), 0.16 * act.snarl - 0.16 * Math.max(0, act.brow) - 0.35 * open, -0.18 * spread + 0.3 * round);
-      shift(`brow${side}`, -s * 0.24 * Math.max(0, act.brow), -0.44 * act.brow, 0.1 * act.brow);
-      turn(`brow${side}`, 0, 0, s * 0.13 * act.brow);
-      turn(`lidU${side}`, act.lids * 0.72, 0, 0);
-      turn(`lidL${side}`, -act.lids * 0.13 - 0.06 * act.snarl, 0, 0);
-      turn(`eye${side}`, -act.gaze[1] + act.lids * 0.1, within(act.gaze[0], 0.5), 0);
-      // Those who have no lips: mandibles.
-      turn(`mandible${side}`, -0.1 * open + 0.12 * Math.sin(act.time * 1.3 + s) * (0.35 + open), s * (0.05 + 0.3 * open + 0.22 * act.snarl), s * 0.08 * Math.sin(act.time * 1.7));
-    }
-    turn('maw', -0.05 + open * 0.42 + act.snarl * 0.1, 0, 0);
-    turn('tongue', -0.1 + 0.16 * Math.sin(act.time * 2.1) - open * 0.15, 0.12 * Math.sin(act.time * 1.3), 0);
-    for (let i = 0; i < 14; i++) turn(`feeler${i}`, 0.12 * Math.sin(act.time * 1.4 + i * 1.7) - 0.12 * open, 0.12 * Math.sin(act.time * 1.1 + i * 2.3), 0.1 * Math.sin(act.time * 1.6 + i));
+  private pose({ header, body, head, jaw, look }: Bust, act: Act): void {
+    const yaw = header.turn + act.body.yaw;
+    body.position.set(Math.sin(yaw) * act.body.z, act.body.y, Math.cos(yaw) * act.body.z);
+    body.rotation.set(act.body.pitch, yaw, act.body.roll, 'YXZ');
+    const { ease } = header;
+    head.turn.rotation.set(within(act.head.pitch, header.reach[2]) * ease, within(act.head.yaw, act.head.yaw < 0 ? -header.reach[0] : header.reach[1]) * ease + header.turn, 0, 'YXZ');
+    head.tilt.rotation.set(0, -header.turn, act.head.roll * ease, 'YXZ');
+    jaw.turn.rotation.set(act.jaw * 0.15, 0, 0);
+    body.updateMatrixWorld(true);
+    for (const [name, o] of [['bodyAt', body], ['headAt', head.rest], ['jawAt', jaw.rest]] as const) (look[name].value as Matrix4).copy(o.matrixWorld);
   }
 
-  private light({ role, look, mesh }: Bust, act: Act, aspect: number): void {
-    const { camera, lampCamera } = this, away = role.tall / act.zoom / 2 / Math.tan((FOV * Math.PI) / 360);
+  private light({ look, header, role }: Bust, act: Act, aspect: number): void {
+    const { camera } = this, away = header.tall / act.zoom / 2 / Math.tan((FOV * Math.PI) / 360);
     // Coming closer the camera rises to the eyes.
-    const x = role.look[0] + act.shake[0] * 0.5, y = role.look[1] + act.shake[1] * 0.5 + 9 * (act.zoom - 1);
+    const x = header.look[0] + act.side * header.ease + act.shake[0] * 0.5, y = header.look[1] + act.shake[1] * 0.5 + 9 * (act.zoom - 1);
     camera.aspect = aspect;
     camera.position.set(x, y, away);
+    // What a stiff neck does not do, the whole figure does.
+    const stiff = 1 - header.ease, lean = act.lean * (1 + 0.8 * stiff) + act.head.roll * 0.5 * stiff;
+    camera.up.set(Math.sin(lean), Math.cos(lean), 0);
     camera.lookAt(x, y, 0);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    lampCamera.position.set(role.key[0] * 60, role.key[1] * 60 - 6, role.key[2] * 60);
-    lampCamera.lookAt(0, -6, 0);
-    lampCamera.updateMatrixWorld();
-    (look.lampMatrix.value as Matrix4).multiplyMatrices(lampCamera.projectionMatrix, lampCamera.matrixWorldInverse);
-    mesh.updateMatrixWorld(true);
     const tone = (name: string, c: readonly number[], k: number): void => { (look[name].value as Vector3).set(c[0] * k, c[1] * k, c[2] * k); };
-    tone('keyColor', role.keyColor, act.key); tone('rimColorA', role.rimAColor, act.rim); tone('rimColorB', role.rimBColor, act.rim); tone('alarm', [2.4, 0.16, 0.06], act.alarm);
-    (look.eye.value as Vector3).copy(camera.position);
-    look.time.value = act.time; look.glow.value = act.glow; look.flash.value = act.flash; look.wound.value = act.joined; look.pattern.value = act.pattern; look.bars.value = act.bars;
+    tone('alarm', [1.2, 0.1, 0.04], act.alarm);
+    (look.key.value as Vector3).set(...role.key).lerp(this.below, act.low).normalize();
+    look.keyLevel.value = act.key; look.time.value = act.time; look.glow.value = act.glow * (1 - 0.75 * act.lids); look.flash.value = act.flash; look.joined.value = act.joined; look.launch.value = act.launch; look.pattern.value = act.pattern; look.bars.value = act.bars;
   }
 
   /** Asks the card how long the pictures take; answers come some pictures later. */

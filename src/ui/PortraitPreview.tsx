@@ -5,7 +5,7 @@
 import { useEffect, useReducer, useRef, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { GameAudio } from '../audio/audio';
-import { BUST_OF, CAST, LARGEST, type BustId } from '../comms/bust/cast';
+import { BUST_OF, CAST, FACTIONS, LARGEST, type BustId } from '../comms/bust/cast';
 import { Performer } from '../comms/bust/performer';
 import { KEEP, Shelf } from '../comms/bust/shelf';
 import { LAUNCH, LAUNCH_ID, SCRIPTS, lineId, paged } from '../comms/lines';
@@ -21,7 +21,7 @@ const MOODS: Record<Mood, string> = { IDLE: '待機', SELECT: '選取', MOVE: '�
 const TROUBLES: Record<Trouble, string> = { hurt: '受擊', heat: 'CFL 過熱', ood: 'OOD 幻覺', fracture: '護盾崩解', exposed: '伏擊曝光' };
 /** Each has the trouble that its faction knows. */
 const OWN: Record<FactionId, Trouble> = { analyticals: 'fracture', numerics: 'heat', agents: 'ood', stochastics: 'exposed' };
-const CAST_LIST = Object.keys(CAST) as BustId[], FACTIONS = Object.keys(BUST_OF) as FactionId[];
+const CAST_LIST = Object.keys(CAST) as BustId[];
 const RANKS: Record<Rank, string> = { worker: '工兵', line: '主力', tactical: '戰術', command: '總部' };
 const FRAME_MS = 1000 / 30, SMALL = { w: PICTURE.w * 2, h: PICTURE.h * 2 } as const;
 
@@ -38,7 +38,8 @@ class Actor {
 
   constructor(readonly unit: BustId, private readonly audio: GameAudio) {
     this.faction = CAST[unit].faction;
-    this.rank = (Object.keys(RANKS) as Rank[]).find((r) => BUST_OF[this.faction][r] === unit)!;
+    // The second tactical unit of a faction speaks with the voice of the first.
+    this.rank = (Object.keys(RANKS) as Rank[]).find((r) => BUST_OF[this.faction][r] === unit) ?? 'tactical';
     const s = SCRIPTS[this.faction][this.rank], mood = { ready: 'SELECT', move: 'MOVE', attack: 'ATTACK', annoyed: 'ANNOYED', warning: 'WARNING' } as const;
     const book = audio.voiceBook(this.faction), { rank } = this;
     this.lines = [...(Object.keys(mood) as (keyof typeof mood)[]).flatMap((part) => s[part].map((text, i) => ({ id: lineId(rank, part, i), text, mood: mood[part] as Mood }))), { id: LAUNCH_ID, text: LAUNCH[this.faction], mood: 'ULTIMATE' as Mood }].filter((l) => book.has(l.id));
@@ -107,7 +108,7 @@ class Preview {
   readonly actors = CAST_LIST.map((u) => new Actor(u, this.audio));
   readonly drawn = new PortraitRenderer();
   readonly shelf = new Shelf(true, true);
-  /** The four that stand on the page. */
+  /** Those who stand on the page. */
   faction: FactionId | 'line' = 'line';
   ready = false;
   sculpted = true; calm = matchMedia('(prefers-reduced-motion: reduce)').matches; large = true; enkf = false;
@@ -194,7 +195,7 @@ class Preview {
     g.canvas.width = SMALL.w; g.canvas.height = SMALL.h;
     for (let i = 0; i < pictures; i++) {
       await new Promise(requestAnimationFrame);
-      const a = this.cast[i % 4];
+      const a = this.cast[i % this.cast.length];
       a.step(1 / 60);
       if (!busts.draw(g, a.unit, a.play.step(a.comms.view(), null), SMALL.w, SMALL.h)) break;
       // The first ones still pay for programs, and the answers of the card come late.

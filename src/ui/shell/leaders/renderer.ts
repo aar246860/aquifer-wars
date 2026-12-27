@@ -9,10 +9,18 @@ interface Leader { textures: WebGLTexture[]; on: number; hover: number; flash: n
 /** Width of a plate over its height. */
 const SHAPE = 1500 / 1320;
 
-/** How a plate lies in a panel: it covers it, with the face where it can be seen. x, y, width and height in the pixels of the panel. */
-export function lay(face: [number, number], w: number, h: number, zoom = 1): Box {
+/** How a plate lies in a panel: it covers it, with the face where it can be seen, and air above the crown as long as the face stays above the middle or little below. x, y, width and height in the pixels of the panel. */
+export function lay(face: [number, number], w: number, h: number, zoom = 1, crown?: number): Box {
   const W = Math.max(w, h * SHAPE) * zoom, H = W / SHAPE, hold = (v: number, least: number): number => Math.min(0, Math.max(least, v));
-  return { x: hold(w * 0.5 - face[0] * W, w - W), y: hold(h * 0.31 - face[1] * H, h - H), w: W, h: H };
+  const eyes = h * 0.31 - face[1] * H, y = crown === undefined ? eyes : Math.max(eyes, Math.min(h * 0.05 - crown * H, h * 0.54 - face[1] * H));
+  return { x: hold(w * 0.5 - face[0] * W, w - W), y: hold(y, h - H), w: W, h: H };
+}
+
+/** Where a figure with tall headgear stands in a panel that is wide for its height: smaller than the ground behind it, whole from the crown to the mouth, above the lettering. */
+export function stand(ground: Box, face: [number, number], w: number, h: number, zoom: number, crown: number): Box {
+  const H = Math.min(ground.h, h * 1.06 * zoom), W = H * SHAPE;
+  if (H === ground.h) return ground;
+  return { x: Math.min(Math.max(0, w - W), Math.max(Math.min(0, w - W), w * 0.5 - face[0] * W)), y: h * 0.05 - crown * H, w: W, h: H };
 }
 
 /** Whether the browser draws on a real card: on a processor the plates would only stutter. */
@@ -105,13 +113,13 @@ export class LeaderStage {
     // The chosen one is drawn last and lies over the edges of the others.
     const order = [...this.leaders].sort((a, b) => a[1].on - b[1].on);
     order.forEach(([f, l]) => {
-      const { face, tone, rise } = LOOK[f], { x, y, w, h } = l.box, near = this.chosen === f ? 1 : 0;
+      const { face, crown, tone, rise } = LOOK[f], { x, y, w, h } = l.box, near = this.chosen === f ? 1 : 0;
       l.on += (near - l.on) * ease(7); l.hover += ((this.hovered === f ? 1 : 0) - l.hover) * ease(9); l.shown += (1 - l.shown) * ease(3.5); l.flash = Math.min(1, l.flash + dt / 0.9);
       if (w < 2 || h < 2) return;
       // A leaning panel needs a little more of the plate on both sides.
-      const wide = w + slant, fit = lay(face, wide, h, 1.045 + 0.02 * l.hover + 0.015 * l.on);
+      const wide = w + slant, zoom = 1.045 + 0.02 * l.hover + 0.015 * l.on, fit = lay(face, wide, h, zoom, crown), own = crown === undefined ? fit : stand(fit, face, wide, h, zoom, crown);
       l.textures.forEach((t, i) => { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, t); });
-      g.uniform4f(this.at.box, x, y, w, h); g.uniform4f(this.at.fit, fit.x - slant / 2, fit.y, fit.w, fit.h);
+      g.uniform4f(this.at.box, x, y, w, h); g.uniform4f(this.at.fit, fit.x - slant / 2, fit.y, fit.w, fit.h); g.uniform4f(this.at.own, own.x - slant / 2, own.y, own.w, own.h);
       g.uniform2f(this.at.gaze, -this.eyes[0], -this.eyes[1]); g.uniform3f(this.at.tone, ...tone); g.uniform2f(this.at.rise, ...rise);
       g.uniform1f(this.at.on, l.on); g.uniform1f(this.at.hover, l.hover); g.uniform1f(this.at.flash, l.flash); g.uniform1f(this.at.shown, l.shown); g.uniform1f(this.at.seed, tone[1] * 7);
       g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
