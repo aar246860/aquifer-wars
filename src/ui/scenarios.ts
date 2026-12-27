@@ -278,5 +278,26 @@ function buildFlood(faction: FactionId): Sim {
   return sim;
 }
 
-export const SCENARIOS: Record<'fissure' | 'flood' | 'tide' | 'braid' | 'karst' | 'graph' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { fissure: buildFissure, flood: buildFlood, tide: buildTide, braid: buildBraid, karst: buildKarst, graph: buildGraph, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
+/**
+ * Building sites of all four schools side by side, opened with `?scenario=sites`: a small one, a barracks and a hall each,
+ * with a worker wherever one has to stay. A match has two players, so all of them stand under one flag here.
+ */
+function buildSites(): Sim {
+  const sim = new Sim({ seed: 81, factions: ['numerics', 'agents'] }), schools: FactionId[] = ['analyticals', 'numerics', 'agents', 'stochastics'];
+  const free = (tx: number, ty: number, w: number, h: number): boolean => { for (let y = ty - 1; y <= ty + h; y++) for (let x = tx - 1; x <= tx + w; x++) if (sim.nav.isBlocked(x, y)) return false; return true; };
+  for (const role of ['hall', 'barracks', 'supply'] as const) for (const [i, school] of schools.entries()) {
+    const type = (Object.keys(BUILDINGS) as BuildingType[]).find((b) => BUILDINGS[b].faction === school && BUILDINGS[b].role === role)!, { w, h, selfBuild } = BUILDINGS[type];
+    // Near the place it should have: a column for each school, a row for each size.
+    const wish = [10 + i * 7, { hall: 21, barracks: 26, supply: 31 }[role]] as const;
+    let best: readonly [number, number] | null = null, off = Infinity;
+    for (let ty = 2; ty < MAP_H - h - 2; ty++) for (let tx = 2; tx < MAP_W - w - 2; tx++) { const d = Math.hypot(tx - wish[0], ty - wish[1]); if (d < off && free(tx, ty, w, h)) { off = d; best = [tx, ty]; } }
+    const b = sim.spawnBuilding(0, type, best![0], best![1], false);
+    if (selfBuild) continue;
+    sim.spawnUnit(0, unitFor(school, 'worker').id, b.x - (b.w * TILE) / 2 - 14, b.y + (b.h * TILE) / 2 - 8).orders.push({ t: 'construct', target: b.id });
+  }
+  sim.fog[0].reveal(22 * TILE, 26 * TILE, 22);
+  return sim;
+}
+
+export const SCENARIOS: Record<'sites' | 'fissure' | 'flood' | 'tide' | 'braid' | 'karst' | 'graph' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { sites: buildSites, fissure: buildFissure, flood: buildFlood, tide: buildTide, braid: buildBraid, karst: buildKarst, graph: buildGraph, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
 export type ScenarioId = keyof typeof SCENARIOS;

@@ -80,6 +80,12 @@ const sideOf = (view: View, owner: PlayerId): 0 | 1 => (view.all ? owner : owner
 
 const terrainCache = new Map<MapId, HTMLCanvasElement>();
 
+/** Where somebody stands who builds this right now. */
+function handOn(sim: Sim, b: Building): readonly [number, number] | null {
+  for (const u of sim.units.values()) { const o = u.orders[0]; if (o?.t === 'construct' && o.target === b.id && !u.moving && sim.gap(u, b) <= 10) return [u.x, u.y]; }
+  return null;
+}
+
 export class WorldRenderer {
   readonly terrain: HTMLCanvasElement;
   readonly fog = new FogLayer();
@@ -379,7 +385,7 @@ export class WorldRenderer {
   // ---- entities ----------------------------------------------------------------------------
 
   private building(g: CanvasRenderingContext2D, sim: Sim, b: Building, fx: Effects, light: number, foe: boolean): void {
-    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)), light, foe)) return;
+    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)), light, foe, b.done ? null : handOn(sim, b))) return;
     const s = buildingSprite(b.type);
     if (fx.whiteout.has(b.id)) { g.drawImage(silhouette(s.image), Math.round(b.x) - s.half, Math.round(b.y) - s.half); return; }
     if (b.done) {

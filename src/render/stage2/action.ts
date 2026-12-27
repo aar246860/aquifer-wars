@@ -7,6 +7,7 @@ import type { Light } from './compositor';
 import { tremor } from './feel';
 import { TIDE_FAR, TIDE_R } from '../streamFx';
 import { PUFF } from './shaders';
+import { Unfinished } from '../construct/sites';
 
 export type Color = readonly [number, number, number];
 export const EMBER: Color = [1, 0.36, 0.07], HOT: Color = [1, 0.72, 0.36], WET: Color = [0.16, 0.62, 1];
@@ -79,11 +80,13 @@ export class Action {
   /** True where a fountain stands in front of somebody. */
   hides(x: number, y: number): boolean { return this.jets.some((j) => Math.abs(x - j.x) < 52 && y < j.y + 6 && y > j.y - 125); }
 
+  private readonly unfinished = new Unfinished();
   /** Reads one tick of events. Fights in the fog stay dark. */
   consume(sim: Sim, viewer: PlayerId): void {
     this.viewer = viewer;
     const seen = (x: number, y: number): boolean => sim.fog[viewer].visibleAt(x, y);
     for (const ev of sim.events) if ('x' in ev ? seen(ev.x, ev.y) : 'x0' in ev ? seen(ev.x0, ev.y0) || seen(ev.x1, ev.y1) : 'arms' in ev && ev.arms.some((a) => seen(a.x0, a.y0) || seen(a.x1, a.y1))) this.event(sim, ev, seen);
+    this.unfinished.observe(sim);
   }
 
   private event(sim: Sim, ev: SimEvent, seen: (x: number, y: number) => boolean): void {
@@ -111,6 +114,8 @@ export class Action {
         for (const id of ev.hits) this.struck.set(id, this.time);
         break;
       case 'death': {
+        // A building site has an end of its own.
+        if (ev.building && this.unfinished.has(ev.id)) break;
         const faction = ev.building ? BUILDINGS[ev.building].faction : UNITS[ev.unit!].faction, hall = !!ev.building && BUILDINGS[ev.building].role === 'hall';
         if (ev.unit) this.fallen.push({ id: ev.id, owner: ev.owner, x: ev.x, y: ev.y, at: this.time });
         this.blast(ev.x, ev.y, hall ? 4 : ev.building ? 2.6 : ev.unit === 'mesh' ? 1.7 : 0.85, false, TINT[faction], faction === 'agents');
@@ -176,7 +181,6 @@ export class Action {
         this.shake(3.4, 0);
         break;
       case 'refill': this.jets.push({ x: ev.x, y: ev.y + 4, high: 74, life: 0.95, max: 0.95, seed: rnd(0, 9), slim: true }); this.ring(ev.x, ev.y, 10, 58, CYAN, 0.6); this.flash(ev.x, ev.y, 16, 150, CYAN, 3, 0.7); break;
-      case 'complete': this.ring(ev.x, ev.y, 20, 84, [0.9, 0.95, 1], 0.5); this.flash(ev.x, ev.y, 40, 200, HOT, 4, 0.3); break;
       case 'compact': this.cloud(ev.x + rnd(-34, 34), ev.y + rnd(20, 40), 0, 1, 8, 0, 0, 0.1); this.spray(ev.x + rnd(-30, 30), ev.y + rnd(-10, 30), 4, 0, Math.PI, 5, 120, EMBER); this.flash(ev.x, ev.y, 20, 150, EMBER, 2.5, 0.2); break;
       case 'recompile': this.spray(ev.x, ev.y, 20, 0, Math.PI, 6, 80, EMBER); break;
       case 'skill': if (ev.kind === 'graph') { const c = ev.owner === this.viewer ? LIME : RED; this.jump(ev.x, ev.y - 22, ev.tx, ev.ty - 8, c, 1); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, LIME, PALE); break; } else if (ev.kind === 'tide') { this.beams.push({ kind: 'stream', x0: ev.x, y0: ev.y - 40, x1: ev.tx, y1: ev.ty, bow: -18, color: CYAN, life: 0.35, max: 0.35 }); this.flash(ev.x, ev.y, 40, 110, CYAN, 2.4, 0.3); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, CYAN, FOAM); break; } else if (ev.kind === 'braid') { this.flash(ev.x, ev.y, 24, 120, GREEN, 2.6, 0.45); this.ring(ev.x, ev.y, 30, 6, GREEN, 0.4); for (let i = 0; i < 10; i++) this.shard(ev.x, ev.y, rnd(-70, 70), rnd(-60, 60), rnd(60, 150), i % 2 ? GREEN : VIOLET, 0.7); break; } else { const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x), x = ev.x + Math.cos(a) * 26, y = ev.y + Math.sin(a) * 26; this.flash(x, y, 10, 150, WET, 6, 0.3); this.spray(x, y, 4, a + Math.PI, 0.9, 14, 200, HOT); this.cloud(x, y, 2, 5, 10, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.12); this.shake(1.6, a); break; }
@@ -351,7 +355,7 @@ export class Action {
     }
   }
   /** Splinter that turns over as it flies, in its own colour. */
-  private shard(x: number, y: number, vx: number, vy: number, vz: number, color: Color, size: number, cell = false): void { const life = rnd(0.45, 0.95); this.sparks.push({ x, y, z: 8, vx, vy, vz, life, max: life, size: size * rnd(2.4, 5), color, fall: 480, point: true, rock: rnd(-16, 16), cell }); }
+  shard(x: number, y: number, vx: number, vy: number, vz: number, color: Color, size: number, cell = false): void { const life = rnd(0.45, 0.95); this.sparks.push({ x, y, z: 8, vx, vy, vz, life, max: life, size: size * rnd(2.4, 5), color, fall: 480, point: true, rock: rnd(-16, 16), cell }); }
   private later(wait: number, run: () => void): void { if (wait <= 0) run(); else this.next.push({ at: this.time + wait, run }); }
   /** Lightning from one to the next: each jump a little later, a little thinner. */
   private jump(x0: number, y0: number, x1: number, y1: number, color: Color, k: number): void {
@@ -362,14 +366,16 @@ export class Action {
     for (let i = 0; i < 2 + 3 * k; i++) this.mote(x1, y1, 4, rnd(-90, 90), rnd(-70, 70), rnd(30, 130), rnd(0.2, 0.5), i % 3 ? color : PALE, 300);
   }
   private shake(strength: number, angle: number): void { if (strength >= this.blow.strength * Math.exp(-8 * (this.time - this.blow.at))) this.blow = { at: this.time, strength, angle }; }
-  private flash(x: number, y: number, z: number, reach: number, color: Color, power: number, life: number): void { this.glows.push({ x, y, z, reach, color, power, life, max: life }); }
-  private ring(x: number, y: number, from: number, to: number, color: Color, life: number): void { this.rings.push({ x, y, from, to, color, life, max: life }); }
+  flash(x: number, y: number, z: number, reach: number, color: Color, power: number, life: number): void { this.glows.push({ x, y, z, reach, color, power, life, max: life }); }
+  ring(x: number, y: number, from: number, to: number, color: Color, life: number): void { this.rings.push({ x, y, from, to, color, life, max: life }); }
   /** A square data point, or a drop. */
   private mote(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: Color, fall: number): void { this.sparks.push({ x, y, z, vx, vy, vz, life, max: life, size: rnd(1.5, 2.4), color, fall, point: true }); }
   drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, tone: Color = [0.35, 0.8, 1.15]): void { const life = rnd(0.55, 1.05), b = rnd(0.5, 1); this.sparks.push({ x, y, z, vx, vy, vz, life, max: life, size: rnd(1.6, 3.4), color: [tone[0] * b, tone[1] * b, tone[2] * b], fall: 620, point: false, wet: true }); }
   /** Small stones that jump when the ground works, and a short shiver of the camera. */
   pebble(x: number, y: number, high: number): void { const life = rnd(0.3, 0.6), dark = rnd(0.08, 0.2); this.sparks.push({ x, y, z: 1, vx: rnd(-26, 26), vy: rnd(-18, 18), vz: rnd(0.4, 1) * high, life, max: life, size: rnd(1.6, 3.4), color: [dark * 1.9, dark * 1.4, dark], fall: 520, point: true, rock: rnd(-14, 14) }); }
   tremble(strength: number): void { this.shake(strength, rnd(0, TAU)); }
+  /** Something heavy that comes down. */
+  thud(strength: number): void { this.shake(strength, Math.PI / 2); }
   /** A clod of earth. */
   private chunk(x: number, y: number, vx: number, vy: number, vz: number): void { const life = rnd(0.6, 1.1), dark = rnd(0.05, 0.13); this.sparks.push({ x, y, z: 4, vx, vy, vz, life, max: life, size: rnd(3, 8), color: [dark * 2.2, dark * 1.5, dark], fall: 560, point: true, rock: rnd(-14, 14) }); }
   private travel(x0: number, y0: number, x1: number, y1: number, n: number, a: Color, b: Color): void { for (let i = 0; i < n; i++) { const life = rnd(0.35, 0.6); this.mote(x0 + rnd(-6, 6), y0 + rnd(-6, 6), 8, (x1 - x0) / life, (y1 - y0) / life, 0, life, i % 3 ? a : b, 0); } }
