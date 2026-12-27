@@ -195,8 +195,8 @@ void main() {
   // Ground water: where it has been drawn down the ground is stained in bands, and every metre has left a groove like an old shore.
   vec4 low = smoothly(G, u, vec2(${real(MAP_W)}, ${real(MAP_H)})); float fall = low.r + (g2.r - .5) * .22 * smoothstep(.2, 2., low.r);
   if (low.r > .04) {
-    float slope = fwidth(low.r) + 1e-5, k = smoothstep(.0, 9., low.r), line = low.r + (g2.r - .5) * min(.10, slope * 9.), way = (fract(line + .5) - .5) / slope, five = abs(fract(line / 5. + .5) - .5) * 5. / slope, firm = smoothstep(.0006, .004, slope) * low.b * smoothstep(11., 4., z);
-    c = mix(c, mix(vec3(dot(c, vec3(.3, .59, .11))), c, .55) * vec3(.62, .80, .92), k * .85 * low.b); c *= 1. - .10 * smoothstep(.55, .0, fract(fall)) * low.b * smoothstep(.0, 1., low.r);
+    float slope = fwidth(low.r) + 1e-5, k = smoothstep(.0, 7., low.r), line = low.r + (g2.r - .5) * min(.10, slope * 9.), way = (fract(line + .5) - .5) / slope, five = abs(fract(line / 5. + .5) - .5) * 5. / slope, firm = smoothstep(.0006, .004, slope) * low.b * smoothstep(11., 4., z);
+    c = mix(c, mix(vec3(dot(c, vec3(.3, .59, .11))), c, .35) * vec3(.42, .86, 1.22), k * .92 * low.b); c *= 1. - .10 * smoothstep(.55, .0, fract(fall)) * low.b * smoothstep(.0, 1., low.r);
     float wear = mix(.45, 1., smoothstep(.3, .55, g2.g)), cut = smoothstep(1.7, .3, abs(way)) * wear, lip = smoothstep(1.4, .2, abs(way + 2.1)) * wear, main_ = smoothstep(2.4, .8, five);
     c *= 1. - firm * (.42 * cut + .30 * main_); c = mix(c, c * 1.5 + vec3(.010, .016, .020), firm * lip * .55); glow += vec3(.030, .085, .105) * firm * (main_ * .62 + cut * .34);
   }
