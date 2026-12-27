@@ -1,6 +1,9 @@
 import { CHANNELS, LIFT, PAGE, type Atlas } from './atlas';
-import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, FLY_FS, MAX_LIGHTS, MAX_PITS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, UP_FS } from './shaders';
-import { SLICE, type TerrainMaps } from './terrainMaps';
+import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, FLY_FS, MAX_LIGHTS, MAX_PITS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, TUFT_FS, TUFT_VS, UP_FS } from './shaders';
+import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../engine/constants';
+import { QUILT, quilt, type Land } from './land';
+import { LOW, paint, type Painting } from './painter';
+import { SLICE } from './slice';
 
 type GL = WebGL2RenderingContext;
 interface Target { fb: WebGLFramebuffer; tex: WebGLTexture[]; w: number; h: number }
@@ -29,6 +32,12 @@ export interface Frame {
   lens: number[];
   dry: number[];
   sheet: HTMLCanvasElement;
+  /** For every tile: fall of the ground water in m, how far the ground has given way 0-1, whether lines are wanted 0-1, nothing. Null when it is as it was. */
+  water: Float32Array | null;
+  /** What the viewer does not see, for every tile: 0 in sight, 128 remembered, 255 never seen. Null: everything is in sight. */
+  veil: Uint8Array | null;
+  /** Nothing moves by itself. */
+  still: boolean;
   time: number;
 }
 
@@ -40,9 +49,15 @@ const WIDEST = 2560;
 export class Compositor {
   readonly canvas = document.createElement('canvas');
   private readonly gl: GL;
-  private readonly programs: Record<'shadow' | 'decal' | 'ground' | 'sprite' | 'light' | 'fly' | 'puff' | 'down' | 'up' | 'final', { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>;
+  private readonly programs: Record<'shadow' | 'decal' | 'ground' | 'sprite' | 'light' | 'fly' | 'tuft' | 'puff' | 'down' | 'up' | 'final', { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>;
   private readonly atlas: WebGLTexture[] = [];
-  private readonly ground: WebGLTexture[] = [];
+  private painting!: Painting;
+  private readonly quilt: WebGLTexture;
+  private readonly water: WebGLTexture;
+  private readonly veil: WebGLTexture;
+  private readonly scrub: WebGLVertexArrayObject;
+  /** Colours of the evening that do not change during a match. */
+  private readonly mood: Record<string, readonly number[]>;
   private readonly marks: Target;
   private readonly sheet: WebGLTexture;
   private readonly instances: WebGLBuffer;
@@ -50,7 +65,8 @@ export class Compositor {
   private readonly crowd: WebGLVertexArrayObject;
   private readonly army: WebGLVertexArrayObject;
   /** Bytes on the card that do not depend on the size of the window, mip levels included. */
-  readonly bytes: number;
+  bytes: number;
+  private readonly tufts: number;
   private targets: { shadow: Target; g: Target; lit: Target; bloom: Target[] } | null = null;
 
   /** Whether it is worth loading anything: false without WebGL2, or with one that computes on the processor (unless `force`). */
@@ -62,21 +78,21 @@ export class Compositor {
   }
 
   /** Null when the card cannot do it after all. */
-  static async create(atlas: Atlas, terrain: TerrainMaps, force = false, behind: () => boolean = () => false): Promise<Compositor | null> {
+  static async create(atlas: Atlas, land: Land, force = false, behind: () => boolean = () => false): Promise<Compositor | null> {
     try {
-      const made = new Compositor(atlas, terrain, force);
-      await made.fill(atlas, terrain, behind);
+      const made = new Compositor(atlas, land, force);
+      await made.fill(atlas, land, behind);
       return made;
     } catch { return null; }
   }
 
-  private constructor(atlas: Atlas, terrain: TerrainMaps, force: boolean) {
+  private constructor(atlas: Atlas, land: Land, force: boolean) {
     const gl = this.canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: !force, powerPreference: 'high-performance' });
     if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('no WebGL2');
     this.gl = gl;
-    if (gl.getParameter(gl.MAX_TEXTURE_SIZE) < Math.max(PAGE.w, terrain.width) || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < atlas.pages) throw new Error('small textures');
+    if (gl.getParameter(gl.MAX_TEXTURE_SIZE) < Math.max(PAGE.w, WORLD_W) || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < atlas.pages) throw new Error('small textures');
     const make = (vs: string, fs: string) => ({ p: this.link(vs, fs), at: new Map<string, WebGLUniformLocation | null>() });
-    this.programs = { shadow: make(SPRITE_VS, SHADOW_FS), decal: make(DECAL_VS, DECAL_FS), ground: make(FULL_VS, GROUND_FS), sprite: make(SPRITE_VS, SPRITE_FS), light: make(FULL_VS, LIGHT_FS), fly: make(SPRITE_VS, FLY_FS), puff: make(PUFF_VS, PUFF_FS), down: make(FULL_VS, DOWN_FS), up: make(FULL_VS, UP_FS), final: make(FULL_VS, FINAL_FS) };
+    this.programs = { shadow: make(SPRITE_VS, SHADOW_FS), decal: make(DECAL_VS, DECAL_FS), ground: make(FULL_VS, GROUND_FS), sprite: make(SPRITE_VS, SPRITE_FS), light: make(FULL_VS, LIGHT_FS), fly: make(SPRITE_VS, FLY_FS), tuft: make(TUFT_VS, TUFT_FS), puff: make(PUFF_VS, PUFF_FS), down: make(FULL_VS, DOWN_FS), up: make(FULL_VS, UP_FS), final: make(FULL_VS, FINAL_FS) };
 
     const corner = gl.createBuffer(), at = (i: number, n: number, stride: number, offset: number, each: number): void => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, offset); gl.vertexAttribDivisor(i, each); };
     this.instances = gl.createBuffer();
@@ -90,14 +106,28 @@ export class Compositor {
       for (let i = 1; i <= fields; i++) at(i, 4, fields * 16, (i - 1) * 16, 1);
     }
 
-    this.marks = this.target(terrain.width, terrain.height, gl.RGBA8);
+    const tufts = gl.createBuffer();
+    this.scrub = gl.createVertexArray();
+    gl.bindVertexArray(this.scrub);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corner); at(0, 2, 0, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, tufts); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(land.tufts), gl.STATIC_DRAW); at(1, 4, 16, 0, 1);
+    this.tufts = land.tufts.length / 4;
+
+    this.marks = this.target(WORLD_W, WORLD_H, gl.RGBA8);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     this.sheet = this.texture();
-    this.bytes = Math.round((atlas.pages * PAGE.w * PAGE.h * (4 + 4 + 2 + 1) + terrain.width * terrain.height * (4 + 4 + 3)) * (4 / 3));
+    this.quilt = this.texture(true);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT);
+    gl.texStorage2D(gl.TEXTURE_2D, 7, gl.RGBA8, QUILT, QUILT); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, QUILT, QUILT, gl.RGBA, gl.UNSIGNED_BYTE, quilt()); gl.generateMipmap(gl.TEXTURE_2D);
+    this.water = this.texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, MAP_W, MAP_H);
+    this.veil = this.texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, MAP_W, MAP_H);
+    const { mood } = land, four = (c: readonly number[]): number[] => [c[0], c[1], c[2], 1], long = Math.hypot(...LOW);
+    this.mood = { deepC: four(mood.deep), shallowC: four(mood.shallow), mirrorC: four(mood.mirror), glintC: four(mood.glint), scrubC: four(mood.scrub), sunC: four(mood.sun), skyC: four(mood.sky), bounceC: four(mood.bounce), darkC: four(mood.dark), brightC: four(mood.bright), low: [LOW[0] / long, LOW[1] / long, LOW[2] / long, 0] };
+    this.bytes = Math.round(atlas.pages * PAGE.w * PAGE.h * (4 + 4 + 2 + 1) * (4 / 3) + WORLD_W * WORLD_H * 4);
   }
 
   /** Brings pictures and programs onto the card: behind the curtain, or in small steps while the match goes on in the drawn picture. */
-  private async fill(atlas: Atlas, terrain: TerrainMaps, behind: () => boolean): Promise<void> {
+  private async fill(atlas: Atlas, land: Land, behind: () => boolean): Promise<void> {
     const { gl } = this, step = (): Promise<void> => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); });
     let since = performance.now();
     const rest = async (): Promise<void> => { if (behind() && performance.now() - since < SLICE.behind) return; await step(); since = performance.now(); };
@@ -116,14 +146,10 @@ export class Compositor {
       for (const { images } of atlas.parts) images[c].close();
       this.atlas.push(t);
     }
-    for (const [i, data] of [terrain.color, terrain.normal].entries()) {
-      const t = this.texture(true);
-      gl.texStorage2D(gl.TEXTURE_2D, 3, i ? gl.RGBA8 : gl.SRGB8_ALPHA8, terrain.width, terrain.height);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, terrain.width, terrain.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      this.ground.push(t);
-      await rest();
-    }
+    // The painting is work for the card and not for the processor: one band at a time, so that the page goes on.
+    this.painting = await paint(gl, land, this.plain, step);
+    this.bytes += this.painting.bytes;
+    gl.clearColor(0, 0, 0, 0);
     // Asking for a result makes the page wait for the card, so nothing is asked before it is done.
     const ready = gl.getExtension('KHR_parallel_shader_compile'), fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
@@ -131,7 +157,7 @@ export class Compositor {
     for (const { p } of Object.values(this.programs)) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'program');
     // The card only finishes a program when it draws with it, which can take a second: a first picture that nobody sees, still behind the curtain.
     await step();
-    this.render({ view: [0, 0, 64, 64], sprites: [], flying: [], puffs: [], decals: [], lights: [], wave: [0, 0, 0, 0], bend: 0, river: [1, 1, 1, 0], pits: [32, 32, 20, 1], cracks: [32, 32, 20, 1], lens: [32, 32, 30, 30], dry: [1, 0, 0, 0], sheet: Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), time: 0 }, 64, 64);
+    this.render({ view: [0, 0, 64, 64], sprites: [], flying: [], puffs: [], decals: [], lights: [], wave: [0, 0, 0, 0], bend: 0, river: [1, 1, 1, 0], pits: [32, 32, 20, 1], cracks: [32, 32, 20, 1], lens: [32, 32, 30, 30], dry: [1, 0, 0, 0], sheet: Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), water: new Float32Array(MAP_W * MAP_H * 4), veil: new Uint8Array(MAP_W * MAP_H), still: true, time: 0 }, 64, 64);
     this.finish();
     if (gl.getError() !== gl.NO_ERROR) throw new Error('setup');
   }
@@ -163,6 +189,9 @@ export class Compositor {
     return { fb, tex, w, h };
   }
 
+  /** The whole map in one small picture. */
+  get plate(): HTMLCanvasElement { return this.painting.plate; }
+
   private free(t: Target): void { this.gl.deleteFramebuffer(t.fb); for (const x of t.tex) this.gl.deleteTexture(x); }
 
   private resize(width: number, height: number): NonNullable<Compositor['targets']> {
@@ -182,9 +211,11 @@ export class Compositor {
     gl.viewport(0, 0, to?.w ?? canvas.width, to?.h ?? canvas.height);
     Object.entries(textures).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(this.atlas.includes(t) ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, t); gl.uniform1i(place(n), i); });
     for (const [n, v] of Object.entries(values)) {
-      if (typeof v === 'number') gl.uniform1f(place(n), v);
-      else if (v.length === 2) gl.uniform2fv(place(n), v);
-      else gl.uniform4fv(place(n), v);
+      const l = place(n);
+      if (!l) continue;
+      if (typeof v === 'number') gl.uniform1f(l, v);
+      else if (v.length === 2) gl.uniform2fv(l, v);
+      else gl.uniform4fv(l, v);
     }
   }
 
@@ -214,14 +245,22 @@ export class Compositor {
 
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sheet);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, f.sheet); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    this.use('ground', g, { A: this.ground[0], B: this.ground[1], S: shadow.tex[0], D: this.marks.tex[0], F: this.sheet }, { view, world, wave, river: f.river, busy: f.pits.length + f.cracks.length + f.dry.length > 0 ? 1 : 0, time: f.time });
+    const { mood } = this, { color, form } = this.painting;
+    if (f.water) { gl.bindTexture(gl.TEXTURE_2D, this.water); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAP_W, MAP_H, gl.RGBA, gl.FLOAT, f.water); }
+    if (f.veil) { gl.bindTexture(gl.TEXTURE_2D, this.veil); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAP_W, MAP_H, gl.RED, gl.UNSIGNED_BYTE, f.veil); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
+    this.use('ground', g, { A: color, B: form, S: shadow.tex[0], D: this.marks.tex[0], F: this.sheet, G: this.water, Q: this.quilt }, { ...mood, view, world, wave, river: f.river, busy: f.pits.length + f.cracks.length + f.dry.length > 0 ? 1 : 0, time: f.time });
     for (const k of ['pits', 'cracks', 'lens', 'dry'] as const) gl.uniform4fv(gl.getUniformLocation(this.programs.ground.p, k), Array.from({ length: MAX_PITS * 4 }, (_, i) => f[k][i] ?? 0));
     this.full();
+    if (this.tufts > 0) {
+      this.use('tuft', g, { A: color, B: form, Q: this.quilt }, { ...mood, view, world, river: f.river, time: f.time, still: f.still ? 1 : 0 });
+      // They belong to the ground: its alpha stays as it is.
+      gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); this.many(this.tufts, this.scrub); gl.disable(gl.BLEND);
+    }
     this.use('sprite', g, { A: albedo, B: normal, E: emissive, S: shade }, { view, lift: LIFT, onGround: 0, time: f.time });
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(n, this.army); gl.disable(gl.BLEND);
 
     const lights = f.lights.slice(0, MAX_LIGHTS), { p } = this.programs.light;
-    this.use('light', lit, { A: g.tex[0], N: g.tex[1], E: g.tex[2], M: g.tex[3] }, { view, wave, lift: LIFT });
+    this.use('light', lit, { A: g.tex[0], N: g.tex[1], E: g.tex[2], M: g.tex[3], Q: this.quilt }, { ...mood, view, wave, lift: LIFT, time: f.time });
     gl.uniform1i(gl.getUniformLocation(p, 'count'), lights.length);
     if (lights.length > 0) { gl.uniform4fv(gl.getUniformLocation(p, 'P'), lights.flatMap((l) => [l.x, l.y, l.z, l.reach])); gl.uniform3fv(gl.getUniformLocation(p, 'K'), lights.flatMap((l) => [...l.color])); }
     this.full();
@@ -240,7 +279,7 @@ export class Compositor {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = bloom.length - 1; i > 0; i--) { this.use('up', bloom[i - 1], { T: bloom[i].tex[0] }, { px: [1 / bloom[i].w, 1 / bloom[i].h] }); this.full(); }
     gl.disable(gl.BLEND);
-    this.use('final', null, { T: lit.tex[0], G: bloom[0].tex[0] }, { view, wave, bend: f.bend });
+    this.use('final', null, { T: lit.tex[0], G: bloom[0].tex[0], A: g.tex[0], E: g.tex[2], V: this.veil, Q: this.quilt }, { ...mood, view, world, wave, bend: f.bend, veil: f.veil ? 1 : 0, time: f.time });
     this.full();
   }
 

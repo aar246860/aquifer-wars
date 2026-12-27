@@ -23,6 +23,9 @@ export class FogLayer {
     this.img = this.ctx.createImageData(W, H);
   }
 
+  /** The same for the lit picture, which draws its own veil: 0 in sight, 128 remembered, 255 never seen, for every tile. */
+  readonly veil = new Uint8Array(MAP_W * MAP_H).fill(255);
+
   update(fog: FogMap, now: number): void {
     if (now - this.last < 50 || this.settledAt === fog.version) return;
     this.last = now;
@@ -34,6 +37,7 @@ export class FogLayer {
       if (Math.abs(d) < 0.04) this.shown[i] = goal;
       else { this.shown[i] += d * 0.4; moving = true; }
     }
+    for (let i = 0; i < this.veil.length; i++) this.veil[i] = Math.round(this.shown[i] * 255);
     if (!moving) this.settledAt = fog.version;
     this.redraw();
   }
@@ -49,7 +53,7 @@ export class FogLayer {
         const a = Math.max(0, x0), b = Math.min(MAP_W - 1, x0 + 1);
         const v = (s[r0 + a] * (1 - fx) + s[r0 + b] * fx) * (1 - fy) + (s[r1 + a] * (1 - fx) + s[r1 + b] * fx) * fy;
         const o = (y * W + x) * 4;
-        data[o] = 9; data[o + 1] = 11; data[o + 2] = 13;
+        data[o] = 10; data[o + 1] = 12; data[o + 2] = 20;
         data[o + 3] = v * 255;
       }
     }

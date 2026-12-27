@@ -5,8 +5,7 @@ import { FLOOD_HALF, crestAt } from '../../engine/ground';
 import type { Building, Flood, PlayerId, Resource, Unit } from '../../engine/types';
 import type { MapId } from '../../map/mapData';
 import { AUGER_DOWN, WALL_LEVELS, WELL_LEVELS } from '../models';
-import { layDecks } from '../river';
-import { forgetRelief, terrainRelief, type Relief } from '../terrain';
+import type { HeadLayer } from '../headLayer';
 import { crackAt } from '../../engine/skills';
 import { crestRow, midOf } from '../flood';
 import { drawPool, headOf, swellOf } from '../strikeFx';
@@ -17,7 +16,8 @@ import { LIFT, fetchAhead, loadAtlas, type Atlas } from './atlas';
 import { Compositor, type Light } from './compositor';
 import { FLASH, charge, recoil } from './feel';
 import { MAX_PITS, PUFF, STYLE } from './shaders';
-import { breather, terrainMaps, type TerrainMaps } from './terrainMaps';
+import { landOf, type Land } from './land';
+import { WaterTable } from './waterTable';
 
 const TURNS = 32, TAU = Math.PI * 2, FACTIONS: readonly FactionId[] = ['analyticals', 'numerics', 'agents', 'stochastics'], REFUSED = 4;
 /** Light of the water in a well, from dry to full, as in the bake. */
@@ -45,15 +45,13 @@ export interface Pose { facing: number; turret: number; alt: boolean; float: num
 
 const turn = (a: number): number => ((Math.round((a / TAU) * TURNS) % TURNS) + TURNS) % TURNS;
 /** The ground of the last map: working it out takes a moment, and most matches are followed by one on the same map. */
-const grounds = new Map<MapId, TerrainMaps>();
+const lands = new Map<MapId, Land>();
 
 /** Everybody who may turn up: the two sides, and whoever a scenario has put on the map. */
 export function factionsIn(sim: Sim): FactionId[] {
   return [...new Set([...sim.players.map((p) => p.faction), ...[...sim.units.values()].map((u) => UNITS[u.type].faction), ...[...sim.buildings.values()].map((b) => BUILDINGS[b.type].faction)])];
 }
 
-/** The ground with its bridges on. */
-function reliefOf(layout: Sim['layout']): Relief { const r = terrainRelief(layout); layDecks(r, layout.bridges); return r; }
 /** The holes in sight: they break in at once and fill up slowly at the end. */
 function pitsOf(sim: Sim, viewer: PlayerId, now: number): number[] {
   return sim.sinks.filter((s) => sim.fog[viewer].visibleAt(s.x, s.y)).slice(-MAX_PITS).flatMap((s) => {
@@ -93,10 +91,10 @@ export class Stage {
   /** Null wherever the lit picture cannot be had; the drawn one stays then. `behind`: the field is out of sight, so that nothing need be done in small steps. */
   static async open(sim: Sim, calm: () => boolean, force: boolean, behind: () => boolean = () => false): Promise<Stage | null> {
     if (!Compositor.possible(force)) return null;
-    const { id } = sim.layout, [atlas, maps] = await Promise.all([loadAtlas(factionsIn(sim)), grounds.get(id) ?? terrainMaps(reliefOf(sim.layout), breather(behind))]);
+    const { id } = sim.layout, atlas = await loadAtlas(factionsIn(sim)), land = lands.get(id) ?? landOf(sim.layout);
     if (!atlas) return null;
-    grounds.set(id, maps); forgetRelief();
-    const made = await Compositor.create(atlas, maps, force, behind);
+    lands.set(id, land);
+    const made = await Compositor.create(atlas, land, force, behind);
     return made && new Stage(atlas, made, calm);
   }
 
@@ -107,6 +105,13 @@ export class Stage {
     canvas.style.imageRendering = 'auto';
     canvas.addEventListener('webglcontextlost', () => { this.lost = true; });
   }
+
+  private readonly table = new WaterTable();
+  private low: Float32Array | null = null;
+  /** What the ground water does to the ground. */
+  water(sim: Sim, viewer: PlayerId, all: boolean, heads: HeadLayer, lines: boolean, dt: number): void { this.low = this.table.update(sim, viewer, all, heads, lines, dt); }
+  /** The whole map in one small picture. */
+  get plate(): HTMLCanvasElement { return this.compositor.plate; }
 
   get canvas(): HTMLCanvasElement { return this.compositor.canvas; }
   close(): void { this.lost = true; this.compositor.close(); }
@@ -320,8 +325,8 @@ export class Stage {
     for (let n = action.dt * 150; Math.random() < n; n--) { const u = rnd(-1, 1); action.drop(mid + u * half, row + (1 - u * u) * 30 * f.dir, rnd(8, 26), rnd(-60, 60) + u * 70, f.dir * rnd(120, 330), rnd(60, 230), [0.6, 1, 1.2]); }
   }
 
-  /** Lays everything together. `extra` are lights of a test. */
-  end(sim: Sim, viewer: PlayerId, alpha: number, extra: readonly Light[] = []): void {
+  /** Lays everything together. `veil`: what is not in sight, see `Frame`; `extra` are lights of a test. */
+  end(sim: Sim, viewer: PlayerId, alpha: number, veil: Uint8Array | null = null, extra: readonly Light[] = []): void {
     this.projectiles(sim, viewer, alpha);
     const { x, y, w, h, width, height } = this.view, { action } = this;
     let wave: [number, number, number, number] = [0, 0, 0, 0];
@@ -381,7 +386,7 @@ export class Stage {
     // The card takes only so many lights: what flashes comes before what always shines.
     const near = [...extra, ...action.lights(), ...this.steady].filter((l) => l.x > x - l.reach && l.x < x + w + l.reach && l.y > y - l.reach && l.y < y + h + l.reach);
     action.draw(this.puffs, near);
-    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, flying: this.flying, puffs: this.puffs, decals: action.decals, lights: near, wave, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, time: action.time, river: riverOf(sim, sim.tick - 1 + alpha), lens: this.dry.flatMap((d) => d.lens.map((v) => v * TILE)), dry: this.dry.flatMap((d) => [d.k, 0, 0, 0]), pits: pitsOf(sim, viewer, sim.tick - 1 + alpha), cracks: sim.cracks.filter((c) => sim.fog[viewer].visibleAt(c.x, c.y)).slice(-MAX_PITS).flatMap((c) => [c.x, c.y, FISSURE.radius * TILE, Math.max(0, Math.min(1, (sim.tick - 1 + alpha - c.at) / (c.due - c.at)))]) }, width, height);
+    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, flying: this.flying, puffs: this.puffs, decals: action.decals, lights: near, wave, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, water: this.low, veil, still: this.calm(), time: action.time, river: riverOf(sim, sim.tick - 1 + alpha), lens: this.dry.flatMap((d) => d.lens.map((v) => v * TILE)), dry: this.dry.flatMap((d) => [d.k, 0, 0, 0]), pits: pitsOf(sim, viewer, sim.tick - 1 + alpha), cracks: sim.cracks.filter((c) => sim.fog[viewer].visibleAt(c.x, c.y)).slice(-MAX_PITS).flatMap((c) => [c.x, c.y, FISSURE.radius * TILE, Math.max(0, Math.min(1, (sim.tick - 1 + alpha - c.at) / (c.due - c.at)))]) }, width, height);
     action.decals = [];
   }
 }

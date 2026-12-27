@@ -134,7 +134,8 @@ export class WorldRenderer {
     if (sim.flood) drawFlood(ground, sim.flood, sim.layout.bridges, now, this.time, camY, h, still, !stage);
     for (const c of sim.cracks) if (sim.fog[player].visibleAt(c.x, c.y)) drawCrack(ground, c, now, still, !stage);
     if (!stage) for (const s of sim.sinks) if (sim.fog[player].visibleAt(s.x, s.y)) drawSink(ground, s, now, sim.resources.has(s.id));
-    this.heads.draw(ground, sim, player, scale, this.showHeads);
+    if (stage) stage.water(sim, player, !!view.all, this.heads, this.showHeads, dt);
+    this.heads.draw(ground, sim, player, scale, this.showHeads, !!view.all, !!stage);
     if (this.showFields) this.correlation.draw(ground, sim, player, camX, camY, w, h, scale);
     if (!stage) fx.drawGround(g);
 
@@ -227,14 +228,13 @@ export class WorldRenderer {
 
     const { placing } = view, planned = !!placing && !!stage?.plan(placing.type, placing.tx * TILE + BUILDINGS[placing.type].w * 16, placing.ty * TILE + BUILDINGS[placing.type].h * 16, placing.problem === null);
     for (const { u, near, ours } of marks) if (stage) stage.links(...spot(u), near.map(spot), ours); else drawLinks(g, u, near, spot, ours, this.time);
-    if (stage) stage.end(sim, player, alpha);
+    if (!view.all) this.fog.update(fog, performance.now());
+    if (stage) stage.end(sim, player, alpha, view.all ? null : this.fog.veil);
     else { this.projectiles(g, sim, view, alpha); fx.drawAir(g); }
     const bars = this.bars(g, sim, view, units, buildings, px, py);
 
-    if (!view.all) {
-      this.fog.update(fog, performance.now());
-      this.fog.draw(g, 0, 0);
-    }
+    // The lit picture has drawn its own.
+    if (!view.all && !stage) this.fog.draw(g, 0, 0);
 
     const tags = this.statusTags(g, units, bars, px, py);
     const taken = [...bars, ...tags];
@@ -279,7 +279,8 @@ export class WorldRenderer {
 
   private groundMarks(g: CanvasRenderingContext2D, sim: Sim, view: View, units: Unit[], buildings: Building[], px: (u: Unit) => number, py: (u: Unit) => number): void {
     for (const r of sim.resources.values()) {
-      if (r.res === 'data' && isMined(sim, r) && sim.fog[view.player].rectVisible(r.tx, r.ty, r.w, r.h)) drawdownRipples(g, r, this.time);
+      // In the lit picture the ground itself shows how far the water has gone down.
+      if (!this.stage && r.res === 'data' && isMined(sim, r) && sim.fog[view.player].rectVisible(r.tx, r.ty, r.w, r.h)) drawdownRipples(g, r, this.time);
     }
     for (const u of units) if (u.mode === 'implicit') cellBlock(g, px(u), py(u));
     for (const id of new Set([view.hover, view.resource ?? 0])) {
