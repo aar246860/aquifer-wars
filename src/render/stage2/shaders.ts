@@ -17,17 +17,17 @@ export const MAX_LIGHTS = 40;
 
 export const FULL_VS = `${HEAD}layout(location=0) in vec2 q; out vec2 t; void main() { t = q; gl_Position = vec4(q * 2. - 1., 0., 1.); }`;
 
-/** Ways to draw a sprite. A hologram has the colour `amount` of HOLO, a rising one is cut off above `amount` px of the world, a torn one is broken by `amount`, 0-1. */
-export const STYLE = { solid: 0, hologram: 1, rising: 2, torn: 3, sunk: 4 } as const;
+/** Ways to draw a sprite. A hologram has the colour `amount` of HOLO, a torn one is broken by `amount`, 0-1. */
+export const STYLE = { solid: 0, hologram: 1, torn: 3, sunk: 4 } as const;
 /** Colours of holograms: the four factions, then a place that will not do. */
 const HOLO = 'vec3[5](vec3(.1,1.,.88), vec3(1.,.5,.12), vec3(.5,1.,.08), vec3(.62,.34,1.), vec3(1.,.16,.1))';
 export const SPRITE_VS = `${HEAD}layout(location=0) in vec2 q; layout(location=1) in vec4 at; layout(location=2) in vec4 uv; layout(location=3) in vec4 fx; layout(location=4) in vec4 how;
-uniform vec4 view; uniform float lift, onGround; out vec3 t; out vec2 w; flat out vec4 f, k, r; flat out float up;
+uniform vec4 view; uniform float lift, onGround; out vec3 t; out vec2 w; flat out vec4 f, k, r;
 void main() {
   // A torn sprite needs room beside it.
-  vec2 e = how.z > 2.5 && how.z < 3.5 ? 9. / at.zw : vec2(0.), c = mix(-e, 1. + e, q); t = vec3(mix(uv.xy, uv.zw, c), how.x); f = fx; k = how; r = uv; vec2 p = at.xy + c * at.zw; w = p; up = clamp((at.y + at.w - how.w) / at.w, 0., 1.);
+  vec2 e = how.z > 2.5 && how.z < 3.5 ? 9. / at.zw : vec2(0.), c = mix(-e, 1. + e, q); t = vec3(mix(uv.xy, uv.zw, c), how.x); f = fx; k = how; r = uv; vec2 p = at.xy + c * at.zw; w = p;
   p.y -= fx.z * lift * (1. - onGround); p = (p - view.xy) / view.zw * 2. - 1.; gl_Position = vec4(p.x, -p.y, 0., 1.); }`;
-export const SHADOW_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; flat in float up; uniform sampler2DArray S; out vec4 o; void main() { bool out_ = any(lessThan(t.xy, r.xy)) || any(greaterThan(t.xy, r.zw)); o = vec4(out_ ? 0. : texture(S, t).r * f.w * (k.z > .5 && k.z < 1.5 ? 0. : k.z > 1.5 && k.z < 2.5 ? up : k.z > 3.5 ? 0. : 1.)); }`;
+export const SHADOW_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray S; out vec4 o; void main() { bool out_ = any(lessThan(t.xy, r.xy)) || any(greaterThan(t.xy, r.zw)); o = vec4(out_ ? 0. : texture(S, t).r * f.w * (k.z > .5 && k.z < 1.5 ? 0. : k.z > 3.5 ? 0. : 1.)); }`;
 
 /** Marks that stay in the ground: red is soot, green the depth of the hole, blue the earth thrown up around it. */
 export const DECAL_VS = `${HEAD}layout(location=0) in vec2 q; layout(location=1) in vec4 at; uniform vec2 world; out vec2 t; flat out vec4 f; void main() { t = q * 2. - 1.; f = at; vec2 p = (at.xy + t * at.z * 1.9) / world * 2. - 1.; gl_Position = vec4(p, 0., 1.); }`;
@@ -231,12 +231,11 @@ void main() {
   float under = smoothstep(1., .2, length(vec2(t.x * 1.05, (t.y - .04) * 5.))) * .5 * (1. - f.y); vec3 c = mix(mix(scrubC.rgb, vec3(dot(scrubC.rgb, vec3(.3, .59, .11))), .35) * .85, scrubC.rgb * vec3(.55, .75, .55), f.y * .8) * (.26 + .34 * t.y) * (.75 + .45 * shade); c = mix(vec3(.012, .012, .018), c, a); a = max(a * .92, under);
   if (a < .02) discard; oA = vec4(c, a); oN = vec4(normalize(vec3(t.x * .4 - .2, -.1, 1.)) * .5 + .5, a); oE = vec4(0., 0., 0., a); oM = vec4(0., f.z, mix(.45, .02, f.y), a); }`;
 
-export const SPRITE_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; flat in float up; uniform sampler2DArray A, B, E, S; uniform float time;
+export const SPRITE_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E, S; uniform float time;
 layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM; ${NOISE}
 float cover(vec3 p) { return any(lessThan(p.xy, r.xy)) || any(greaterThan(p.xy, r.zw)) ? 0. : texture(A, p).a; }
 void main() {
   vec3 u = t, ghost = vec3(0.); vec2 px = 1.25 / vec2(textureSize(A, 0).xy); float haze = 0.;
-  if (k.z > 1.5 && k.z < 2.5 && w.y < k.w) discard;
   // In a hole: the edge of the ground hides the lower part.
   if (k.z > 3.5 && w.y > k.w) discard;
   if (k.z > 2.5 && k.z < 3.5) {
@@ -254,12 +253,11 @@ void main() {
   float edge = max(rim * .82, haze), all = max(c, edge) * f.w; if (all < .02) discard;
   float body = c / max(max(c, edge), .001); vec4 b = texture(B, u), s = texture(S, u); vec3 e = texture(E, u).rgb; e *= e * (e * .305 + .682) + .0125;
   vec2 n = (b.xy * 255. - 128.) / 127.; vec3 side = ghost * vec3(.9, .5, 1.) * haze + (k.y < 0. ? line * rim : k.y > 1.5 ? vec3(.95, .075, .045) * rim * (k.y - 1.2) : vec3(0.));
-  if (k.z > 1.5 && k.z < 2.5) e += vec3(1., .85, .5) * smoothstep(3.5, 0., w.y - k.w);
   oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * 1.06, 1.), body), all); oN = vec4(vec3(n, sqrt(max(0., 1. - dot(n, n)))) * .5 + .5, all); oE = vec4((e * f.y + vec3(1., .97, .9) * f.x * .9) * body + side * (1. - body), all); oM = vec4(b.b * body, s.b, (s.g * 127.5 + f.z) / 85., all);
 }`;
 
 /** Whoever is in the air, once more above water and smoke: the sun, the sky, their own lamps and a bright line around them. */
-export const FLY_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; flat in float up; uniform sampler2DArray A, B, E; layout(location=0) out vec4 o; layout(location=1) out vec4 glow;
+export const FLY_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E; layout(location=0) out vec4 o; layout(location=1) out vec4 glow;
 float cover(vec3 p) { return any(lessThan(p.xy, r.xy)) || any(greaterThan(p.xy, r.zw)) ? 0. : texture(A, p).a; }
 void main() {
   vec4 a = texture(A, t); float c = cover(t), rim = 0.; vec2 d = 3.6 / vec2(textureSize(A, 0).xy);

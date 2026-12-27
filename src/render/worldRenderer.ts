@@ -4,6 +4,7 @@ import { TICK_RATE, TILE } from '../engine/constants';
 import { wrapAngle } from '../engine/movement';
 import type { Sim } from '../engine/sim';
 import { rooted, type Building, type Entity, type Notice, type PlayerId, type Projectile, type Unit, type Wall } from '../engine/types';
+import { FlatSites } from './construct/flat';
 import type { Effects } from './effects';
 import { hoverRing, strikeRing, type Feel } from './feel';
 import { FogLayer } from './fogLayer';
@@ -65,13 +66,7 @@ export interface View {
 }
 
 const ACCENT: Record<FactionId, string> = { analyticals: '#2EC4B6', numerics: '#E07A22', agents: '#84CC16', stochastics: '#A873D6' };
-/** Construction site: ground, hologram and its opacity, light. */
-const SITE: Record<FactionId, { ground: string; holo: string; alpha: number; light: string }> = {
-  analyticals: { ground: 'rgba(46,196,182,0.16)', holo: '#2EC4B6', alpha: 0.35, light: '#9FF5EC' },
-  numerics: { ground: 'rgba(224,122,34,0.14)', holo: '#6C757D', alpha: 0.22, light: '#FFB45C' },
-  agents: { ground: 'rgba(132,204,22,0.14)', holo: '#84CC16', alpha: 0.28, light: '#C6F26A' },
-  stochastics: { ground: 'rgba(168,115,214,0.16)', holo: '#A873D6', alpha: 0.32, light: '#6EE7B7' },
-};
+const LIGHT: Record<FactionId, string> = { analyticals: '#9FF5EC', numerics: '#FFB45C', agents: '#C6F26A', stochastics: '#6EE7B7' };
 const INK = '#0D1013';
 /** Ring around wells and nodes, which belong to nobody. */
 const WELL_RING = '#CFE9F7';
@@ -80,6 +75,12 @@ const ringColor = (view: View, owner: PlayerId): string => (!view.all && owner =
 const sideOf = (view: View, owner: PlayerId): 0 | 1 => (view.all ? owner : owner === view.player ? 0 : 1);
 
 const terrainCache = new Map<MapId, HTMLCanvasElement>();
+
+/** Where somebody stands who builds this right now. */
+function handOn(sim: Sim, b: Building): readonly [number, number] | null {
+  for (const u of sim.units.values()) { const o = u.orders[0]; if (o?.t === 'construct' && o.target === b.id && !u.moving && sim.gap(u, b) <= 10) return [u.x, u.y]; }
+  return null;
+}
 
 export class WorldRenderer {
   readonly terrain: HTMLCanvasElement;
@@ -94,6 +95,9 @@ export class WorldRenderer {
   /** The lit picture below this one, where there is one: takes ground marks and the sprites it knows. */
   stage: Stage | null = null;
   private time = 0;
+  /** Building sites where there is no lit picture. */
+  private flat: FlatSites | null = null;
+  private calm = false;
   /** How far this picture lies between two ticks. */
   private alpha = 1;
   /** Flow nets by wall id, placed when the wall is first seen. */
@@ -123,7 +127,7 @@ export class WorldRenderer {
     /** Everything that lies on the ground goes here. */
     const ground = stage?.begin(camX, camY, g.canvas.width / scale, g.canvas.height / scale, scale, g.canvas.width, g.canvas.height) ?? g;
     if (!stage) g.drawImage(this.terrain, 0, 0);
-    const now = sim.tick - 1 + alpha, still = view.feel?.calm ?? false;
+    const now = sim.tick - 1 + alpha, still = this.calm = view.feel?.calm ?? false;
     if (sim.layout.id === 'river' && !stage) drawCurrent(ground, sim.layout, this.time, camY, h);
     const dry = sim.restless ? sim.gates.map((gate) => {
       // Whoever sees the clay sees how dry it is, and remembers it.
@@ -233,7 +237,7 @@ export class WorldRenderer {
     for (const { u, near, ours } of marks) if (stage) stage.links(...spot(u), near.map(spot), ours); else drawLinks(g, u, near, spot, ours, this.time);
     if (!view.all) this.fog.update(fog, performance.now());
     if (stage) stage.end(sim, player, alpha, view.all ? null : this.fog.veil);
-    else { this.projectiles(g, sim, view, alpha); fx.drawAir(g); }
+    else { this.flat?.remains(g, sim, player, !!view.all, (type) => buildingParts(type, 0)); this.projectiles(g, sim, view, alpha); fx.drawAir(g); }
     const bars = this.bars(g, sim, view, units, buildings, px, py);
 
     // The lit picture has drawn its own.
@@ -382,49 +386,21 @@ export class WorldRenderer {
   // ---- entities ----------------------------------------------------------------------------
 
   private building(g: CanvasRenderingContext2D, sim: Sim, b: Building, fx: Effects, light: number, foe: boolean): void {
-    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)), light, foe)) return;
-    const s = buildingSprite(b.type);
-    if (fx.whiteout.has(b.id)) { g.drawImage(silhouette(s.image), Math.round(b.x) - s.half, Math.round(b.y) - s.half); return; }
-    if (b.done) {
-      // Both shadows first, so a moving part never shades the building it belongs to.
-      const parts = buildingParts(b.type, buildingFrame(b.type, this.time, isRunning(sim, b)));
-      for (const p of parts) g.drawImage(p.shadow, Math.round(b.x) - p.half, Math.round(b.y) - p.half);
-      this.edge(g, BUILDINGS[b.type].faction, light, parts.map((p) => [p, b.x, b.y]));
-      for (const p of parts) g.drawImage(p.image, Math.round(b.x) - p.half, Math.round(b.y) - p.half);
-      if (b.queue.length > 0) this.workLight(g, b);
-      if (b.hp < b.maxHp * 0.4) this.fire(g, b);
-      return;
-    }
-    // Under construction: the finished part rises out of a blueprint.
-    const { faction } = BUILDINGS[b.type], site = SITE[faction];
-    const x = Math.round(b.x) - s.half, y = Math.round(b.y) - s.half, size = s.half * 2;
-    const top = Math.min(b.ty * TILE - 34, b.y - s.half + 8), bottom = (b.ty + b.h) * TILE + 6;
-    const cut = Math.round(bottom - (bottom - top) * b.progress);
-    g.fillStyle = site.ground;
-    g.fillRect(b.tx * TILE, b.ty * TILE, b.w * TILE, b.h * TILE);
-    g.strokeStyle = ACCENT[faction];
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let i = 0; i <= b.w * 2; i++) { g.moveTo(b.tx * TILE + i * 16 + 0.5, b.ty * TILE); g.lineTo(b.tx * TILE + i * 16 + 0.5, (b.ty + b.h) * TILE); }
-    for (let i = 0; i <= b.h * 2; i++) { g.moveTo(b.tx * TILE, b.ty * TILE + i * 16 + 0.5); g.lineTo((b.tx + b.w) * TILE, b.ty * TILE + i * 16 + 0.5); }
-    g.globalAlpha = 0.45;
-    g.stroke();
-    g.globalAlpha = site.alpha + (faction === 'numerics' ? 0 : 0.08 * Math.sin(this.time * 7));
-    g.drawImage(silhouette(s.image, site.holo), x, y);
-    g.globalAlpha = 1;
-    g.save();
-    g.beginPath();
-    g.rect(x, cut, size, size);
-    g.clip();
-    stamp(g, s, b.x, b.y);
-    g.restore();
-    g.fillStyle = site.light;
-    g.fillRect(b.tx * TILE, cut, b.w * TILE, 2);
+    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)), light, foe, b.done ? null : handOn(sim, b))) return;
+    const parts = buildingParts(b.type, buildingFrame(b.type, this.time, isRunning(sim, b)));
+    if (fx.whiteout.has(b.id)) { for (const p of parts) g.drawImage(silhouette(p.image), Math.round(b.x) - p.half, Math.round(b.y) - p.half); return; }
+    if ((this.flat ??= new FlatSites(fx, () => this.calm)).draw(g, b, this.time, parts, b.done ? null : handOn(sim, b))) return;
+    // Both shadows first, so a moving part never shades the building it belongs to.
+    for (const p of parts) g.drawImage(p.shadow, Math.round(b.x) - p.half, Math.round(b.y) - p.half);
+    this.edge(g, BUILDINGS[b.type].faction, light, parts.map((p) => [p, b.x, b.y]));
+    for (const p of parts) g.drawImage(p.image, Math.round(b.x) - p.half, Math.round(b.y) - p.half);
+    if (b.queue.length > 0) this.workLight(g, b);
+    if (b.hp < b.maxHp * 0.4) this.fire(g, b);
   }
 
   private workLight(g: CanvasRenderingContext2D, b: Building): void {
     if (Math.floor(this.time * 3) % 2) return;
-    g.fillStyle = SITE[BUILDINGS[b.type].faction].light;
+    g.fillStyle = LIGHT[BUILDINGS[b.type].faction];
     g.fillRect(b.tx * TILE + 6, (b.ty + b.h) * TILE - 8, 4, 4);
     g.fillRect((b.tx + b.w) * TILE - 10, (b.ty + b.h) * TILE - 8, 4, 4);
   }
@@ -444,7 +420,7 @@ export class WorldRenderer {
   /** Light along the edge of whatever has just been selected: white at first, then in the colour of the faction. */
   private edge(g: CanvasRenderingContext2D, faction: FactionId, light: number, parts: readonly (readonly [Sprite, number, number])[]): void {
     if (light <= 0) return;
-    for (const [color, a] of [[SITE[faction].light, Math.min(1, light * 1.4)], ['#FFFFFF', light * light]] as const) {
+    for (const [color, a] of [[LIGHT[faction], Math.min(1, light * 1.4)], ['#FFFFFF', light * light]] as const) {
       g.globalAlpha = a;
       for (const [s, x, y] of parts) g.drawImage(rim(s.image, color), Math.round(x) - s.half, Math.round(y) - s.half);
     }

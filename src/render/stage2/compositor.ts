@@ -4,6 +4,9 @@ import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../engine/constants';
 import { QUILT, quilt, type Land } from './land';
 import { LOW, paint, type Painting } from './painter';
 import { SLICE } from './slice';
+import { SitePainter, type Works } from '../construct/gpu';
+import { Batch, PART } from '../construct/kit';
+import { SITE_FS, SITE_SHADE_FS, SITE_VS } from '../construct/shaders';
 
 type GL = WebGL2RenderingContext;
 interface Target { fb: WebGLFramebuffer; tex: WebGLTexture[]; w: number; h: number }
@@ -14,6 +17,8 @@ export interface Frame {
   sprites: number[];
   /** Those of them that are in the air: drawn once more above the puffs. */
   flying: number[];
+  /** Building sites. */
+  works: Works;
   /** Twelve numbers each: middle and half axis, then half width, kind, age, seed, then colour. */
   puffs: number[];
   /** Four numbers each: middle, radius, depth in percent plus a seed. They stay. */
@@ -49,7 +54,7 @@ const WIDEST = 2560;
 export class Compositor {
   readonly canvas = document.createElement('canvas');
   private readonly gl: GL;
-  private readonly programs: Record<'shadow' | 'decal' | 'ground' | 'sprite' | 'light' | 'fly' | 'tuft' | 'puff' | 'down' | 'up' | 'final', { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>;
+  private readonly programs: Record<'shadow' | 'decal' | 'ground' | 'sprite' | 'light' | 'fly' | 'tuft' | 'puff' | 'down' | 'up' | 'final' | 'site' | 'siteShade', { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>;
   private readonly atlas: WebGLTexture[] = [];
   private painting!: Painting;
   private readonly quilt: WebGLTexture;
@@ -64,6 +69,7 @@ export class Compositor {
   private readonly plain: WebGLVertexArrayObject;
   private readonly crowd: WebGLVertexArrayObject;
   private readonly army: WebGLVertexArrayObject;
+  private readonly builder: SitePainter;
   /** Bytes on the card that do not depend on the size of the window, mip levels included. */
   bytes: number;
   private readonly tufts: number;
@@ -92,7 +98,7 @@ export class Compositor {
     this.gl = gl;
     if (gl.getParameter(gl.MAX_TEXTURE_SIZE) < Math.max(PAGE.w, WORLD_W) || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < atlas.pages) throw new Error('small textures');
     const make = (vs: string, fs: string) => ({ p: this.link(vs, fs), at: new Map<string, WebGLUniformLocation | null>() });
-    this.programs = { shadow: make(SPRITE_VS, SHADOW_FS), decal: make(DECAL_VS, DECAL_FS), ground: make(FULL_VS, GROUND_FS), sprite: make(SPRITE_VS, SPRITE_FS), light: make(FULL_VS, LIGHT_FS), fly: make(SPRITE_VS, FLY_FS), tuft: make(TUFT_VS, TUFT_FS), puff: make(PUFF_VS, PUFF_FS), down: make(FULL_VS, DOWN_FS), up: make(FULL_VS, UP_FS), final: make(FULL_VS, FINAL_FS) };
+    this.programs = { shadow: make(SPRITE_VS, SHADOW_FS), decal: make(DECAL_VS, DECAL_FS), ground: make(FULL_VS, GROUND_FS), sprite: make(SPRITE_VS, SPRITE_FS), light: make(FULL_VS, LIGHT_FS), fly: make(SPRITE_VS, FLY_FS), tuft: make(TUFT_VS, TUFT_FS), puff: make(PUFF_VS, PUFF_FS), down: make(FULL_VS, DOWN_FS), up: make(FULL_VS, UP_FS), final: make(FULL_VS, FINAL_FS), site: make(SITE_VS, SITE_FS), siteShade: make(SITE_VS, SITE_SHADE_FS) };
 
     const corner = gl.createBuffer(), at = (i: number, n: number, stride: number, offset: number, each: number): void => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, offset); gl.vertexAttribDivisor(i, each); };
     this.instances = gl.createBuffer();
@@ -105,6 +111,8 @@ export class Compositor {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
       for (let i = 1; i <= fields; i++) at(i, 4, fields * 16, (i - 1) * 16, 1);
     }
+
+    this.builder = new SitePainter(gl, corner);
 
     const tufts = gl.createBuffer();
     this.scrub = gl.createVertexArray();
@@ -157,7 +165,7 @@ export class Compositor {
     for (const { p } of Object.values(this.programs)) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'program');
     // The card only finishes a program when it draws with it, which can take a second: a first picture that nobody sees, still behind the curtain.
     await step();
-    this.render({ view: [0, 0, 64, 64], sprites: [], flying: [], puffs: [], decals: [], lights: [], wave: [0, 0, 0, 0], bend: 0, river: [1, 1, 1, 0], pits: [32, 32, 20, 1], cracks: [32, 32, 20, 1], lens: [32, 32, 30, 30], dry: [1, 0, 0, 0], sheet: Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), water: new Float32Array(MAP_W * MAP_H * 4), veil: new Uint8Array(MAP_W * MAP_H), still: true, time: 0 }, 64, 64);
+    this.render({ view: [0, 0, 64, 64], sprites: [], works: { floor: new Batch(), body: new Batch(), order: [], shades: [] }, flying: [], puffs: [], decals: [], lights: [], wave: [0, 0, 0, 0], bend: 0, river: [1, 1, 1, 0], pits: [32, 32, 20, 1], cracks: [32, 32, 20, 1], lens: [32, 32, 30, 30], dry: [1, 0, 0, 0], sheet: Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), water: new Float32Array(MAP_W * MAP_H * 4), veil: new Uint8Array(MAP_W * MAP_H), still: true, time: 0 }, 64, 64);
     this.finish();
     if (gl.getError() !== gl.NO_ERROR) throw new Error('setup');
   }
@@ -222,6 +230,13 @@ export class Compositor {
   private warm = false;
   private full(): void { this.gl.bindVertexArray(this.plain); this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, 4); }
   private load(data: number[], fields = 12): number { const { gl } = this; gl.bindBuffer(gl.ARRAY_BUFFER, this.instances); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW); return data.length / fields; }
+  /** Sprites from one to another: what stands between them comes in between. */
+  private march(from: number, to: number): void {
+    if (to <= from) return;
+    const { gl } = this; gl.bindVertexArray(this.army); gl.bindBuffer(gl.ARRAY_BUFFER, this.instances);
+    for (let i = 0; i < 4; i++) gl.vertexAttribPointer(i + 1, 4, gl.FLOAT, false, 64, from * 64 + i * 16);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, to - from);
+  }
   private many(n: number, vao = this.crowd): void { this.gl.bindVertexArray(vao); this.gl.drawArraysInstanced(this.gl.TRIANGLE_STRIP, 0, 4, n); }
 
   render(f: Frame, width: number, height: number): void {
@@ -229,7 +244,8 @@ export class Compositor {
     if (!this.warm) {
       this.warm = true;
       const away = -1e6, sprite = [away, away, 1, 1, 0, 0, 0.001, 0.001, 0, 1, 0, 1, 0, 1, 0, 0];
-      f = { ...f, sprites: [...f.sprites, ...sprite], flying: [...f.flying, ...sprite], puffs: [...f.puffs, away, away, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0], decals: [...f.decals, away, away, 1, 1] };
+      const parts = new Batch(); for (const kind of Object.values(PART)) parts.add(kind, [away, away, 0], [1, 0, 0], [0, 1, 0], 1, 0, []);
+      f = { ...f, works: { floor: parts, body: parts, order: [0, parts.n], shades: [] }, sprites: [...f.sprites, ...sprite], flying: [...f.flying, ...sprite], puffs: [...f.puffs, away, away, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0], decals: [...f.decals, away, away, 1, 1] };
     }
     const { gl } = this, { shadow, g, lit, bloom } = this.resize(width, height), { view, wave } = f, world = [this.marks.w, this.marks.h], [albedo, normal, emissive, shade] = this.atlas;
     if (f.decals.length > 0) {
@@ -238,10 +254,13 @@ export class Compositor {
       // Marks lie over each other without ever adding up to more than black.
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); this.many(n); gl.disable(gl.BLEND);
     }
-    const n = this.load(f.sprites, 16);
+    const { works } = f, n = this.load(f.sprites.concat(works.shades), 16), figures = f.sprites.length / 16, busy = works.floor.n + works.body.n > 0;
+    if (busy) this.builder.load(works);
     this.use('shadow', shadow, { S: shade }, { view, lift: LIFT, onGround: 1, time: f.time });
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); this.many(n, this.army); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); this.march(0, n);
+    if (busy) { this.use('siteShade', shadow, { A: albedo }, { view, lift: LIFT, fall: 1 }); this.builder.draw('floor', 0, works.floor.n); this.builder.draw('body', 0, works.body.n); }
+    gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
 
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sheet);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, f.sheet); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -256,8 +275,17 @@ export class Compositor {
       // They belong to the ground: its alpha stays as it is.
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); this.many(this.tufts, this.scrub); gl.disable(gl.BLEND);
     }
-    this.use('sprite', g, { A: albedo, B: normal, E: emissive, S: shade }, { view, lift: LIFT, onGround: 0, time: f.time });
-    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(n, this.army); gl.disable(gl.BLEND);
+    const site = (which: 'floor' | 'body', from: number, to: number): void => { this.use('site', g, { A: albedo, Bn: normal, E: emissive, S: shade, D: shadow.tex[0] }, { view, lift: LIFT, fall: 0, time: f.time }); this.builder.draw(which, from, to); };
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (works.floor.n > 0) site('floor', 0, works.floor.n);
+    // What is being built stands among the others: whoever is nearer covers it.
+    let figure = 0, part = 0;
+    for (let i = 0; i <= works.order.length; i += 2) {
+      const last = i === works.order.length, to = last ? figures : works.order[i];
+      if (to > figure) { this.use('sprite', g, { A: albedo, B: normal, E: emissive, S: shade }, { view, lift: LIFT, onGround: 0, time: f.time }); this.march(figure, to); figure = to; }
+      if (!last && works.order[i + 1] > part) { site('body', part, works.order[i + 1]); part = works.order[i + 1]; }
+    }
+    gl.disable(gl.BLEND);
 
     const lights = f.lights.slice(0, MAX_LIGHTS), { p } = this.programs.light;
     this.use('light', lit, { A: g.tex[0], N: g.tex[1], E: g.tex[2], M: g.tex[3], Q: this.quilt }, { ...mood, view, wave, lift: LIFT, time: f.time });
@@ -272,7 +300,7 @@ export class Compositor {
     if (f.flying.length > 0) {
       const m = this.load(f.flying, 16);
       this.use('fly', lit, { A: albedo, B: normal, E: emissive }, { view, lift: LIFT, onGround: 0 });
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(m, this.army); gl.disable(gl.BLEND);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.march(0, m); gl.disable(gl.BLEND);
     }
     let from = lit.tex[1], fw = lit.w, fh = lit.h;
     for (const b of bloom) { this.use('down', b, { T: from }, { px: [0.5 / fw, 0.5 / fh] }); this.full(); from = b.tex[0]; fw = b.w; fh = b.h; }
