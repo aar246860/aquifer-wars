@@ -1,7 +1,6 @@
 /**
  * Bakes the busts of the comms portraits: node scripts/busts/bake.mjs [theis upwind …] [--fast]
  * Each figure in figures/ is clay (sdf.mjs) in parts; what comes out is one skinned mesh in assets/busts/<name>.bust.
- * Those named hero-<faction> are the large ones of the stage: assets/stage/<faction>.hero, same format, more corners.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
@@ -10,9 +9,9 @@ import { gzipSync } from 'node:zlib';
 import { clamp, join } from './sdf.mjs';
 import { gradient, openness, settle, simplify, surface, visible, volume } from './mesh.mjs';
 
-const BUSTS = new URL('../../assets/busts/', import.meta.url), STAGE = new URL('../../assets/stage/', import.meta.url);
+const BUSTS = new URL('../../assets/busts/', import.meta.url);
 /** Corners a figure may have, which keeps its file under 375 KB. Whoever has more is made coarser as a whole. */
-const CORNERS = 26000, HERO_CORNERS = 48000;
+const CORNERS = 26000;
 const NAMES = ['probe', 'theis', 'mirror', 'axiom', 'rover', 'upwind', 'mesh', 'command', 'crawler', 'blackbox', 'pinn', 'datalake', 'seed', 'swarm', 'lurker', 'prior'];
 /** Same order as in src/comms/bust/shaders.ts. */
 export const KIND = { skin: 0, paint: 1, metal: 2, leather: 3, shell: 4, flesh: 5, lens: 6, cloth: 7, led: 8, eye: 9, gem: 10, bone: 11, gloss: 12, hair: 13, tube: 14, heat: 15 };
@@ -22,8 +21,8 @@ const VIEWS = [[-85, 0], [-65, 12], [-65, -14], [-45, 0], [-45, 20], [-25, -14],
 
 async function bake(name, fast) {
   const t0 = Date.now(), { default: figure } = await import(`./figures/${name}.mjs`);
-  const k = fast ? 1.7 : figure.hero ? 1.25 : 1, all = join(...figure.parts.map((p) => p.f)), lo = [0, 1, 2].map((i) => Math.min(...figure.parts.map((p) => p.lo[i])) - 1), hi = [0, 1, 2].map((i) => Math.max(...figure.parts.map((p) => p.hi[i])) + 1);
-  const room = volume(all, lo, hi, figure.hero ? (fast ? 1 : 0.7) : fast ? 0.7 : 0.45), limit = figure.hero ? HERO_CORNERS : CORNERS, names = figure.bones.map((b) => b[0]);
+  const k = fast ? 1.7 : 1, all = join(...figure.parts.map((p) => p.f)), lo = [0, 1, 2].map((i) => Math.min(...figure.parts.map((p) => p.lo[i])) - 1), hi = [0, 1, 2].map((i) => Math.max(...figure.parts.map((p) => p.hi[i])) + 1);
+  const room = volume(all, lo, hi, fast ? 0.7 : 0.45), limit = CORNERS, names = figure.bones.map((b) => b[0]);
   const P = [], T = [], N = [], A = [], log = [];
   const clay = figure.parts.map((part) => { const v = part.v * k, raw = surface(part.f, part.lo, part.hi, v); return { part, v, raw, seen: part.whole ? raw : visible(raw, room, VIEWS) }; });
   let coarse = 1, meshes;
@@ -51,7 +50,7 @@ async function bake(name, fast) {
     log.push(`${part.name} ${(raw.t.length / 3000).toFixed(0)}k>${(seen.t.length / 3000).toFixed(0)}k>${(mesh.t.length / 3000).toFixed(1)}k`);
   }
   const file = pack(figure, P, T, N, A);
-  const out = figure.hero ? new URL(`${name.replace('hero-', '')}.hero`, STAGE) : new URL(`${name}.bust`, BUSTS);
+  const out = new URL(`${name}.bust`, BUSTS);
   mkdirSync(new URL('.', out), { recursive: true });
   writeFileSync(out, file);
   console.log(`${name}: ${P.length / 3} corners, ${T.length / 3} triangles, ${(file.length / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(0)} s, ${coarse.toFixed(2)} times as coarse\n  ${log.join(', ')}`);

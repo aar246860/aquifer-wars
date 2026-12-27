@@ -67,7 +67,7 @@ class Plate:
         self.see, self.bend = g[2, ..., :3], g[2, ..., 3]
         self.glow, self.gloss = g[3, ..., :3], g[3, ..., 3]
         self.soft, self.metal, self.ao = unit(g[4, ..., :3]), g[4, ..., 3] >= 2, np.mod(g[4, ..., 3], 2)
-        self.u, self.scale, self.marks = s['paint'], w / 1200, meta['marks']
+        self.u, self.scale, self.marks = s['paint'], h / 1500, meta['marks']
         zoom, shift = s['zoom'], s.get('shift', [0, 0])
         y, x = np.mgrid[0:h, 0:w].astype(F)
         ux, uy = (x + 0.5 - w / 2) / w * 2 - shift[0], (h / 2 - y - 0.5) / w * 2 - shift[1]

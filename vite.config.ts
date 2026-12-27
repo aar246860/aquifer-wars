@@ -11,7 +11,7 @@ const singleFile = (): Plugin => ({
     if (page?.type !== 'asset') throw new Error('single-file: no index.html');
     let html = String(page.source);
     // Voices, music, sculpted figures and the large pictures are for the web build only: together they would make the page several times as large.
-    const extra = Object.values(bundle).flatMap((part) => (part.type === 'chunk' ? Object.entries(part.modules).filter(([id, m]) => /\/assets\/(voice|music|busts|stage)\/|\/assets\/shell\/(?!beta\/)|\/node_modules\/three\//.test(id) && m.renderedLength > 0) : []));
+    const extra = Object.values(bundle).flatMap((part) => (part.type === 'chunk' ? Object.entries(part.modules).filter(([id, m]) => /\/assets\/(voice|music|busts|leaders)\/|\/assets\/shell\/(?!beta\/)|\/node_modules\/three\//.test(id) && m.renderedLength > 0) : []));
     if (extra.length > 0) throw new Error(`single-file: ${extra.length} voices, tracks, figures or pictures have slipped in`);
     for (const [name, part] of Object.entries(bundle)) {
       if (part === page) continue;

@@ -1,17 +1,14 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { MISSIONS } from '../src/campaign/missions';
 import { EVENING } from '../src/campaign/missions/unsteady.script';
-import { unpack } from '../src/comms/bust/file';
-import type { FactionId } from '../src/data';
 import { DT } from '../src/engine/constants';
 import { Sim } from '../src/engine/sim';
 import { createAi } from '../src/ai';
 import { Hydro } from '../src/ui/hydro';
 import { chapterOf } from '../src/ui/shell/TitleScreen';
 import { answer } from '../src/ui/shell/faces';
-import { actOf } from '../src/ui/shell/stage/acts';
+import { LOOK, lay } from '../src/ui/shell/leaders/renderer';
 import { FINEST, courant, refine, well } from '../src/ui/shell/telemetry';
 import { WELL, drawdown, equipotential, estimate, kriging, network, streamline, theis, variogram } from '../src/ui/shell/telemetry.models';
 
@@ -25,15 +22,16 @@ function sizeOf(path: string): [number, number] {
 
 describe('pictures of the shell', () => {
   it('have the names, sizes and weights that assets/shell/SOURCES.md promises', () => {
-    const rules: [RegExp, number, number, number][] = [[/^cover$/, 1920, 1080, 320], [/^cover-far$/, 480, 270, 16], [/^stage-(analyticals|numerics|agents|stochastics)$/, 504, 504, 40], [/^result-(analyticals|numerics|agents|stochastics)-(won|lost)$/, 1920, 1080, 320]];
+    const rules: [RegExp, number, number, number][] = [[/^cover$/, 1920, 1080, 320], [/^cover-far$/, 480, 270, 16], [/^result-(analyticals|numerics|agents|stochastics)-(won|lost)$/, 1920, 1080, 320]];
     for (const file of readdirSync('assets/shell').filter((f) => f.endsWith('.webp'))) {
       const rule = rules.find(([name]) => name.test(file.slice(0, -5)));
       expect(rule, file).toBeDefined();
       expect(sizeOf(`assets/shell/${file}`), file).toEqual([rule![1], rule![2]]);
       expect(statSync(`assets/shell/${file}`).size, file).toBeLessThanOrEqual(rule![3] * 1024);
     }
-    for (const f of ['analyticals', 'numerics', 'agents', 'stochastics']) for (const name of [`stage-${f}`, `result-${f}-won`, `result-${f}-lost`]) expect(readdirSync('assets/shell')).toContain(`${name}.webp`);
-    expect(readdirSync('assets/shell/beta')).toEqual(['cover.webp']);
+    for (const f of ['analyticals', 'numerics', 'agents', 'stochastics']) for (const name of [`result-${f}-won`, `result-${f}-lost`]) expect(readdirSync('assets/shell')).toContain(`${name}.webp`);
+    expect(readdirSync('assets/shell/beta').sort()).toEqual(['cover.webp', ...['agents', 'analyticals', 'numerics', 'stochastics'].map((f) => `leader-${f}.webp`)]);
+    for (const f of ['agents', 'analyticals', 'numerics', 'stochastics']) { expect(sizeOf(`assets/shell/beta/leader-${f}.webp`)).toEqual([480, 600]); expect(statSync(`assets/shell/beta/leader-${f}.webp`).size).toBeLessThan(40 * 1024); }
     expect(statSync('assets/shell/beta/cover.webp').size).toBeLessThan(60 * 1024);
   });
   it('the picture for shared links is there, has the size the page promises and stays below 300 KB', () => {
@@ -44,18 +42,18 @@ describe('pictures of the shell', () => {
     expect(b.length).toBeLessThan(300_000);
     for (const [name, value] of [['image', 'https://aar246860.github.io/aquifer-wars/og-cover.jpg'], ['image:width', '1200'], ['image:height', '630']]) expect(page).toContain(`<meta property="og:${name}" content="${value}" />`);
   });
-  it('heroes stay within their budget and have every bone that moves them', () => {
+  it('every leader has a plate, a ground and maps of one shape, and the four together stay light', () => {
     let all = 0;
-    expect(readdirSync('assets/stage').sort()).toEqual(['agents.hero', 'analyticals.hero', 'numerics.hero', 'stochastics.hero']);
-    for (const file of readdirSync('assets/stage')) {
-      const faction = file.split('.')[0] as FactionId, packed = readFileSync(`assets/stage/${file}`), data = unpack(new Uint8Array(gunzipSync(packed)));
-      all += packed.length;
-      expect(packed.length).toBeLessThan(720 * 1024);
-      expect(data.triangles).toBeLessThan(95_000);
-      const bones = new Set(data.bones.map(([name]) => name)), act = actOf(faction, true);
-      for (const t of [0, 1.7, 40]) for (const on of [0, 0.5, 1]) for (const [name, turn] of Object.entries(act(t, on, t, [1, -1]).pose)) { expect(bones.has(name), name).toBe(true); expect(turn.every((v) => Number.isFinite(v) && Math.abs(v) < 1.6)).toBe(true); }
+    for (const f of ['analyticals', 'numerics', 'agents', 'stochastics']) for (const [part, w, h] of [['', 1200, 1500], ['-back', 600, 750], ['-maps', 600, 2250]] as const) { expect(sizeOf(`assets/leaders/${f}${part}.webp`)).toEqual([w, h]); all += statSync(`assets/leaders/${f}${part}.webp`).size; }
+    expect(readdirSync('assets/leaders')).toHaveLength(12);
+    expect(all).toBeLessThan(1.4 * 1024 * 1024);
+  });
+  it('a plate covers its panel whatever its shape, and the face stays inside', () => {
+    for (const [f, { face }] of Object.entries(LOOK)) for (const [w, h] of [[585, 680], [285, 680], [390, 400], [130, 132], [700, 260], [200, 900]]) {
+      const b = lay(face, w, h), x = b.x + face[0] * b.w, y = b.y + face[1] * b.h;
+      expect([b.x <= 0, b.y <= 0, b.x + b.w >= w - 1e-6, b.y + b.h >= h - 1e-6], `${f} ${w} x ${h}`).toEqual([true, true, true, true]);
+      expect([x > 0.2 * w, x < 0.8 * w, y > 0.2 * h, y < 0.8 * h], `${f} ${w} x ${h}`).toEqual([true, true, true, true]);
     }
-    expect(all).toBeLessThan(2.9 * 1024 * 1024);
   });
 });
 

@@ -6,26 +6,38 @@ const vec3 LOOK = vec3(-1.1, -1.2, 6.);
 /** The head sits turned and lowered on the neck. */
 vec3 toHead(vec3 p) { p.y += .02; p.xz *= rot(.06); p.yz *= rot(-.10); p.xy *= rot(-.05); return p; }
 float strand(float u) { return abs(fract(u) - .5) * 2.; }
+/** Height over the plane in which the circlet lies: above the brow in front, down to the ears behind. */
+float tiara(vec3 p) { return dot(p - vec3(0, .56, .80), normalize(vec3(0, 1., -.30))); }
 vec2 hair(vec3 p) {
   float ax = abs(p.x), d = 1e9, away = length(p - vec3(0, -.1, -.4)) - 1.9; if (away > .4) return vec2(away, 3.);
   // Under everything a cap, so that no skin shows between the blades.
-  float line = p.z - (.74 + .42 * (p.y - .60)) + .26 * smoothstep(.46, .74, ax) - .10 * smoothstep(.16, .0, ax);
-  d = smax(ell(p - vec3(0, .37, -.20), vec3(.775, .87, 1.05)), line, .03); d = smax(d, -p.y - .35 + 1.0 * max(p.z + .12, 0.), .05);
+  float up = tiara(p); d = smax(ell(p - vec3(0, .37, -.20), vec3(.835, .965, 1.09)), max(-up, -p.y - .35 + max(p.z + .12, 0.)), .05);
   // Combed back hard from the brow in broad blades that rise first and then lie down.
   for (int i = 0; i < 13; i++) {
     float k = float(i) - 6., s = k / 6., c = 1. - s * s, h = .07 * sin(k * 7.3), v = abs(s);
-    vec3 a = vec3(s * .62, .54 - .40 * s * s * v, .74 - .46 * v * v * v), b = vec3(s * (1.02 + h), 1.50 - .82 * s * s + h, .44 - .44 * v), e = vec3(s * 1.10 + h, .74 - .95 * s * s + h, -1.55 + .30 * s * s);
-    d = smin(d, blade(p, a, b, e, vec3(1, -1.3 * s, 0), .29 + .8 * h, 1.7, 4., .16), .02);
+    vec3 a = vec3(s * .74, .62 - .36 * s * s * v, .72 - .46 * v * v * v), b = vec3(s * (1.16 + h), 1.74 - .92 * s * s + 1.6 * h, .50 - .44 * v), e = vec3(s * 1.18 + h, .80 - .95 * s * s + 2. * h, -1.62 + .30 * s * s);
+    d = smin(d, blade(p, a, b, e, vec3(1, -1.3 * s, 0), .235 + .8 * h, 1.7, 4., .20), .008);
   }
+  // Nothing of it stands through the circlet.
+  d = max(d, max(-up, min(.14 - up, ell(p - vec3(0, .37, -.20), vec3(.89, .99, 1.13)))));
   // Mane: from the temples and the back of the skull down past the collar.
   for (int i = 0; i < 8; i++) {
     float k = float(i), s = i % 2 == 0 ? 1. : -1., t = floor(k * .5) / 3.;
     vec3 a = vec3(s * mix(.66, .42, t), mix(.22, .55, t), mix(-.12, -.75, t)), b = vec3(s * mix(1.02, .92, t), mix(-.45, -.15, t), mix(-.55, -1.30, t)), e = vec3(s * mix(.86, 1.12, t), mix(-1.35, -1.75, t) + .2 * sin(k * 3.), mix(-.30, -1.0, t));
     d = smin(d, blade(p, a, b, e, vec3(.35 * s, 0, 1), .24, 2.0, 5., .17), .02);
   }
-  // Two strands have come loose over the brow.
-  d = min(d, blade(p, vec3(-.18, .72, .70), vec3(-.46, .74, 1.00), vec3(-.60, .20, .78), vec3(1, 0, 0), .050, 1.6, 3., .15));
-  return vec2(min(d, blade(p, vec3(-.12, .72, .70), vec3(-.28, .80, .98), vec3(-.42, .40, .92), vec3(1, 0, 0), .035, 1.6, 2., .15)), 3.);
+  return vec2(d, 3.);
+}
+/** The circlet of the speaker: a band of brass that rises to a point over the brow, with enamel let in and one stone. The hair starts behind it. */
+vec2 circlet(vec3 p) {
+  float ax = abs(p.x), up = tiara(p), e = ell(p - vec3(0, .37, -.20), vec3(.93, 1.035, 1.175)), tall = .085 + .20 * max(0., 1. - ax * 3.6) * step(0., p.z);
+  if (abs(up) > .7 || e > .6) return vec2(max(abs(up) - .5, e - .3) + .1, 4.);
+  float low = -up - .10 - .07 * max(0., 1. - ax * 5.), high = up - tall, slab = max(low, high), d = max(abs(e) - .040, slab);
+  // Two raised rims with a sunk field between them.
+  float rim = max(abs(e) - .068, abs(slab) - .022); vec2 r = vec2(d, 9.); r = nearer(r, vec2(rim, 4.));
+  float rib = max(max(abs(e) - .060, slab), abs(fract(ax * 6.5) - .5) / 6.5 - .010); if (ax > .16) r = nearer(r, vec2(rib, 4.));
+  vec3 g = p - vec3(0, .665, .955); g.yz *= rot(-.42); float stone = max(abs(g.x) * .80 + abs(g.y) * .55, 0.) - .070; stone = max(stone * .8, abs(g.z) - .075 + .5 * (abs(g.x) + abs(g.y)));
+  r = nearer(r, vec2(stone, 10.)); return vec2(r.x * .8, r.y);
 }
 float beard(vec3 p) {
   float away = length(p - vec3(0, -.95, .55)) - 1.15; if (away > .3) return away;
@@ -145,7 +157,7 @@ vec2 sleeve(vec3 p) {
 }
 vec2 map(vec3 p) {
   vec3 h = toHead(p); vec2 r = vec2(1e9, 0.); float far = length(h - vec3(0, -.2, -.1));
-  if (far < 2.3) { r = face(h, who()); r = nearer(r, hair(h)); r = nearer(r, vec2(beard(h), 3.)); r = nearer(r, vec2(brows(h), 3.)); } else r = vec2(far - 2.0, 3.);
+  if (far < 2.3) { r = face(h, who()); r = nearer(r, hair(h)); r = nearer(r, circlet(h)); r = nearer(r, vec2(beard(h), 3.)); r = nearer(r, vec2(brows(h), 3.)); } else r = vec2(far - 2.0, 3.);
   r = nearer(r, vec2(throat(p), 1.)); r = nearer(r, robe(p)); r = nearer(r, collar(p)); r = nearer(r, shoulder(p)); r = nearer(r, halo(p)); r = nearer(r, prop(p)); r = nearer(r, hand(p));
   return nearer(r, sleeve(p));
 }

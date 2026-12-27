@@ -21,4 +21,6 @@ for name, faction in NAMES.items():
     for i, tag in enumerate(('near', 'inside', 'shine')):
         maps.paste(Image.open(f'{src}/{name}-{tag}.png').resize((600, 750), Image.LANCZOS), (0, i * 750))
     maps.convert('RGB').save(f'assets/leaders/{faction}-maps.webp', quality=88, method=6)
+    os.makedirs('assets/shell/beta', exist_ok=True)
+    plate.resize((480, 600), Image.LANCZOS).save(f'assets/shell/beta/leader-{faction}.webp', quality=74, method=6)
     print(faction, [os.path.getsize(f'assets/leaders/{faction}{t}.webp') // 1024 for t in ('', '-back', '-maps')], 'KB')

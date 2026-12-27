@@ -104,12 +104,14 @@ try {
     await page.waitForTimeout(1300);
     await shot(`result-${f}-${end}`);
   }
-  // Without a graphics card nobody asks for the figures or for the script that names them, so every script named by another is read too.
+  // Without a graphics card nobody asks for the maps of the leaders or for the script that names them, so every script named by another is read too.
   const names = new Set();
-  for (const url of scripts) for (const [name, kind] of (await (await page.request.get(url)).text()).matchAll(/[\w-]+\.(hero|js)(?=["'`?])/g)) (kind === 'js' ? scripts : names).add(new URL(`assets/${name}`, address).href);
+  for (const url of scripts) for (const [name, kind] of (await (await page.request.get(url)).text()).matchAll(/[\w-]+\.(webp|js)(?=["'`?])/g)) (kind === 'js' ? scripts : names).add(new URL(`assets/${name}`, address).href);
   for (const f of SIDES) {
-    const url = [...names].find((n) => n.includes(`/${f}-`)), answer = url ? await page.request.get(url) : null, size = answer?.ok() ? (await answer.body()).length : 0;
-    check(size > 4e5, `figure of ${f}: ${Math.round(size / 1024)} KB`);
+    for (const part of ['', '-back', '-maps']) {
+      const url = [...names].find((n) => new RegExp(`/${f}${part}-[\\w-]{8}\\.webp$`).test(n)), answer = url ? await page.request.get(url) : null, size = answer?.ok() ? (await answer.body()).length : 0;
+      check(size > 5e3, `leader of ${f}${part}: ${Math.round(size / 1024)} KB`);
+    }
   }
 } catch (e) { bad.push(`walk: ${e.message}`); await shot('stopped'); }
 await browser.close();

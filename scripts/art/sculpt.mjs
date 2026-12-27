@@ -1,5 +1,5 @@
 /**
- * First half of the portrait pipeline: node scripts/art/sculpt.mjs <figure> [width] [folder]
+ * First half of the portrait pipeline: node scripts/art/sculpt.mjs <figure>[-wide] [width] [folder]
  *
  * figures/<figure>.glsl holds a figure as distance functions, figures/<figure>.json its camera and lamps. The graphics card walks every
  * ray to the surface and writes down what a painter has to know about each point, not a finished picture: which way it faces, how
@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 const [name, wide = '800', out = 'artifacts/art/g'] = process.argv.slice(2), here = new URL('.', import.meta.url), text = (f) => readFileSync(new URL(f, here), 'utf8');
-const set = JSON.parse(text(`figures/${name}.json`)), W = Number(wide), H = Math.round(W * (set.aspect ?? 1.25));
+const [figure, frame] = name.split('-'), settings = JSON.parse(text(`figures/${figure}.json`)), set = frame ? { ...settings, ...settings[frame] } : settings, W = Number(wide), H = Math.round(W * (set.aspect ?? 1.25));
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int;
@@ -47,7 +47,7 @@ void main() {
 
 const browser = await chromium.launch({ args: ['--use-angle=' + (process.env.AW_ANGLE ?? 'gl'), '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await browser.newPage();
 page.on('console', (m) => console.log(m.text()));
-const t0 = Date.now(), code = HEAD + text('kit.glsl') + (set.with ?? []).map((f) => text(`figures/${f}.glsl`)).join('\n') + text(`figures/${name}.glsl`) + `\n#define START ${(set.start ?? 1).toFixed(2)}\n#define STEP ${(set.step ?? 0.85).toFixed(2)}\n` + MAIN;
+const t0 = Date.now(), code = HEAD + text('kit.glsl') + (set.with ?? []).map((f) => text(`figures/${f}.glsl`)).join('\n') + text(`figures/${figure}.glsl`) + `\n#define START ${(set.start ?? 1).toFixed(2)}\n#define STEP ${(set.step ?? 0.85).toFixed(2)}\n` + MAIN;
 await page.setContent('<canvas></canvas>');
 const card = await page.evaluate(async ({ code, W, H, set }) => {
   const c = document.querySelector('canvas'), g = c.getContext('webgl2', { powerPreference: 'high-performance' });

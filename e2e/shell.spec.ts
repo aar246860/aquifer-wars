@@ -3,8 +3,8 @@ import { layoutIsSound, open, shot, test, toVersus, raised } from './helpers';
 
 const GPU = !!process.env.AW_GPU;
 const SIDES = ['analyticals', 'numerics', 'agents', 'stochastics'] as const;
-/** Who stands on the stage for each side. */
-const GROUP: Record<(typeof SIDES)[number], string> = { analyticals: 'Theis 尖兵', numerics: '重裝鑽機組', agents: '黑盒代理機', stochastics: '克利金潛伏者' };
+/** Who leads each side. */
+const GROUP: Record<(typeof SIDES)[number], string> = { analyticals: '艾歐斯', numerics: '老周', agents: '零度', stochastics: '灰霧' };
 const stage = (page: Page) => page.getByTestId('stage');
 /** Plays on until one side gives up. */
 const end = (page: Page, loser: 0 | 1, seconds = 90) => page.evaluate(([who, ticks]) => { const g = window.__AW__; g.fastForward(ticks); g.sim.issue({ c: 'resign', player: who as 0 | 1 }); g.fastForward(48); }, [loser, seconds * 24]);
@@ -72,13 +72,13 @@ test('stage: the four sides by mouse and by keyboard, and nothing stays on the c
     await expect.poll(drawn).not.toBe(before);
     await shot(page, `l2-stage-${f}`);
     if (!GPU) continue;
-    const m = await page.evaluate((id) => { const s = window.__STAGE__!; return { mb: s.memory / 1e6, at: s.place(id), chosen: s.chosen }; }, f);
+    const m = await page.evaluate(() => { const s = window.__STAGE__!; return { mb: s.memory / 1e6, chosen: s.chosen }; });
     expect(m.mb).toBeGreaterThan(20);
     expect(m.mb).toBeLessThan(80);
     expect(m.chosen).toBe(f);
-    // The ring on the picture is where its name stands on the page.
-    const name = (await page.getByTestId(`faction-${f}`).boundingBox())!, box = (await stage(page).boundingBox())!;
-    expect(Math.abs(name.x + name.width / 2 - (box.x + m.at.x * box.width))).toBeLessThan(12);
+    // The panel of the chosen one is about twice as wide as the others.
+    const wide = await page.locator('.ring').evaluateAll((all) => all.map((e) => e.getBoundingClientRect().width)), on = wide[SIDES.indexOf(f)];
+    expect(on / Math.min(...wide)).toBeGreaterThan(1.9);
   }
   await page.getByTestId('faction-numerics').click();
   // On the stage the arrows go from one to the next; the button for the start keeps the focus.
@@ -96,16 +96,16 @@ test('stage: the four sides by mouse and by keyboard, and nothing stays on the c
   if (lost) await expect.poll(() => lost.evaluate((s) => s.gone)).toBe(true);
 });
 
-test('stage: a broken figure leaves the still pictures, and the match starts all the same', async ({ page }) => {
-  await page.route('**/numerics.hero*', (r) => (r.request().resourceType() === 'fetch' ? r.fulfill({ status: 200, body: 'nothing' }) : r.continue()));
+test('stage: a broken plate leaves the still pictures, and the match starts all the same', async ({ page }) => {
+  await page.route('**/numerics-maps*', (r) => (r.request().resourceType() === 'fetch' ? r.fulfill({ status: 200, body: 'nothing' }) : r.continue()));
   await open(page);
   await toVersus(page);
   await page.getByTestId('faction-numerics').click();
   await page.waitForTimeout(2500);
   await expect(stage(page)).toHaveAttribute('data-live', 'false');
   await expect(page.locator('.stage-live')).toHaveCount(0);
-  const seen = await page.locator('.stand img').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth));
-  expect(seen).toEqual([504, 504, 504, 504]);
+  const seen = await page.locator('.ring-still').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth));
+  expect(seen).toEqual([1200, 1200, 1200, 1200]);
   await shot(page, 'l1-stage-still');
   await page.getByTestId('start').click();
   await raised(page);
@@ -123,7 +123,7 @@ test('whoever is chosen answers with one recording, and only that one is fetched
   expect(asked).toEqual([]);
   await page.getByTestId('faction-numerics').click();
   expect(await said).toBeGreaterThan(1);
-  expect(asked).toEqual(['numerics/tactical-ready-1']);
+  expect(asked).toEqual(['numerics/command-ready-3']);
 });
 
 for (const f of SIDES) for (const [name, loser] of [['won', 1], ['lost', 0]] as const) test(`result, ${f} ${name}: its picture, and the water of the whole match`, async ({ page }) => {
