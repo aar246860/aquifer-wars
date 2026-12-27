@@ -83,6 +83,8 @@ export interface Mood {
   dark: Rgb; bright: Rgb;
   /** Way of the fault: an angle in the plane of the map. */
   strike: number;
+  /** Where its noise begins (a whole number), and the kind of plain, 0-1 each: damp silt, combed dust, scree. */
+  own: readonly [seed: number, silt: number, dust: number, scree: number];
 }
 
 /** Three hours of one evening. River: the last gold on an estuary. Standard: rose and violet after the sun has gone behind the hills. Fault: embers over broken badlands. */
@@ -93,7 +95,7 @@ export const MOODS: Record<MapId, Mood> = {
       rockDark: hex('#4A4648'), rock: hex('#8A7560'), rockWarm: hex('#B98A58'), crown: hex('#7B735F'), rust: hex('#7E4A2E'), bed: hex('#5A5A44'), silt: hex('#A98A58'), moss: hex('#4B5136'),
     },
     sun: [2.75, 1.72, 0.84], sky: [0.27, 0.34, 0.52], bounce: [0.32, 0.2, 0.12], deep: hex('#07303B'), shallow: hex('#2F7F7A'), mirror: hex('#8FA3BC'), glint: [2.6, 1.55, 0.62], scrub: hex('#8C7A42'),
-    dark: [0.93, 1, 1.1], bright: [1.05, 1, 0.92], strike: -0.5,
+    dark: [0.93, 1, 1.1], bright: [1.05, 1, 0.92], strike: -0.5, own: [0, 1, 0, 0],
   },
   standard: {
     ink: {
@@ -101,7 +103,7 @@ export const MOODS: Record<MapId, Mood> = {
       rockDark: hex('#46424F'), rock: hex('#7D6E74'), rockWarm: hex('#BC8471'), crown: hex('#827683'), rust: hex('#83463F'), bed: hex('#4A4C54'), silt: hex('#A67F72'), moss: hex('#46504A'),
     },
     sun: [2.5, 1.48, 1.02], sky: [0.34, 0.37, 0.52], bounce: [0.3, 0.18, 0.18], deep: hex('#0B2740'), shallow: hex('#3B7486'), mirror: hex('#B79FC0'), glint: [2.5, 1.35, 0.85], scrub: hex('#8A6E5C'),
-    dark: [0.96, 0.98, 1.08], bright: [1.06, 0.99, 0.95], strike: -0.5,
+    dark: [0.96, 0.98, 1.08], bright: [1.06, 0.99, 0.95], strike: -0.5, own: [37, 0, 1, 0],
   },
   fault: {
     ink: {
@@ -109,7 +111,7 @@ export const MOODS: Record<MapId, Mood> = {
       rockDark: hex('#4A3A3B'), rock: hex('#7E604F'), rockWarm: hex('#B0744A'), crown: hex('#7C675A'), rust: hex('#8C3F28'), bed: hex('#4C4A42'), silt: hex('#AC7A4E'), moss: hex('#4C4A34'),
     },
     sun: [2.7, 1.56, 0.84], sky: [0.29, 0.31, 0.48], bounce: [0.36, 0.17, 0.1], deep: hex('#0A2C33'), shallow: hex('#38726B'), mirror: hex('#A79CA8'), glint: [2.8, 1.3, 0.5], scrub: hex('#8E6A3A'),
-    dark: [0.96, 0.98, 1.08], bright: [1.06, 0.99, 0.91], strike: 0.62,
+    dark: [0.96, 0.98, 1.08], bright: [1.06, 0.99, 0.91], strike: 0.62, own: [83, 0, 0, 1],
   },
 };
 
@@ -126,7 +128,7 @@ export function dress(layout: Pick<MapLayout, 'terrain' | 'bridges'>, fields: Fl
   const id = (x: number, y: number): number => terrain[Math.max(0, Math.min(MAP_H - 1, y)) * MAP_W + Math.max(0, Math.min(MAP_W - 1, x))], rock = (x: number, y: number): boolean => id(x, y) === Terrain.ROCK;
   const roll = (a: number, b: number): number => a + (b - a) * rng.next();
   const at = (x: number, y: number, c: number): number => fields[(Math.max(0, Math.min(H - 1, Math.floor(y / CELL))) * W + Math.max(0, Math.min(W - 1, Math.floor(x / CELL)))) * 4 + c];
-  for (const [x, y, w, h] of bridges) set.push([(x + w / 2) * TILE, (y + h / 2) * TILE, (w / 2) * TILE + 10, (h / 2) * TILE + 2, 0, PROP.bridge, x + y, 12]);
+  bridges.forEach(([x, y, w, h], i) => set.push([(x + w / 2) * TILE, (y + h / 2) * TILE, (w / 2) * TILE + 10, (h / 2) * TILE + 2, 0, PROP.bridge, i % 2, 12]));
   // Walls of old concrete hold up some of the long southern faces, gauges stand on the rock above.
   for (let y = 1; y < MAP_H - 1; y++) for (let x = 0; x < MAP_W; x++) {
     let n = 0;
@@ -151,13 +153,13 @@ export function dress(layout: Pick<MapLayout, 'terrain' | 'bridges'>, fields: Fl
   share(5200, () => {
     const x = roll(0, MAP_W * TILE), y = roll(0, MAP_H * TILE), d = at(x, y, 0);
     // In clumps.
-    if (d < 7 || Math.sin(x * 0.021 + 3) * Math.sin(y * 0.026 + x * 0.008) < roll(-0.1, 0.8)) return null;
-    return [x, y, roll(5, 10), rng.next() * 0.98];
+    if (d < 7 || Math.sin(x * 0.021 + 3) * Math.sin(y * 0.026 + x * 0.008) < roll(0.1, 0.95)) return null;
+    return [x, y, roll(7, 13), rng.next() * 0.98];
   });
   share(16000, () => {
     const x = roll(0, MAP_W * TILE), y = roll(0, MAP_H * TILE), d = at(x, y, 3);
     if (d < 1 || d > 11 || !dry(y) || Math.sin(y * 0.023 + (x > 1024 ? 2 : 0)) < roll(0.1, 1)) return null;
-    return [x, y, roll(7, 12), 1 + rng.next() * 0.98];
+    return [x, y, roll(8, 14), 1 + rng.next() * 0.98];
   });
   // From north to south, so that near ones cover far ones.
   const order = Array.from({ length: tufts.length / 4 }, (_, i) => i).sort((a, b) => tufts[a * 4 + 1] - tufts[b * 4 + 1]);

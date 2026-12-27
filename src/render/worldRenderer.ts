@@ -25,6 +25,7 @@ import { TAG, layoutTags, type Rect } from './statusTags';
 import type { Gate } from '../engine/ground';
 import { drawFlood } from './flood';
 import { drawCrack, drawHollow, drawSink, dryness } from './subsidence';
+import { Fog } from '../map/fog';
 import { renderTerrain } from './terrain';
 import { assimilating, hotspots } from '../engine/stochastics';
 import { solverRuns } from '../engine/ultimates';
@@ -203,6 +204,8 @@ export class WorldRenderer {
     // Y-sorted sprites
     const items: { y: number; draw: () => void }[] = [];
     for (const r of sim.resources.values()) {
+      // The veil of the lit picture does not cut through things: a well is there as a whole or not at all.
+      if (stage && !view.all && ![0, 1, 2, 3].some((i) => fog.at(r.tx + (i % 2) * (r.w - 1), r.ty + (i >> 1) * (r.h - 1)) !== Fog.UNEXPLORED)) continue;
       if (!onScreen(r.x, r.y, 60) || (r.res === 'compute' && r.extractor && sim.buildings.has(r.extractor) && sim.canSee(player, sim.buildings.get(r.extractor)!))) continue;
       items.push({ y: r.y, draw: () => { if (!stage?.resource(r, sim.knownHead(player, r))) stamp(g, resourceSprite(r.res, sim.knownHead(player, r) / AQUIFER.full, r.rich), r.x, r.y); } });
     }

@@ -307,7 +307,7 @@ export class Compositor {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = bloom.length - 1; i > 0; i--) { this.use('up', bloom[i - 1], { T: bloom[i].tex[0] }, { px: [1 / bloom[i].w, 1 / bloom[i].h] }); this.full(); }
     gl.disable(gl.BLEND);
-    this.use('final', null, { T: lit.tex[0], G: bloom[0].tex[0], A: g.tex[0], E: g.tex[2], V: this.veil, Q: this.quilt }, { ...mood, view, world, wave, bend: f.bend, veil: f.veil ? 1 : 0, time: f.time });
+    this.use('final', null, { T: lit.tex[0], G: bloom[0].tex[0], A: g.tex[0], E: g.tex[2], V: this.veil, Q: this.quilt }, { ...mood, view, world, wave, river: f.river, bend: f.bend, veil: f.veil ? 1 : 0, time: f.time });
     this.full();
   }
 

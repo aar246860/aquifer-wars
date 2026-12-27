@@ -1,16 +1,22 @@
 import { MAP_H, MAP_W, TILE, Terrain, WORLD_H, WORLD_W } from '../engine/constants';
 import { Prng } from '../engine/prng';
-import type { Rect } from '../map/mapData';
-import { hexToRgb, type Vec3 } from './mesh';
+import type { MapLayout } from '../map/mapData';
+import type { Vec3 } from './mesh';
 import { drawBridge } from './river';
+import { MOODS } from './stage2/land';
 
 /**
- * Procedural strata, built like a material graph: tileable noise textures -> warped material masks
- * -> height field -> relief lighting from the top left -> ordered dithering to a reduced palette.
+ * The ground where there is no lit stage: drawn once by the processor, in the colours of the same evening as the painted one
+ * (stage2/painter.ts). Tileable noise -> warped masks of the materials -> heights -> a low sun from the left with cool shadows.
  */
 const T = 512;
-const GRAVEL = hexToRgb('#C8BEAA'), CLAY = hexToRgb('#8E7F6B'), FAULT = hexToRgb('#5C524E'), ROCK = hexToRgb('#7A7468');
-const WATER = hexToRgb('#2A6F93'), BANK = hexToRgb('#6E6250');
+/** Colours of a map from 0 to 255 as they are on a display, in the light of the plain. */
+function inks({ ink, sun, sky, shallow, deep }: (typeof MOODS)[MapLayout['id']]): Record<'walk' | 'warm' | 'clay' | 'fault' | 'rock' | 'face' | 'water' | 'depth' | 'bank', Vec3> {
+  const lit = (c: readonly number[], k: number): Vec3 => [0, 1, 2].map((i) => 255 * Math.min(1, c[i] * (sky[i] + sun[i] * k)) ** (1 / 2.2)) as Vec3;
+  return { walk: lit(ink.walk, 0.3), warm: lit(ink.walkWarm, 0.3), clay: lit(ink.clay, 0.24), fault: lit(ink.fault, 0.24), rock: lit(ink.crown, 0.52), face: lit(ink.rockWarm, 0.5), water: lit(shallow, 0.12), depth: lit(deep, 0.5), bank: lit(ink.silt, 0.1) };
+}
+/** Shadows take the colour of the sky. */
+const COOL = [0.92, 1.02, 1.2];
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
@@ -63,22 +69,8 @@ function cells(rng: Prng, n: number): { edge: Float32Array; near: Float32Array; 
   return { edge, near, id };
 }
 
-/** The ground before any light falls on it: height, colour, and how much of it is rock, for every px. */
-export interface Relief { W: number; H: number; height: Float32Array; rgb: Uint8Array; rockiness: Float32Array }
-
-/** The drawn picture and the lit one are made of the same relief, one soon after the other. */
-let last: { of: Uint8Array; seed: number; relief: Relief } | null = null;
-/** Large, so whoever needs it last lets go of it. */
-export const forgetRelief = (): void => { last = null; };
-
-export function terrainRelief({ terrain }: { terrain: Uint8Array }, seed = 4207): Relief {
-  if (last?.of === terrain && last.seed === seed) return last.relief;
-  const relief = makeRelief(terrain, seed);
-  last = { of: terrain, seed, relief };
-  return relief;
-}
-
-function makeRelief(terrain: Uint8Array, seed: number): Relief {
+export function renderTerrain({ id, terrain, bridges }: Pick<MapLayout, 'id' | 'terrain' | 'bridges'>, seed = 4207): HTMLCanvasElement {
+  const ink = inks(MOODS[id]);
   const rng = new Prng(seed);
   const broad = valueNoise(rng, 4, 4), mid = valueNoise(rng, 16, 3), fine = valueNoise(rng, 128, 2);
   const cracks = cells(rng, 14), pebbles = cells(rng, 40);
@@ -90,7 +82,6 @@ function makeRelief(terrain: Uint8Array, seed: number): Relief {
   const W = WORLD_W, H = WORLD_H;
   const height = new Float32Array(W * H);
   const rgb = new Uint8Array(W * H * 3);
-  const rockiness = new Float32Array(W * H);
 
   for (let y = 0; y < H; y++) {
     const gy = y / TILE - 0.5, ty = Math.floor(gy), fy = gy - ty;
@@ -106,55 +97,47 @@ function makeRelief(terrain: Uint8Array, seed: number): Relief {
       const fault = step(0.42, 0.58, at(Terrain.FAULT) + wob);
 
       // gravel: fine speckle and scattered pebbles
-      const peb = pebbles.id[t] > 0.72 ? step(0.34, 0.2, pebbles.near[t]) : 0;
-      let tone = 0.9 + (broad[t] - 0.5) * 0.26 + (fine[t] - 0.5) * 0.24 + peb * 0.05;
-      let h = peb * 2.2 + mid[t] * 1.5 + fine[t] * 1.1;
-      let c: Vec3 = [GRAVEL[0] * tone, GRAVEL[1] * tone, GRAVEL[2] * tone];
+      const peb = pebbles.id[t] > 0.93 ? step(0.34, 0.2, pebbles.near[t]) : 0;
+      let tone = 0.97 + (broad[t] - 0.5) * 0.3 + (fine[t] - 0.5) * 0.12 + peb * 0.04;
+      const warm = step(0.46, 0.66, broad[t2]) * 0.7;
+      let h = peb * 1.6 + mid[t] * 1.5 + fine[t] * 0.6;
+      let c = ink.walk.map((v, i) => (v + (ink.warm[i] - v) * warm) * tone) as Vec3;
 
       const blend = (to: Vec3, toneTo: number, hTo: number, k: number): void => {
         c = [c[0] + (to[0] * toneTo - c[0]) * k, c[1] + (to[1] * toneTo - c[1]) * k, c[2] + (to[2] * toneTo - c[2]) * k];
         h += (hTo - h) * k;
       };
       if (clay > 0) {
-        // slanted bedding planes
-        const band = Math.sin((x * 0.55 + y + broad[t] * 90) * 0.32) * 0.5 + 0.5;
-        tone = 0.95 + (band > 0.72 ? -0.14 : 0) + (mid[t] - 0.5) * 0.26 + (fine[t] - 0.5) * 0.08;
-        blend(CLAY, tone, (band > 0.72 ? -1.4 : 0) + mid[t] * 2, clay);
+        tone = 0.98 + (mid[t] - 0.5) * 0.22 + (fine[t] - 0.5) * 0.08;
+        blend(ink.clay, tone, mid[t] * 2 - 1, clay);
       }
       if (fault > 0) {
         const crack = step(0.09, 0.0, cracks.edge[t]);
         tone = 0.92 + (cracks.id[t] - 0.5) * 0.36 + (fine[t2] - 0.5) * 0.2 - crack * 0.5;
         const slab = cracks.id[t] * 5 - crack * 6;
-        blend(FAULT, tone, slab + mid[t] * 2, fault);
-        // faint survey hatching marks the danger zone
-        if ((x + y) % 56 < 6 && fault > 0.9) { c[0] += 34; c[1] += 14; }
+        blend(ink.fault, tone, slab + mid[t] * 2, fault);
       }
       if (rock > 0) {
-        const crack = step(0.07, 0.0, cracks.edge[t2]);
-        tone = 1.02 + (cracks.id[t2] - 0.5) * 0.24 + (fine[t] - 0.5) * 0.16 - crack * 0.34;
-        blend(ROCK, tone, 20 + cracks.id[t2] * 7 + mid[t] * 5 - crack * 4, rock);
+        // A face to the south, in layers, and a worn crown.
+        const face = 1 - step(0.5, 0.62, mask(Terrain.ROCK, tx, ty + 1) * (1 - fx) * (1 - fy) + mask(Terrain.ROCK, tx + 1, ty + 1) * fx * (1 - fy) + mask(Terrain.ROCK, tx, ty + 2) * (1 - fx) * fy + mask(Terrain.ROCK, tx + 1, ty + 2) * fx * fy + wob * 0.42), band = Math.sin((y + mid[t] * 14) * 0.7) * 0.5 + 0.5;
+        tone = (1 + (broad[t2] - 0.5) * 0.3 + (fine[t] - 0.5) * 0.12) * (1 - face * (0.3 + 0.2 * band));
+        blend(ink.rock.map((v, i) => v + (ink.face[i] - v) * face) as Vec3, tone, 20 + mid[t] * 7 - face * 7, rock);
       }
       if (wet) {
         // The river runs on below its bridges. The bank stays close to the tiles that really block.
         const depth = at(Terrain.WATER) + at(Terrain.BRIDGE) + (fine[t] - 0.5) * 0.16;
-        blend(BANK, 0.9 + (fine[t] - 0.5) * 0.3, -2, step(0.2, 0.4, depth));
-        const ripple = Math.sin((y * 0.5 + mid[t] * 60 + broad[t2] * 40) * 0.35);
-        blend(WATER, 1.22 - step(0.5, 1, depth) * 0.3 + (ripple > 0.8 ? 0.12 : 0) + (mid[t2] - 0.5) * 0.2, -14, step(0.44, 0.52, depth));
+        blend(ink.bank, 0.62 + (fine[t] - 0.5) * 0.2, -2, step(0.2, 0.4, depth));
+        const ripple = Math.sin((y * 0.9 + mid[t] * 26 + broad[t2] * 40) * 0.35), k = step(0.5, 0.95, depth);
+        blend(ink.water.map((v, i) => v + (ink.depth[i] - v) * k) as Vec3, 1 + (ripple > 0.8 ? 0.22 : 0) + (mid[t2] - 0.5) * 0.2, -14, step(0.44, 0.52, depth));
       }
       const o = y * W + x;
       height[o] = h;
-      rockiness[o] = rock;
       rgb[o * 3] = Math.max(0, Math.min(255, c[0]));
       rgb[o * 3 + 1] = Math.max(0, Math.min(255, c[1]));
       rgb[o * 3 + 2] = Math.max(0, Math.min(255, c[2]));
     }
   }
 
-  return { W, H, height, rgb, rockiness };
-}
-
-export function renderTerrain(layout: { terrain: Uint8Array; bridges: readonly Rect[] }, seed = 4207): HTMLCanvasElement {
-  const { terrain, bridges } = layout, { W, H, height, rgb, rockiness } = terrainRelief(layout, seed);
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -167,11 +150,12 @@ export function renderTerrain(layout: { terrain: Uint8Array; bridges: readonly R
       const slope = hAt(x + 1, y + 1) - hAt(x - 1, y - 1);
       let light = 1 + Math.max(-0.42, Math.min(0.34, slope * 0.055));
       const h = height[o];
+      let shade = 0;
       for (let s = 1; s <= 4; s++) {
-        if (hAt(x - s * 5, y - s * 4) - h > s * 3.6 + 2.5) { light *= 0.6; break; }
+        if (hAt(x - s * 5, y - s * 4) - h > s * 3.6 + 2.5) { light *= 0.5; shade = 1; break; }
       }
-      const d = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 10;
-      for (let k = 0; k < 3; k++) img.data[o * 4 + k] = Math.round((rgb[o * 3 + k] * light + d) / 10) * 10;
+      const d = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 5;
+      for (let k = 0; k < 3; k++) img.data[o * 4 + k] = Math.round((rgb[o * 3 + k] * light * (shade ? COOL[k] : 1) + d) / 5) * 5;
       img.data[o * 4 + 3] = 255;
     }
   }
@@ -179,14 +163,5 @@ export function renderTerrain(layout: { terrain: Uint8Array; bridges: readonly R
 
   for (const b of bridges) drawBridge(g, b);
 
-  // Survey crosses every 8 tiles, as on a site plan.
-  g.fillStyle = 'rgba(13,16,19,0.22)';
-  for (let y = 8; y < MAP_H; y += 8) {
-    for (let x = 8; x < MAP_W; x += 8) {
-      if (rockiness[y * TILE * W + x * TILE] > 0.3 || terrain[y * MAP_W + x] >= Terrain.WATER) continue;
-      g.fillRect(x * TILE - 5, y * TILE, 11, 1);
-      g.fillRect(x * TILE, y * TILE - 5, 1, 11);
-    }
-  }
   return canvas;
 }

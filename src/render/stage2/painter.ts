@@ -18,32 +18,44 @@ export const LOW = [-0.76, -0.4, 0.51] as const;
 const PEAK = 56;
 export const TALL = 85;
 
-const COMMON = `${HEAD}uniform vec2 world; ${NOISE}
+/** `own`: every map has noise of its own, and a kind of plain: damp silt, dust that the wind has combed, or scree (0-1 each). */
+const COMMON = `${HEAD}uniform vec2 world; uniform vec4 own; ${NOISE}
+float noiseOwn(vec2 p) { return noise(p + own.x); }
+float fbmOwn(vec2 p) { return fbm(p + own.x); }
+float hashOwn(vec2 p) { return hash(p + own.x); }
+#define noise noiseOwn
+#define fbm fbmOwn
+#define hash hashOwn
+/** Noise with straight flanks: what it bends gets corners, as broken stone has. */
+float kink(vec2 p) { vec2 i = floor(p), f = p - i; return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+/** Way to the next split in a net of dry mud. */
+float net(vec2 p) { vec2 i = floor(p), f = p - i; float a = 9., b = 9.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(x, y), o = g + .15 + .7 * vec2(hash(i + g + 3.), hash(i + g + 41.)) - f; float d = length(o); if (d < a) { b = a; a = d; } else b = min(b, d); } return b - a; }
 vec2 bump(vec2 p) { return vec2(noise(p), noise(p + 57.3)) - .5; }
 vec2 roll(vec2 p) { return vec2(fbm(p), fbm(p + 31.7)) - .47; }
 `;
 
 const HEIGHT_FS = `${COMMON}in vec2 t; layout(location=0) out vec4 oH; layout(location=1) out vec4 oK; uniform sampler2D F; uniform vec2 strike;
 /** Long, nearly straight splits across the beds, each with an end. */
-float joints(vec2 w) { float x = w.x / 47. + (noise(w * .03) - .5) * .5, i = floor(x), own = hash(vec2(i, 17.)), at = abs(fract(x) - .5 - (own - .5) * .5) * 47.; return smoothstep(1.7, .3, at) * smoothstep(.50, .66, noise(vec2(w.y * .021 + own * 40., i * 3.1))) * step(.35, own); }
+float joints(vec2 w) { float x = w.x / 47. + (kink(w * .045) - .5) * .55, i = floor(x), own = hash(vec2(i, 17.)), at = abs(fract(x) - .5 - (own - .5) * .5) * 47.; return smoothstep(.7 + 1.5 * kink(w * .09), .2, at) * smoothstep(.50, .66, noise(vec2(w.y * .021 + own * 40., i * 3.1))) * step(.35, own); }
 vec4 field(vec2 p) { return texture(F, p / world); }
 void main() {
   vec2 p = t * world, far = roll(p * .017), near = bump(p * .075), tiny = bump(p * .21);
   float h = (fbm(p * .012) - .47) * 7. + (noise(p * .11) - .5) * .9, crack = 0., pool = -64.;
-  // Clay has sunk a little, in steps like the shores of a pond that went dry.
+  // Clay has sunk a little.
   vec4 soft = field(p + far * 46. + near * 9.); float dc = soft.y, kc = smoothstep(-9., 9., dc + (noise(p * .045) - .5) * 18. + (noise(p * .16) - .5) * 5.);
-  float ring = dc / 17. + (noise(p * .02) - .5) * 1.2, rung = floor(ring) + smoothstep(.0, .22, fract(ring));
-  h = mix(h, h * .5 - 1. - min(rung, 5.) * .42, kc);
+  h = mix(h, h * .55 - 2.4 * smoothstep(0., 26., dc), kc);
+  // Dust lies in long low waves where the wind has combed it.
+  h += (noise(vec2(p.x * .010 + p.y * .003, p.y * .105 - p.x * .034) + far * 1.5) - .5) * 1.5 * own.z * (1. - kc);
   // The fault: long blocks that have slipped against each other and lean the same way.
   float df = soft.z, kf = smoothstep(-5., 7., df + (noise(p * .038) - .5) * 30. + (noise(p * .13) - .5) * 5.);
   if (kf > .001) {
-    vec2 c = vec2(-strike.y, strike.x), q = p + roll(p * .009 + 5.) * 90. + near * 6.; float v = dot(q, strike), u = dot(q, c), part = floor(v / 210. + .5 * hash(vec2(floor(u / 92.), 3.))); u += hash(vec2(part, 7.)) * 60.;
-    float s = fract(u / 92.), deep = smoothstep(.075, .0, s) + smoothstep(.985, 1., s), side = abs(fract(v / 210. + .5 * hash(vec2(floor(dot(q, c) / 92.), 3.))) - .5) * 210., split = smoothstep(101.5, 104.5, side);
-    float fine = smoothstep(.035, .0, abs(noise(q * vec2(.045, .05) + 9.) - .5)) * smoothstep(.45, .7, noise(p * .021 + 3.));
-    crack = max(max(deep * smoothstep(.2, .5, noise(vec2(v * .02, floor(u / 92.)))), split * .8), fine * .5) * kf;
-    float block = mix(-6., 6.5, s) + (hash(vec2(floor(u / 92.), part)) - .5) * 3.; h = mix(h, block + h * .4, kf) - crack * 4.5;
+    vec2 c = vec2(-strike.y, strike.x), q = p + (vec2(kink(p * .017 + 5.), kink(p * .017 + 45.)) - .5) * 66. + (vec2(kink(p * .06), kink(p * .06 + 9.)) - .5) * 11. + (vec2(kink(p * .115 + 3.), kink(p * .115 + 19.)) - .5) * 5.; float v = dot(q, strike), u = dot(q, c), part = floor(v / 210. + .5 * hash(vec2(floor(u / 92.), 3.))); u += hash(vec2(part, 7.)) * 60.;
+    float s = fract(u / 92.), line = floor(u / 92.), here = .16 + .95 * smoothstep(.42, .62, noise(vec2(v * .0058 + line * 7.3, line * 3.1))), next = .16 + .95 * smoothstep(.42, .62, noise(vec2(v * .0058 + (line + 1.) * 7.3, (line + 1.) * 3.1))), chip = .35 + .8 * kink(q * .10), deep = smoothstep(.052 * chip, .0, s) * here + smoothstep(1. - .034 * chip, 1., s) * next, side = abs(fract(v / 210. + .5 * hash(vec2(floor(dot(q, c) / 92.), 3.))) - .5) * 210., split = smoothstep(101.5, 104.5, side);
+    float fine = max(joints(vec2(v * 1.25 + hash(vec2(part, 5.)) * 80., u)), joints(vec2(u * 1.6 + 30., v)) * .8);
+    crack = max(max(deep, split * .42 * smoothstep(.3, .6, noise(q * .03))), fine * .30) * kf;
+    float block = mix(mix(-6., 6.5, s) * here, -6. * next, smoothstep(1. - .10 * chip, 1., s)); h = mix(h, block + h * .4, kf) - crack * (.8 + 3.4 * smoothstep(.35, .7, kink(q * .055 + 20.)));
     // Water stands where the blocks are lowest.
-    pool = min(min((.30 + (noise(q * .035) - .5) * .22 - s) * 92., (fbm(vec2(v * .0105, floor(u / 92.) * 3.7) + 2.) - .545) * 260.), (df - 14.) * .8); h = mix(h, min(h, -5.), smoothstep(-7., 0., pool)); crack *= 1. - .8 * smoothstep(-4., 2., pool);
+    pool = min(min((.27 + (noise(p * .035) - .5) * .30 - s) * 92., (fbm(vec2(v * .0105, floor(u / 92.) * 3.7) + 2.) - .545) * 260.), min((df - 14.) * .8, s * 92. - 3.)); h = mix(h, min(h, -5.), smoothstep(-7., 0., pool)); crack *= 1. - .8 * smoothstep(-4., 2., pool);
   }
   // The river has cut its bed into the plain.
   vec2 w = p + far * 20. + near * 5. + tiny * 2.; float dw = field(w).w; float cut_ = dw + (noise(p * .06 + 12.) - .5) * 9.; h -= 4.2 * smoothstep(-13., mix(-9.5, 1., smoothstep(.35, .65, noise(p * .021 + 6.))), cut_) * (1. - kf) * step(-60., dw) + 2.6 * smoothstep(-24., 4., dw) + 13. * smoothstep(0., 46., dw);
@@ -63,31 +75,47 @@ void main() {
 
 const PROP_VS = `${HEAD}layout(location=0) in vec2 q; layout(location=1) in vec4 at; layout(location=2) in vec4 how; uniform vec2 world; out vec2 l, p; flat out vec4 s, k;
 void main() { l = (q * 2. - 1.) * (at.zw + 3.); float c = cos(how.x), n = sin(how.x); p = at.xy + vec2(c * l.x - n * l.y, n * l.x + c * l.y); s = at; k = how; gl_Position = vec4(p / world * 2. - 1., 0., 1.); }`;
-const PROP_FS = `${HEAD}in vec2 l, p; flat in vec4 s, k; layout(location=0) out vec4 o; uniform float paint; ${NOISE}
+const PROP_FS = `${HEAD}in vec2 l, p; flat in vec4 s, k; layout(location=0) out vec4 o; uniform float paint; uniform vec3 dirt; ${NOISE}
 float box(vec2 q, vec2 b) { vec2 d = abs(q) - b; return max(d.x, d.y); }
 void main() {
   vec2 b = s.zw; float kind = k.y, seed = k.z, high = k.w, h = 0., grit = noise(p * .9), blot = noise(p * .11 + seed); vec3 c = vec3(.1);
   if (kind < .5) {
-    // Bridge: planks across the way, iron beams with rivets, stone at both ends.
-    float e = b.y - abs(l.y), end = b.x - abs(l.x); if (min(e, end) < 0.) discard;
-    float n = floor(l.x / 10.5), f = fract(l.x / 10.5) * 10.5, own = hash(vec2(n, seed));
-    if (e < 8.) { h = high + 5. * sqrt(max(0., 1. - pow(e / 4. - 1., 2.))) + 1.; float rivet = smoothstep(2.2, 1.2, length(vec2(mod(l.x, 22.) - 11., e - 4.))); h += rivet * 1.5; c = mix(vec3(.080, .078, .080), vec3(.135, .070, .042), smoothstep(.40, .9, blot + grit * .3)); }
-    else if (end < 11.) { float m = floor((l.y + sign(l.x) * 5.) / 13.), y = abs(fract((l.y + sign(l.x) * 5.) / 13.) - .5) * 13.; h = high + 1. - smoothstep(5.2, 6.4, y) * 1.2; c = vec3(.14, .125, .115) * (.7 + .5 * hash(vec2(m, seed + 3.))) * (.8 + .4 * grit); }
-    else { float gap = smoothstep(.9, .3, min(f, 10.5 - f)); h = high - gap * 6. + own * 1.4; float grain = noise(vec2(l.x * .9, l.y * .06 + own * 40.)); c = mix(vec3(.105, .078, .062), vec3(.17, .128, .1), own) * (.72 + .5 * grain) * (1. - .85 * gap); c = mix(c, vec3(.075, .085, .06), smoothstep(.6, .85, blot) * .5); }
+    // Bridge: heads of old masonry, half buried; between them planks on iron beams, or, on the second one, slabs of concrete with plates over the worst holes.
+    float e = b.y - abs(l.y), end = b.x - abs(l.x), rag = noise(l * .10 + seed * 9.), dust = smoothstep(30., 2., end + (rag - .5) * 26.); if (end < rag * 9. - 1. || e < -2.5) discard;
+    float track = smoothstep(.80, .25, abs(l.y) / b.y + (noise(l * .05 + 3.) - .5) * .35);
+    if (end < 17. + 3. * step(.5, rag)) {
+      vec2 g = vec2(9.5, 14.); float row = floor((b.x - abs(l.x)) / g.x); vec2 q = vec2(end, l.y + row * 6. + 200.), i = floor(q / g), f = (.5 - abs(fract(q / g) - .5)) * g; float m = hash(i + seed * 5. + sign(l.x) * 3.); if (e < m * 3. - 2.) discard;
+      float seam = smoothstep(1.7, .3, min(f.x, f.y)); h = high - 1. + m * 1.4 - seam * 1.6; c = mix(vec3(.105, .098, .095), vec3(.165, .145, .122), m) * (.7 + .5 * grit) * (1. - .45 * seam);
+    } else if (seed > .5) {
+      float n = floor((l.x + 300.) / 47.), f = mod(l.x + 300., 47.), m = hash(vec2(n, 4.)), chip = noise(l * .16 + 20.) * 5.; if (e < chip - 3.) discard;
+      float seam = smoothstep(1.8, .5, min(f, 47. - f)), split = smoothstep(1.5, .3, abs(l.y - (hash(vec2(n, 21.)) - .5) * b.y * 1.3 - (noise(vec2(l.x * .13, n * 5.)) - .5) * 22. - (noise(vec2(l.x * .5, n)) - .5) * 5.)) * step(.35, hash(vec2(n, 33.))) * smoothstep(.25, .5, noise(vec2(l.x * .09, n + 60.))); h = high + (m - .5) * 1.4 - seam * 1.6 - split * .3 - smoothstep(4., 0., e - chip * .5) * 3.;
+      c = vec3(.128, .122, .118) * (.78 + .3 * m + .25 * (grit - .5) + .3 * (blot - .5)) * (1. - .6 * seam) * (1. - .45 * split);
+      vec2 y = vec2(f - 23.5, l.y - (m - .5) * b.y); float lie = (m - .75) * 1.1; y = vec2(y.x * cos(lie) - y.y * sin(lie), y.x * sin(lie) + y.y * cos(lie)) + (grit - .5) * 1.2; if (m > .55 && abs(y.x) < 15. && abs(y.y) < 13.) { h = high + 1.6; float rim = smoothstep(1.6, .4, min(15. - abs(y.x), 13. - abs(y.y))); c = mix(vec3(.080, .074, .072), vec3(.115, .070, .050), blot) * (.75 + .4 * grit) * (1. + .3 * rim); }
+    } else {
+      float x = (l.x + 300.) / 11.5, n = floor(x), lo = (hash(vec2(n, 1.)) - .5) * .4, hi = 1. + (hash(vec2(n + 1., 1.)) - .5) * .4, f = x - n; if (f < lo) { n -= 1.; f += 1.; lo = (hash(vec2(n, 1.)) - .5) * .4; hi = 1. + (hash(vec2(n + 1., 1.)) - .5) * .4; } else if (f > hi) { n += 1.; f -= 1.; lo = (hash(vec2(n, 1.)) - .5) * .4; hi = 1. + (hash(vec2(n + 1., 1.)) - .5) * .4; }
+      float m = hash(vec2(n, 6.)), gap = smoothstep(.085, .02, min(f - lo, hi - f)); if (e < m * 5. - 2.5) discard;
+      h = high + (m - .5) * .8 - gap * 1.0; float grain = noise(vec2(l.x * .8, l.y * .05 + m * 40.)); c = mix(vec3(.098, .082, .070), vec3(.138, .112, .091), m) * (.78 + .4 * grain) * (1. - .42 * gap); c = mix(c, vec3(.075, .080, .062), smoothstep(.55, .85, blot) * .45);
+      float away_ = step(.86, m) * smoothstep(1.5, 0., abs(l.y - (hash(vec2(n, 8.)) - .5) * b.y) - 13. - 6. * grit); if (away_ > 0. && track < .75) { h -= 7. * away_; c = mix(c, vec3(.012, .016, .020), away_ * .9); }
+      float rail = abs(e - 6.); if (rail < 3.) { h = high + 1. + 2.6 * sqrt(max(0., 1. - rail * rail / 9.)); c = mix(vec3(.070, .068, .070), vec3(.125, .066, .040), smoothstep(.35, .85, blot + grit * .3)); }
+    }
+    c = mix(c, dirt * (.85 + .3 * grit), clamp(dust * .92 + track * .22, 0., .95)); h = mix(h, 3., dust * smoothstep(16., 0., end));
   } else if (kind < 1.5) {
     // Dyke of dressed stone: courses of blocks, the outer ones gone.
     vec2 g = vec2(17., 9.); float row = floor((l.y + b.y) / g.y); vec2 q = vec2(l.x + b.x + row * 8.5, l.y + b.y), i = floor(q / g), f = abs(fract(q / g) - .5) * g; float own = hash(i + seed), out_ = (l.x * sign(k.x + .0001) + b.x) / (2. * b.x);
     if (box(l, b) > (noise(p * .3) - .5) * 3. || own < .12 + .3 * smoothstep(.55, 1., abs(l.x) / b.x)) discard;
-    float seam = smoothstep(1.6, .4, min(g.x * .5 - f.x, g.y * .5 - f.y)); h = high * (.55 + .6 * own) - seam * 4.; c = mix(vec3(.15, .145, .15), vec3(.24, .19, .14), own) * (.6 + .6 * grit) * (1. - .7 * seam); c = mix(c, vec3(.05, .07, .045), smoothstep(.45, .7, blot) * .65);
+    float seam = smoothstep(1.6, .4, min(g.x * .5 - f.x, g.y * .5 - f.y)); float sink = smoothstep(.35, 1.05, out_ + (own - .5) * .5); h = high * (.55 + .6 * own) * (1. - .85 * sink) - seam * 3.; c = mix(vec3(.13, .125, .125), vec3(.20, .165, .125), own) * (.65 + .5 * grit) * (1. - .6 * seam); c = mix(c, vec3(.040, .060, .042), smoothstep(.40, .7, blot + sink * .3) * .7); c *= mix(.42, 1., smoothstep(1., 5.5, h)); c = mix(c, vec3(.012, .045, .048), sink * .75);
   } else if (kind < 2.5) {
     // Wall of old concrete, cast in panels, its crown broken away.
-    if (box(l, b) > 0.) discard;
-    float n = floor((l.x + b.x) / 26.), f = mod(l.x + b.x, 26.), bite = noise(vec2(l.x * .045, seed)) * .75 + noise(vec2(l.x * .16, seed + 5.)) * .25; h = high * mix(1., .62, smoothstep(.55, .72, bite)) - smoothstep(1.1, .3, min(f, 26. - f)) * 3.;
+    if (box(l, b) > (noise(vec2(l.x * .13, seed + 3.)) - .55) * 9. * step(0., l.y) - (noise(vec2(l.y * .3, seed)) * 7. * smoothstep(12., 2., b.x - abs(l.x)))) discard;
+    float n = floor((l.x + b.x) / 26.), f = mod(l.x + b.x, 26.), bite = noise(vec2(l.x * .045, seed)) * .75 + noise(vec2(l.x * .16, seed + 5.)) * .25; h = high * mix(1., .30, smoothstep(.52, .60, bite) * (.4 + .6 * noise(vec2(l.x * .35, seed + 9.)))) * smoothstep(0., 9., b.x - abs(l.x) + 3.) - smoothstep(1.1, .3, min(f, 26. - f)) * 3.;
     c = vec3(.23, .215, .205) * (.72 + .3 * hash(vec2(n, seed)) + .2 * grit); c = mix(c, vec3(.2, .085, .04), smoothstep(.62, .8, noise(vec2(l.x * .22, seed + 11.))) * .7);
   } else if (kind < 3.5) {
     // Housing of a gauge that nobody reads any more: a pad, a rusted casing, a cap with a hinge.
     float r = length(l); if (box(l, b * .95) > 0.) discard; h = 2.5; c = vec3(.2, .19, .18) * (.7 + .4 * grit);
-    if (r < 5.6) { h = high; c = mix(vec3(.24, .09, .035), vec3(.11, .12, .13), smoothstep(.4, .7, blot + grit * .25)); if (r > 4.3) c *= .55; if (r < 1.6) { h += 2.; c = vec3(.4, .27, .08); } }
+    if (fract(seed * 7.3) > .55) {
+      // A hut of sheet iron with its lid open.
+      vec2 y = abs(l) - vec2(6.5, 5.); if (max(y.x, y.y) < 0.) { h = high * .55 + l.x * .35; c = mix(vec3(.16, .085, .05), vec3(.10, .115, .12), smoothstep(.35, .7, blot + grit * .25)) * (.8 + .3 * step(.5, fract(l.x * .28))); if (l.y < -2. && abs(l.x) < 4.) { h += 5.; c *= 1.25; } }
+    } else if (r < 5.6) { h = high; c = mix(vec3(.24, .09, .035), vec3(.11, .12, .13), smoothstep(.4, .7, blot + grit * .25)); if (r > 4.3) c *= .55; if (r < 1.6) { h += 2.; c = vec3(.4, .27, .08); } }
   } else {
     // A length of pipe, eaten through.
     if (box(l, b) > 0. || noise(vec2(l.x * .08, seed)) < .22) discard; float j = abs(mod(l.x, 18.) - 9.); h = (j < 1.6 ? 1.5 : 0.) + high * sqrt(max(0., 1. - pow(l.y / b.y, 2.))); c = mix(vec3(.23, .085, .035), vec3(.1, .095, .1), smoothstep(.35, .7, blot + grit * .3));
@@ -107,7 +135,7 @@ vec2 dab(vec2 p, vec2 s, float a, float seed, out float id, out float across) {
   }
   return (best * s) * m;
 }
-float tone(vec2 p) { return fbm(p * .0085 + 3.) * .62 + fbm(p * .031 + 40.) * .38; }
+float tone(vec2 p) { return fbm(p * vec2(.0085, mix(.0085, .015, own.z)) + 3.) * .62 + fbm(p * .031 + 40.) * .38; }
 void look(vec2 e, out vec4 oA, out vec4 oB) {
   vec2 p = e; float h = high(e), reach = ${(PEAK * 0.7002).toFixed(2)};
   // The first thing in the way of the eye, from the front to the back.
@@ -123,22 +151,27 @@ void look(vec2 e, out vec4 oA, out vec4 oB) {
   shut = shut / 8.; float ridge = smoothstep(4., 14., open) * smoothstep(12., 26., h);
 
   // --- the plain: three values, close together, in broad strokes
-  float id, ac, id2, ac2; vec2 m = dab(e, vec2(61., 19.), -.32, 1., id, ac), m2 = dab(e, vec2(21., 7.5), -.18, 5., id2, ac2);
+  float id, ac, id2, ac2; vec2 m = dab(e, mix(mix(vec2(61., 19.), vec2(96., 15.), own.z), vec2(34., 21.), own.w), mix(mix(-.32, .30, own.z), -.62, own.w), 1., id, ac), m2 = dab(e, vec2(21., 7.5), -.18, 5., id2, ac2);
   float v = mix(tone(e), mix(tone(m), tone(m2), .5), .62) + (id2 - .5) * .03, fine = noise(e * .8), grain = hash(floor(e * size));
-  vec3 c = mix(walkDark, walk, smoothstep(.34, .50, v)); c = mix(c, walkWarm, smoothstep(.50, .68, v) * .75);
+  vec3 c = mix(mix(walkDark, walk, .38), walk, smoothstep(.32, .52, v)); c = mix(c, walkWarm, smoothstep(.50, .68, v) * .75);
   c = mix(c, moss, smoothstep(.56, .72, fbm(m2 * .014 + 80.)) * .35); c *= 1. + (id - .5) * .05 + ac * .02 + (fine - .5) * .09;
+  // Silt: flats that were wet not long ago, darker and a little greener.
+  if (own.y > 0.) { float f = fbm(p * .0066 + 70.) + (noise(p * .05) - .5) * .05, near_ = smoothstep(-190., -30., water); c = mix(c, c * vec3(.70, .80, .84), own.y * max(smoothstep(.51, .57, f) * .8, near_ * .55)); }
+  // Scree: small broken stones, thick in some places and none in others.
+  if (own.w > 0.) { float where = smoothstep(.47, .62, fbm(p * .010 + 33.)) * (1. - k.b) * (1. - k.g); for (int j = 0; j < 2; j++) { vec2 u = e / (j == 0 ? 7. : 4.6) + float(j) * 17., i = floor(u); float z = hash(i + 11.); if (z < where * .62) { vec2 o = u - i - .25 - .5 * vec2(hash(i + 5.), hash(i + 8.)); float a = z * 40., d = max(abs(cos(a) * o.x + sin(a) * o.y) * 1.2, abs(cos(a) * o.y - sin(a) * o.x) * 1.9), top = smoothstep(.34, .22, d); c = mix(c, c * .72, smoothstep(.50, .30, d)); c = mix(c, mix(walk, rock, .35) * (.8 + .5 * hash(i + 2.)), top * .75); } } }
   // A few pebbles, never as large as anything that moves.
-  vec2 pc = floor(e / 13.), po = pc + .2 + .6 * vec2(hash(pc + 4.), hash(pc + 9.)); float pr = hash(pc + 21.), pd = length((e / 13. - po) * vec2(1., 1.35)) * 13.; if (pr > mix(1.02, .74, smoothstep(.52, .74, fbm(e * .011 + 90.))) && k.r < .2) { float r = 1. + 1.5 * fract(pr * 17.) * fract(pr * 17.); c = mix(c, c * .55, smoothstep(r + 1.4, r - .3, length((e / 13. - po) * 13. - vec2(.9, 1.)))); c = mix(c, mix(walk, rock, fract(pr * 31.) * .6), smoothstep(r + .4, r - .4, pd)); }
+  vec2 pc = floor(e / 13.), po = pc + .2 + .6 * vec2(hash(pc + 4.), hash(pc + 9.)); float pr = hash(pc + 21.), pd = length((e / 13. - po) * vec2(1., 1.35)) * 13.; if (pr > mix(1.02, .74 + .12 * own.z, smoothstep(.52, .74, fbm(e * .011 + 90.))) && k.r < .2) { float r = 1. + 1.5 * fract(pr * 17.) * fract(pr * 17.); c = mix(c, c * .55, smoothstep(r + 1.4, r - .3, length((e / 13. - po) * 13. - vec2(.9, 1.)))); c = mix(c, mix(walk, rock, fract(pr * 31.) * .6), smoothstep(r + .4, r - .4, pd)); }
 
   // --- clay: damp and dark towards the middle, old shores around it
   if (k.g > .002) {
     float dc = texture(F, p / world).g + (noise(p * .02) - .5) * 26., q = fbm(m2 * .022 + 7.); vec3 y = mix(clay, clayDark, clamp(smoothstep(4., 74., dc) * .75 + (q - .5) * .9, 0., 1.)) * (1. + (id2 - .5) * .10 + ac2 * .04 + (fine - .5) * .06);
-    float ring = dc / 17. + (noise(p * .02) - .5) * 1.2, r = fract(ring), salt = smoothstep(.0, .1, r) * smoothstep(.34, .1, r) * smoothstep(.3, .7, noise(p * .05 + 3.)); y = mix(y, mix(y, walkWarm, .5) * 1.10, salt * .34 * smoothstep(6., .0, ring)); y *= 1. - .22 * smoothstep(.12, .0, r) * smoothstep(7., 1., ring);
+    // Dry mud: a fine net of splits, only here and there, and a pale crust along the rim.
+    float where = smoothstep(.44, .62, fbm(p * .013 + 51.)) * smoothstep(6., 30., dc), d = net((p + (vec2(kink(p * .11), kink(p * .11 + 7.)) - .5) * 6.) / 19.); y *= 1. - .30 * smoothstep(.10, .02, d) * where; y *= 1. + .10 * smoothstep(.12, .3, d) * where; y = mix(y, mix(y, walkWarm, .6) * 1.06, smoothstep(26., 2., dc) * .30 * noise(p * .06 + 3.));
     c = mix(c, y, k.g * smoothstep(-.15, .25, k.g - .55 + (q - .3) * 1.1 + (id2 - .5) * .25 + smoothstep(0., 34., dc) * .7));
   }
   // --- fault: grey blocks, dark joints with rust along them
   if (k.b > .002) {
-    vec3 y = mix(faultDark, fault, smoothstep(.3, .62, fbm(m2 * .017 + 13.) + (h + 2.) * .018)) * (1. + (id2 - .5) * .13 + ac2 * .05 + (fine - .5) * .1); y = mix(y, rust, smoothstep(.58, .8, fbm(p * .019 + 60.)) * .16); y = mix(y, faultDark * .35, k.a * .9); c = mix(c, y, k.b);
+    vec3 y = mix(faultDark, fault, smoothstep(.3, .62, fbm(m2 * .017 + 13.) + (h + 2.) * .012)) * (1. + (id2 - .5) * .08 + ac2 * .03 + (fine - .5) * .1); y = mix(y, rust, smoothstep(.58, .8, fbm(p * .019 + 60.)) * .16); y = mix(y, faultDark * .42, k.a * .85); c = mix(c, y, k.b);
   }
   // --- rock: layers one above the other, streaks of rain down the face, a worn crown
   if (k.r > .002) {
@@ -153,16 +186,18 @@ void look(vec2 e, out vec4 oA, out vec4 oB) {
 
   // --- the shore: every place where the water has stood is darker, the lowest the most
   if (water > -62.) {
-    float wob = water + (noise(p * .045) - .5) * 9., damp = smoothstep(-34., -2., wob), l = fract(wob / 9.); vec3 y = mix(c, silt * .62, smoothstep(-24., -12., wob) * .30 * (.4 + .7 * noise(p * .06 + 4.))); y *= mix(1., .36, smoothstep(-19., -3., wob)); y *= 1. - .16 * smoothstep(.18, .0, l) * damp * step(wob, -2.);
-    vec3 under = mix(mix(silt, bed, .45) * .66, bed * .9, smoothstep(2., 26., wob + (id2 - .5) * 9.)) * (.8 + .35 * noise(p * .13) + .2 * (id2 - .5)); c = mix(y, under, smoothstep(-2., 2.5, water));
+    float wob = water + (noise(p * .045) - .5) * 9., damp = smoothstep(-34., -2., wob), l = fract(wob / 9.); vec3 y = mix(c, silt * .62, (1. - .75 * k.b) * smoothstep(-24., -12., wob) * .30 * (.4 + .7 * noise(p * .06 + 4.))); y *= mix(1., .36, smoothstep(-19., -3., wob)); y *= 1. - .16 * smoothstep(.18, .0, l) * damp * step(wob, -2.);
+    vec3 under = mix(mix(silt, bed, .45 + .4 * k.b) * mix(.66, .42, k.b), bed * .9, smoothstep(2., 26., wob + (id2 - .5) * 9.)) * (.8 + .35 * noise(p * .13) + .2 * (id2 - .5)); c = mix(y, under, smoothstep(-2., 2.5, water));
   }
+  // Where a block broke off its edge is in chips: some of them face the sun, most do not.
+  float torn = k.b * smoothstep(.10, .45, steep); c = mix(c, faultDark * mix(.55, 1.25, smoothstep(.40, .62, kink(p * .052 + 70.) * .7 + noise(p * .3) * .3)), torn * .85);
   c *= 1. / (1. + shut * mix(1.15, .9, face)); if (man.a > .5) c = man.rgb * (.85 + .3 * fine) * mix(1., (.62 + .5 * noise(vec2(p.x * .33, h * .06))) * mix(.62, 1.05, smoothstep(2., 20., h)), face) / (1. + shut * .55);
 
   // How much of the sun gets here: along its ray, with an edge that grows softer the further away the thing is that stands in it.
   vec2 way = normalize(vec2(${LOW[0]}, ${LOW[1]})); float rise = ${(LOW[2] / Math.hypot(LOW[0], LOW[1])).toFixed(4)}, sun = 1.; for (int i = 1; i <= 44; i++) { float s = float(i) * 2., over = high(p + way * s) - h - s * rise - .8; if (over > 0.) sun = min(sun, 1. - over / (1. + s * .085)); if (sun <= 0.) break; }
   sun = clamp(sun, 0., 1.); sun = sun * sun * (3. - 2. * sun);
   // Strokes and grain in the relief itself.
-  n.xy += vec2(ac2 * sin(.1), ac2) * .05 * (1. - face) + bump(e * .7) * mix(.10, .34, face); n = normalize(n);
+  n.xy += vec2(ac2 * .1, ac2) * .05 * (1. - face) + bump(e * .7) * mix(.10, .34, face * (1. - .7 * step(.5, man.a))); n = normalize(n);
   // A few steps of tone, broken by a fixed pattern: the grain of a print, not of a screen.
   float mesh = fract(52.9829189 * fract(dot(floor(e * size), vec2(.06711056, .00583715)))) - .5; c = max(c, vec3(0.)); float y0 = max(.001, dot(c, vec3(.3, .59, .11))), y1 = sqrt(y0), y2 = (floor(y1 * 34. + .5 + mesh * .9)) / 34.; c *= mix(1., (y2 * y2) / y0, .55); c *= 1. + (grain - .5) * .05;
   oA = vec4(c, sun); oB = vec4(n.xy * .5 + .5, clamp((water * 2. + 128.) / 255., 0., 1.), clamp(h / ${TALL.toFixed(1)}, 0., 1.));
@@ -210,7 +245,7 @@ export async function paint(gl: GL, land: Land, quad: WebGLVertexArrayObject, re
     spare.push(fb);
     return fb;
   };
-  const bind = (p: WebGLProgram, all: Record<string, WebGLTexture>): void => { gl.useProgram(p); Object.entries(all).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, n), i); }); gl.uniform2f(gl.getUniformLocation(p, 'world'), WORLD_W, WORLD_H); };
+  const bind = (p: WebGLProgram, all: Record<string, WebGLTexture>): void => { gl.useProgram(p); Object.entries(all).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, n), i); }); gl.uniform2f(gl.getUniformLocation(p, 'world'), WORLD_W, WORLD_H); gl.uniform4f(gl.getUniformLocation(p, 'own'), ...land.mood.own); };
   /** A picture that fills its target, band by band. Another program may run in between, so each band sets everything again. */
   const fill = async (fb: WebGLFramebuffer, set: () => void): Promise<void> => {
     for (let y = 0; y < h; y += BAND) {
@@ -236,7 +271,7 @@ export async function paint(gl: GL, land: Land, quad: WebGLVertexArrayObject, re
   const place = (props: Prop[], add: boolean): void => {
     if (props.length === 0) return;
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(props.flat()), gl.STATIC_DRAW);
-    bind(prop, {}); gl.viewport(0, 0, w, h);
+    bind(prop, {}); gl.uniform3f(gl.getUniformLocation(prop, 'dirt'), ...land.mood.ink.walk); gl.viewport(0, 0, w, h);
     for (const [fb, colour] of [[high, 0], [hue, 1]] as const) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.uniform1f(gl.getUniformLocation(prop, 'paint'), colour);
       // Walls and piers stand at their own height; what is loose lies on the rock.
