@@ -105,7 +105,7 @@ void stuff(float m, vec3 p, vec3 n, inout vec3 c, inout float gloss, inout float
     float v = h.y, u = h.x; c = vec3(.012, .06, .035); glow = vec3(.01, .20, .05) * step(.02, v) + vec3(.02, .26, .06) * step(.13, v);
     for (int i = 0; i < 3; i++) { float y = -.055 + .055 * float(i), cell = floor(u * 11. + float(i) * .5), on = step(.30 + .12 * float(i), hash(vec3(cell, float(i), 3.))); glow += vec3(.22, 1.05, .28) * step(abs(v - y), .0095) * on * step(.12, fract(u * 11. + float(i) * .5)); }
     // The eye behind the glass: a cut almond of light with a dark slit, seen through.
-    vec2 e = vec2(u + .47, v - .005); float lid = max(abs(e.x) * .42 + abs(e.y - .10 * e.x) - .062, abs(e.y) - .046); if (u < 0.) glow = lid < 0. ? (abs(e.x + .3 * e.y) < .012 ? vec3(.0, .03, .01) : length(e) < .050 ? vec3(.75, 1.45, .35) : vec3(.06, .50, .13)) : lid < .014 ? vec3(.0) : glow * (lid < .05 ? .35 : 1.);
-    float streak = u - .36 - .55 * v; glow += vec3(.16, .55, .22) * (step(abs(streak), .045) + step(abs(streak - .10), .014)); gloss = 1.; }
+    vec2 e = vec2(u + .47, v - .005); float lid = max(abs(e.x) * .42 + abs(e.y - .10 * e.x) - .062, abs(e.y) - .046); if (u < 0.) glow = lid < 0. ? (abs(e.x + .3 * e.y) < .017 ? vec3(.0, .03, .01) : length(e) < .050 ? vec3(.75, 1.45, .35) : vec3(.06, .50, .13)) : lid < .014 ? vec3(.0) : glow * (lid < .05 ? .35 : 1.);
+    float streak = u - .36 - .55 * v; glow += vec3(.16, .55, .22) * (step(abs(streak), .045) + step(abs(streak - .10), .014)); gloss = u > .2 ? 1. : 0.; }
   else { c = vec3(.05, .5, .2); glow = vec3(.06, .62, .12); gloss = .6; }
 }
