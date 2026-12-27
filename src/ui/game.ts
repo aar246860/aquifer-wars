@@ -421,6 +421,7 @@ export class Game {
     if (this.sim !== sim || this.stage || !this.canvas) { stage.close(); return; }
     this.canvas.before(stage.canvas);
     this.stage = this.renderer.stage = stage;
+    this.miniTerrain = null;
   }
 
   /** The guide on or off, from its own button or from the pause menu; the choice is kept. */
@@ -434,6 +435,7 @@ export class Game {
   private closeStage(): void {
     const { stage } = this;
     this.stage = this.renderer.stage = null;
+    this.miniTerrain = null;
     stage?.close();
   }
 
@@ -1528,8 +1530,8 @@ export class Game {
       this.miniTerrain.height = h;
       const mg = this.miniTerrain.getContext('2d')!;
       mg.imageSmoothingQuality = 'high';
-      mg.drawImage(this.renderer.terrain, 0, 0, w, h);
-      mg.fillStyle = 'rgba(27,31,35,0.42)';
+      mg.drawImage(this.stage?.plate ?? this.renderer.terrain, 0, 0, w, h);
+      mg.fillStyle = this.stage ? 'rgba(14,18,30,0.22)' : 'rgba(27,31,35,0.42)';
       mg.fillRect(0, 0, w, h);
     }
     const sx = w / WORLD_W, sy = h / WORLD_H;

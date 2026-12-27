@@ -1,5 +1,5 @@
 import { HYDRO } from '../data/hydrogeology';
-import { MAP_H, MAP_W, TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import { MAP_H, MAP_W, TILE, Terrain, WORLD_H, WORLD_W } from '../engine/constants';
 import type { AquiferField } from '../engine/physics';
 import { Prng } from '../engine/prng';
 import type { Sim } from '../engine/sim';
@@ -96,12 +96,13 @@ export class HeadLayer {
   private scars: G | null = null;
   private lines: { thin: Path2D; heavy: Path2D; figures: { x: number; y: number; text: string }[] } | null = null;
   private at = -1;
+  private terrain: Uint8Array | null = null;
 
-  private look(field: AquiferField, fog: FogMap): void {
+  private look(field: AquiferField, fog: FogMap | null): void {
     const { known, gone } = this;
     let more = false;
     for (let k = 0; k < known.length; k++) {
-      if (fog.state[k] !== Fog.VISIBLE) continue;
+      if (fog && fog.state[k] !== Fog.VISIBLE) continue;
       known[k] = field.drawdown(k);
       if (field.sunk[k] && !gone[k]) { gone[k] = 1; more = true; }
     }
@@ -123,6 +124,8 @@ export class HeadLayer {
 
   private drawLines(): void {
     const { known } = this, thin = new Path2D(), heavy = new Path2D(), figures: { x: number; y: number; text: string }[] = [];
+    // No figure on a rock: it would seem to float in front of the face.
+    const rock = (x: number, y: number): boolean => [-1, 0, 1].some((dx) => [0, 1].some((dy) => this.terrain?.[Math.floor(y + dy) * MAP_W + Math.floor(x + dx)] === Terrain.ROCK));
     let deepest = 0;
     for (const v of known) if (v > deepest) deepest = v;
     for (let level = INTERVAL; level < deepest; level += INTERVAL) {
@@ -131,9 +134,9 @@ export class HeadLayer {
         if (c.pts.length < 8) continue;
         trace(index ? heavy : thin, c);
         if (c.pts.length < (index ? 20 : level === INTERVAL ? 40 : Infinity)) continue;
-        // The figure stands where its line comes furthest north, but not on the edge of the map.
+        // The figure stands where its line comes furthest north, but neither on the edge of the map nor on a rock.
         let i = -1;
-        for (let j = 0; j < c.pts.length; j += 2) if (c.pts[j] > 2 && c.pts[j] < MAP_W - 2 && c.pts[j + 1] > 1.5 && (i < 0 || c.pts[j + 1] < c.pts[i + 1])) i = j;
+        for (let j = 0; j < c.pts.length; j += 2) if (c.pts[j] > 2 && c.pts[j] < MAP_W - 2 && c.pts[j + 1] > 1.5 && !rock(c.pts[j], c.pts[j + 1]) && (i < 0 || c.pts[j + 1] < c.pts[i + 1])) i = j;
         if (i >= 0) figures.push({ x: c.pts[i] * TILE, y: c.pts[i + 1] * TILE, text: `${HYDRO.rest - level} m` });
       }
     }
@@ -162,21 +165,44 @@ export class HeadLayer {
     g.translate(-0.6, -0.8); g.strokeStyle = 'rgba(14,8,5,0.95)'; g.stroke(cracks);
   }
 
-  /** `shown`: with stain and lines. The sunken ground is always there: it slows people down. */
-  draw(g: G, sim: Sim, player: PlayerId, scale: number, shown: boolean): void {
+  /** The same for the lit picture, which stains and cuts the ground itself: `fall` in m, `broken` 0-1 for every tile. False where nothing is computed. */
+  read(sim: Sim, player: PlayerId, all: boolean, fall: Float32Array, broken: Float32Array): boolean {
+    const { field } = sim.physics;
+    if (!field) return false;
+    this.terrain = sim.layout.terrain;
+    if (this.at < 0 || sim.tick >= this.at + EVERY) { this.at = sim.tick; this.look(field, all ? null : sim.fog[player]); }
+    for (let k = 0; k < fall.length; k++) { fall[k] = Math.max(0, this.known[k]); broken[k] = this.gone[k]; }
+    // Two tiles further than what is known, so that the stain fades below the veil and is not cut off beside it.
+    for (let pass = 0; pass < 2; pass++) {
+      const found: [number, number][] = [];
+      for (let k = 0; k < fall.length; k++) if (Number.isNaN(fall[k])) {
+        let sum = 0, n = 0;
+        for (const q of [k - 1, k + 1, k - MAP_W, k + MAP_W]) if (fall[q] >= 0) { sum += fall[q]; n++; }
+        if (n) found.push([k, sum / n * 0.8]);
+      }
+      for (const [k, v] of found) fall[k] = v;
+    }
+    for (let k = 0; k < fall.length; k++) if (Number.isNaN(fall[k])) fall[k] = 0;
+    return true;
+  }
+
+  /** `lit`: only the figures; the ground below them has the rest. `shown`: with stain and lines. The sunken ground is always there: it slows people down. */
+  draw(g: G, sim: Sim, player: PlayerId, scale: number, shown: boolean, all = false, lit = false): void {
     const { field } = sim.physics;
     if (!field) return;
-    if (this.at < 0 || sim.tick >= this.at + EVERY) { this.at = sim.tick; this.look(field, sim.fog[player]); }
+    if (!lit && (this.at < 0 || sim.tick >= this.at + EVERY)) { this.at = sim.tick; this.look(field, all ? null : sim.fog[player]); }
     g.save();
     g.imageSmoothingEnabled = true;
-    if (shown && this.stain) g.drawImage(this.stain.canvas, 0, 0, WORLD_W, WORLD_H);
-    if (this.scars) g.drawImage(this.scars.canvas, 0, 0, WORLD_W, WORLD_H);
+    if (!lit && shown && this.stain) g.drawImage(this.stain.canvas, 0, 0, WORLD_W, WORLD_H);
+    if (!lit && this.scars) g.drawImage(this.scars.canvas, 0, 0, WORLD_W, WORLD_H);
     if (shown && this.lines) {
       const { thin, heavy, figures } = this.lines, px = 1 / scale;
       g.lineJoin = 'round';
-      g.strokeStyle = 'rgba(4,14,26,0.35)'; g.lineWidth = 2.6 * px; g.stroke(thin); g.lineWidth = 4 * px; g.stroke(heavy);
-      g.strokeStyle = 'rgba(126,205,255,0.75)'; g.lineWidth = 1.2 * px; g.stroke(thin);
-      g.strokeStyle = 'rgba(190,234,255,0.95)'; g.lineWidth = 2 * px; g.stroke(heavy);
+      if (!lit) {
+        g.strokeStyle = 'rgba(4,14,26,0.35)'; g.lineWidth = 2.6 * px; g.stroke(thin); g.lineWidth = 4 * px; g.stroke(heavy);
+        g.strokeStyle = 'rgba(126,205,255,0.75)'; g.lineWidth = 1.2 * px; g.stroke(thin);
+        g.strokeStyle = 'rgba(190,234,255,0.95)'; g.lineWidth = 2 * px; g.stroke(heavy);
+      }
       g.font = `700 ${12 * px}px "Aquifer Digits", "Aquifer Sans", sans-serif`;
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineWidth = 4 * px; g.strokeStyle = 'rgba(4,14,26,0.9)'; g.fillStyle = '#CDEBFF';

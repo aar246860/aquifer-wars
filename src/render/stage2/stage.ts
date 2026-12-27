@@ -5,8 +5,7 @@ import { FLOOD_HALF, crestAt } from '../../engine/ground';
 import type { Building, Flood, PlayerId, Resource, Unit } from '../../engine/types';
 import type { MapId } from '../../map/mapData';
 import { AUGER_DOWN, WALL_LEVELS, WELL_LEVELS } from '../models';
-import { layDecks } from '../river';
-import { forgetRelief, terrainRelief, type Relief } from '../terrain';
+import type { HeadLayer } from '../headLayer';
 import { crackAt } from '../../engine/skills';
 import { crestRow, midOf } from '../flood';
 import { drawPool, headOf, swellOf } from '../strikeFx';
@@ -17,7 +16,10 @@ import { LIFT, fetchAhead, loadAtlas, type Atlas } from './atlas';
 import { Compositor, type Light } from './compositor';
 import { FLASH, charge, recoil } from './feel';
 import { MAX_PITS, PUFF, STYLE } from './shaders';
-import { breather, terrainMaps, type TerrainMaps } from './terrainMaps';
+import { landOf, type Land } from './land';
+import { WaterTable } from './waterTable';
+import { Sites } from '../construct/sites';
+import type { Cut, Host } from '../construct/kit';
 
 const TURNS = 32, TAU = Math.PI * 2, FACTIONS: readonly FactionId[] = ['analyticals', 'numerics', 'agents', 'stochastics'], REFUSED = 4;
 /** Light of the water in a well, from dry to full, as in the bake. */
@@ -45,15 +47,13 @@ export interface Pose { facing: number; turret: number; alt: boolean; float: num
 
 const turn = (a: number): number => ((Math.round((a / TAU) * TURNS) % TURNS) + TURNS) % TURNS;
 /** The ground of the last map: working it out takes a moment, and most matches are followed by one on the same map. */
-const grounds = new Map<MapId, TerrainMaps>();
+const lands = new Map<MapId, Land>();
 
 /** Everybody who may turn up: the two sides, and whoever a scenario has put on the map. */
 export function factionsIn(sim: Sim): FactionId[] {
   return [...new Set([...sim.players.map((p) => p.faction), ...[...sim.units.values()].map((u) => UNITS[u.type].faction), ...[...sim.buildings.values()].map((b) => BUILDINGS[b.type].faction)])];
 }
 
-/** The ground with its bridges on. */
-function reliefOf(layout: Sim['layout']): Relief { const r = terrainRelief(layout); layDecks(r, layout.bridges); return r; }
 /** The holes in sight: they break in at once and fill up slowly at the end. */
 function pitsOf(sim: Sim, viewer: PlayerId, now: number): number[] {
   return sim.sinks.filter((s) => sim.fog[viewer].visibleAt(s.x, s.y)).slice(-MAX_PITS).flatMap((s) => {
@@ -93,20 +93,49 @@ export class Stage {
   /** Null wherever the lit picture cannot be had; the drawn one stays then. `behind`: the field is out of sight, so that nothing need be done in small steps. */
   static async open(sim: Sim, calm: () => boolean, force: boolean, behind: () => boolean = () => false): Promise<Stage | null> {
     if (!Compositor.possible(force)) return null;
-    const { id } = sim.layout, [atlas, maps] = await Promise.all([loadAtlas(factionsIn(sim)), grounds.get(id) ?? terrainMaps(reliefOf(sim.layout), breather(behind))]);
+    const { id } = sim.layout, atlas = await loadAtlas(factionsIn(sim)), land = lands.get(id) ?? landOf(sim.layout);
     if (!atlas) return null;
-    grounds.set(id, maps); forgetRelief();
-    const made = await Compositor.create(atlas, maps, force, behind);
+    lands.set(id, land);
+    const made = await Compositor.create(atlas, land, force, behind);
     return made && new Stage(atlas, made, calm);
   }
 
   private constructor(private readonly atlas: Atlas, readonly compositor: Compositor, private readonly calm: () => boolean) {
     const { canvas } = compositor;
     this.action = new Action(calm);
+    this.sites = new Sites(this.host(), calm);
     canvas.dataset.testid = 'stage2';
     canvas.style.imageRendering = 'auto';
     canvas.addEventListener('webglcontextlost', () => { this.lost = true; });
   }
+
+  private readonly sites: Sites;
+  private order: number[] = [];
+  private shades: number[] = [];
+  /** What building sites throw into the air. */
+  private host(): Host {
+    const { action } = this;
+    return {
+      lamp: (x, y, z, reach, color, power) => { this.lamp(x, y, z, reach, color, power); },
+      flash: (x, y, z, reach, color, power, life) => { action.flash(x, y, z, reach, color, power, life); },
+      spot: (x, y, size, color, a) => { this.spot(x, y, size, color, a); },
+      sparks: (x, y, z, angle, cone, n, speed, color) => { action.spray(x, y, z, angle, cone, n, speed, color); },
+      dust: (x, y, z, n, size, vx, vy, tone) => { action.cloud(x, y, z, n, size, vx, vy, tone); },
+      mist: (x, y, size, age, seed, color, a) => { this.puffs.push(x, y, size, 0, size * 0.75, PUFF.smoke, age, seed, ...color, a); },
+      ring: (x, y, from, to, color, life) => { action.ring(x, y, from, to, color, life); },
+      splinter: (x, y, vx, vy, vz, color, size, square) => { action.shard(x, y, vx, vy, vz, color, size, square); },
+      thud: (strength) => { action.thud(strength); },
+    };
+  }
+  /** The baked pictures of a building, with whatever moves on it in its place of this moment. */
+  private cuts(type: BuildingType, frame: number): Cut[] { return [type, `${type}/moving/${frame}`].flatMap((k) => this.atlas.cuts.get(k) ?? []); }
+
+  private readonly table = new WaterTable();
+  private low: Float32Array | null = null;
+  /** What the ground water does to the ground. */
+  water(sim: Sim, viewer: PlayerId, all: boolean, heads: HeadLayer, lines: boolean, dt: number): void { this.low = this.table.update(sim, viewer, all, heads, lines, dt); }
+  /** The whole map in one small picture. */
+  get plate(): HTMLCanvasElement { return this.compositor.plate; }
 
   get canvas(): HTMLCanvasElement { return this.compositor.canvas; }
   close(): void { this.lost = true; this.compositor.close(); }
@@ -118,7 +147,7 @@ export class Stage {
   /** Opens a picture and gives the brush for marks on the ground, in px of the world. */
   begin(x: number, y: number, w: number, h: number, scale: number, width: number, height: number): CanvasRenderingContext2D {
     this.view = { x, y, w, h, width, height };
-    this.sprites = []; this.flying = []; this.puffs = []; this.steady = [];
+    this.sprites = []; this.flying = []; this.puffs = []; this.steady = []; this.order = []; this.shades = []; this.sites.begin();
     const g = this.sheet;
     if (this.scored.size > 60) this.scored.clear();
     if (g.canvas.width !== width || g.canvas.height !== height) { g.canvas.width = width; g.canvas.height = height; }
@@ -223,20 +252,17 @@ export class Stage {
     if (alt && u.heat > 45 && Math.random() < dt * 7) this.action.cloud(x - cos * 16, y - sin * 16, 26, 1, 5, 0, 0, 0.2);
   }
 
-  building(b: Building, frame: number, light = 0, foe = false): boolean {
+  /** `hand`: where somebody is building it. */
+  building(b: Building, frame: number, light = 0, foe = false, hand: readonly [number, number] | null = null): boolean {
     const cut = this.atlas.cuts.get(b.type);
     if (!cut) return false;
     const { faction } = BUILDINGS[b.type], [color] = TINT[faction], { dt, time } = this.action, flash = this.hit(b.id) ? 0.5 : 0, both = (f: number, look: Look, gain = 1): void => { this.put(b.type, b.x, b.y, 0, flash, gain, look); this.put(`${b.type}/moving/${f}`, b.x, b.y, 0, flash, gain, look); };
-    if (!b.done) {
-      // The finished part rises out of a hologram.
-      const x = b.tx * TILE, y = b.ty * TILE, w = b.w * TILE, h = b.h * TILE, top = b.y + cut.y, bottom = Math.min(top + cut.h, y + h + 8), g = this.sheet;
-      g.fillStyle = g.strokeStyle = `rgb(${color.map((c) => Math.round(80 + c * 150)).join()})`; g.lineWidth = 1; g.globalAlpha = 0.16; g.fillRect(x, y, w, h); g.globalAlpha = 0.6;
-      for (let i = 0; i <= b.w * 2; i++) g.fillRect(x + i * 16, y, 1, h);
-      for (let i = 0; i <= b.h * 2; i++) g.fillRect(x, y + i * 16, w, 1);
-      g.globalAlpha = 1;
-      both(0, { fade: 0.5, edge: 1, style: STYLE.hologram, amount: FACTIONS.indexOf(faction) });
-      both(0, { ...PLAIN, style: STYLE.rising, amount: bottom - (bottom - top) * b.progress });
-      this.lamp(b.x, b.y + h * 0.3, 30, 130, color, 0.9);
+    if (this.sites.draw(b, time, this.cuts(b.type, b.done ? frame : 0), hand)) {
+      this.order.push(this.sprites.length / 16, this.sites.scene.body.n);
+      // As much of the shadow as there is of the building.
+      const from = this.sprites.length, there = b.done ? 1 : 0.9 * Math.max(0, Math.min(1, (b.progress - 0.27) / 0.55)) ** 1.5;
+      both(b.done ? frame : 0, { ...PLAIN, fade: there });
+      this.shades.push(...this.sprites.splice(from));
       return true;
     }
     const h2 = b.h * TILE * 0.34;
@@ -320,8 +346,10 @@ export class Stage {
     for (let n = action.dt * 150; Math.random() < n; n--) { const u = rnd(-1, 1); action.drop(mid + u * half, row + (1 - u * u) * 30 * f.dir, rnd(8, 26), rnd(-60, 60) + u * 70, f.dir * rnd(120, 330), rnd(60, 230), [0.6, 1, 1.2]); }
   }
 
-  /** Lays everything together. `extra` are lights of a test. */
-  end(sim: Sim, viewer: PlayerId, alpha: number, extra: readonly Light[] = []): void {
+  /** Lays everything together. `veil`: what is not in sight, see `Frame`; `extra` are lights of a test. */
+  end(sim: Sim, viewer: PlayerId, alpha: number, veil: Uint8Array | null = null, extra: readonly Light[] = []): void {
+    this.sites.remains(sim, viewer, veil === null, this.action.time, (s) => this.cuts(s.type, 0));
+    this.order.push(this.sprites.length / 16, this.sites.scene.body.n);
     this.projectiles(sim, viewer, alpha);
     const { x, y, w, h, width, height } = this.view, { action } = this;
     let wave: [number, number, number, number] = [0, 0, 0, 0];
@@ -381,7 +409,7 @@ export class Stage {
     // The card takes only so many lights: what flashes comes before what always shines.
     const near = [...extra, ...action.lights(), ...this.steady].filter((l) => l.x > x - l.reach && l.x < x + w + l.reach && l.y > y - l.reach && l.y < y + h + l.reach);
     action.draw(this.puffs, near);
-    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, flying: this.flying, puffs: this.puffs, decals: action.decals, lights: near, wave, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, time: action.time, river: riverOf(sim, sim.tick - 1 + alpha), lens: this.dry.flatMap((d) => d.lens.map((v) => v * TILE)), dry: this.dry.flatMap((d) => [d.k, 0, 0, 0]), pits: pitsOf(sim, viewer, sim.tick - 1 + alpha), cracks: sim.cracks.filter((c) => sim.fog[viewer].visibleAt(c.x, c.y)).slice(-MAX_PITS).flatMap((c) => [c.x, c.y, FISSURE.radius * TILE, Math.max(0, Math.min(1, (sim.tick - 1 + alpha - c.at) / (c.due - c.at)))]) }, width, height);
+    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, flying: this.flying, puffs: this.puffs, decals: action.decals, lights: near, wave, works: { floor: this.sites.scene.floor, body: this.sites.scene.body, order: this.order, shades: this.shades }, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, water: this.low, veil, still: this.calm(), time: action.time, river: riverOf(sim, sim.tick - 1 + alpha), lens: this.dry.flatMap((d) => d.lens.map((v) => v * TILE)), dry: this.dry.flatMap((d) => [d.k, 0, 0, 0]), pits: pitsOf(sim, viewer, sim.tick - 1 + alpha), cracks: sim.cracks.filter((c) => sim.fog[viewer].visibleAt(c.x, c.y)).slice(-MAX_PITS).flatMap((c) => [c.x, c.y, FISSURE.radius * TILE, Math.max(0, Math.min(1, (sim.tick - 1 + alpha - c.at) / (c.due - c.at)))]) }, width, height);
     action.decals = [];
   }
 }

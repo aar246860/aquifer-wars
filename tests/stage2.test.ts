@@ -4,7 +4,9 @@ import { BUILDINGS, UNITS, type FactionId } from '../src/data';
 import { BUILDING_MODELS, WALL_LEVELS, WELL_LEVELS } from '../src/render/models';
 import { LIFT, PAGE, cutsOf, pagesOf, type Table } from '../src/render/stage2/atlas';
 import { FLASH, WIND_UP, charge, recoil, tremor } from '../src/render/stage2/feel';
-import { press, terrainMaps, warmth } from '../src/render/stage2/terrainMaps';
+import { INKS, MOODS, PROP, QUILT, landOf, quilt } from '../src/render/stage2/land';
+import { createLayout } from '../src/map/mapData';
+import { MAP_W, TILE, Terrain } from '../src/engine/constants';
 
 const SETS = ['common', 'analyticals', 'numerics', 'agents', 'stochastics'] as const;
 const tables = Object.fromEntries(SETS.map((s) => [s, JSON.parse(readFileSync(`assets/stage2/${s}.json`, 'utf8')) as Table])) as Record<(typeof SETS)[number], Table>;
@@ -107,31 +109,47 @@ describe('weapon feel', () => {
 });
 
 describe('ground of stage 2', () => {
-  it('is darker than it was and keeps its order from basalt to sand', () => {
-    const basalt = press(0.3), sand = press(0.72);
-    expect(sand).toBeGreaterThan(basalt);
-    expect(sand).toBeLessThan(0.72 / 2);
-    // Pressed together: the two are closer than they were.
-    expect(sand - basalt).toBeLessThan((0.72 - 0.3) / 2);
-    // Never above what was agreed on with the first slice.
-    for (let y = 0; y <= 1; y += 0.05) expect(press(y)).toBeLessThanOrEqual(0.1 + 0.205 * y ** 1.2);
+  const maps = (['standard', 'river', 'fault'] as const).map((id) => ({ id, layout: createLayout(id) }));
+  const tile = (terrain: Uint8Array, x: number, y: number): number => terrain[Math.floor(y / TILE) * MAP_W + Math.floor(x / TILE)];
+
+  it('keeps the ground that is walked on darker and calmer than the rock in the sun', () => {
+    const bright = ([r, g, b]: readonly number[]): number => 0.3 * r + 0.59 * g + 0.11 * b;
+    for (const { ink } of Object.values(MOODS)) {
+      expect(INKS.every((n) => ink[n].every((v) => v >= 0 && v < 0.6))).toBe(true);
+      for (const n of ['walk', 'walkDark', 'walkWarm', 'clay', 'fault'] as const) expect(bright(ink[n])).toBeLessThan(bright(ink.rockWarm) / 1.7);
+      expect(bright(ink.walkWarm) - bright(ink.walkDark)).toBeLessThan(0.09);
+    }
   });
 
-  it('warms the sand and leaves basalt alone', () => {
-    expect(warmth(0.3)).toBe(0);
-    expect(warmth(0.72)).toBe(1);
+  it('knows the way to the next rock, clay, fault and water, inside above zero', () => {
+    for (const { layout } of maps) {
+      const { fields } = landOf(layout), at = (x: number, y: number, c: number): number => fields[(y * 8 + 4) * MAP_W * 8 * 4 + (x * 8 + 4) * 4 + c];
+      layout.terrain.forEach((t, k) => {
+        const x = k % MAP_W, y = Math.floor(k / MAP_W), inside = [-1, 0, 1].every((j) => [-1, 0, 1].every((i) => x + i >= 0 && x + i < MAP_W && layout.terrain[(y + j) * MAP_W + x + i] === t));
+        const c = { [Terrain.ROCK]: 0, [Terrain.CLAY]: 1, [Terrain.FAULT]: 2, [Terrain.WATER]: 3 }[t];
+        if (inside && c !== undefined) expect(at(x, y, c)).toBeGreaterThan(0);
+        if (inside && c !== undefined) expect(at(x, y, (c + 1) % 4)).toBeLessThan(0);
+      });
+    }
   });
 
-  it('takes slopes and shadows from the height of the terrain', async () => {
-    const W = 48, H = 48, height = new Float32Array(W * H), rgb = new Uint8Array(W * H * 3).fill(180);
-    for (let y = 16; y < 30; y++) for (let x = 16; x < 30; x++) height[y * W + x] = 24;
-    const m = await terrainMaps({ W, H, height, rgb, rockiness: new Float32Array(W * H) }, () => undefined), at = (map: Uint8Array, x: number, y: number, c: number): number => map[(y * W + x) * 4 + c];
-    expect(at(m.normal, 5, 5, 2)).toBe(255);
-    // The west side of the block looks west, its east side east.
-    expect(at(m.normal, 16, 23, 0)).toBeLessThan(110);
-    expect(at(m.normal, 29, 23, 0)).toBeGreaterThan(146);
-    // The sun stands in the upper left: shade falls to the lower right only.
-    expect(at(m.color, 33, 33, 3)).toBeLessThan(60);
-    expect(at(m.color, 12, 12, 3)).toBe(255);
+  it('puts props and scrub only where nobody can go', () => {
+    for (const { layout } of maps) {
+      const { set, loose, tufts } = landOf(layout);
+      expect(set.filter((s) => s[5] === PROP.bridge)).toHaveLength(layout.bridges.length);
+      for (const [x, y, , , , kind] of [...set, ...loose]) if (kind !== PROP.bridge) expect([Terrain.ROCK, Terrain.WATER]).toContain(tile(layout.terrain, x, y));
+      expect(tufts.length % 4).toBe(0);
+      expect(tufts.length / 4).toBeGreaterThan(30);
+      expect(tufts.length / 4).toBeLessThan(3000);
+      // The same map is dressed the same way every time.
+      expect(landOf(layout).tufts).toEqual(tufts);
+    }
+  });
+
+  it('has noise that goes on over its border', () => {
+    const q = quilt(), jump = (a: number, b: number): number => Math.abs(q[a * 4] - q[b * 4]);
+    let inside = 0, over = 0;
+    for (let y = 0; y < QUILT; y++) { inside = Math.max(inside, jump(y * QUILT + 100, y * QUILT + 101)); over = Math.max(over, jump(y * QUILT, y * QUILT + QUILT - 1)); }
+    expect(over).toBeLessThanOrEqual(inside * 2 + 2);
   });
 });
