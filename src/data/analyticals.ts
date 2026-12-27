@@ -62,11 +62,11 @@ export const ANALYTICAL_UNITS: readonly UnitDef[] = [
   },
   {
     id: 'tide', faction: 'analyticals', name: '水頭延遲機', role: 'tactical',
-    data: 115, compute: 70, bandwidth: 2, buildTime: 24, hp: 80, shield: 70, armor: 'light',
+    data: 140, compute: 100, bandwidth: 2, buildTime: 24, hp: 80, shield: 70, armor: 'light',
     weapon: { damage: 12, type: 'normal', range: 5, cooldown: 1.2, delivery: 'beam' },
     speed: 2.5, sight: 8, radius: 14, turretRate: 0.6, mechanical: true, hotkey: 'F', requires: ['analyticExtractor'],
     blurb: '推開敵軍，1 秒後再全部吸回中心，適合接上範圍攻擊。', counter: '剋制密集陣形；推開後立即離開範圍即可避開',
-    skill: { kind: 'tide', name: '水頭升降', text: '先推開範圍內的敵軍，1 秒後全部吸回中心；吸回的每名敵軍都會增加傷害。', cooldown: 12, range: 7, radius: 2.5, damage: 12 },
+    skill: { kind: 'tide', name: '水頭升降', text: '先推開範圍內的敵軍，1 秒後全部吸回中心；吸回的每名敵軍都會增加傷害。', cooldown: 15, range: 7, radius: 2.5, damage: 8 },
     research: { cite: 'Lin & Kurylyk (2026), Journal of Hydrology', doi: '10.1016/j.jhydrol.2026.134913', plain: '水位隨時間升降時，水的前進會比水壓的變化慢一步，水位的升降也因此變小、變慢。' },
   },
 ];

@@ -111,7 +111,7 @@ export const DATA: Record<string, string> = {
   '隨機種子體': 'Random Seed',
   '採集數據。建造時消耗自身，直接突變成建築。': 'Gathers Data. To build, it mutates into the building and is used up.',
   '蒙地卡羅湧群': 'Monte Carlo Swarm',
-  '一次孵化 2 隻的高速近戰蜂群。命中附帶雜訊霧：目標攻速 -15%，2 秒。受濺射傷害 -30%；對解析派護盾傷害 -35%。': 'Fast melee swarm, hatched in pairs. Hits add noise fog: target attack speed -15% for 2 s. Takes 30% less splash damage; deals 35% less to analytical shields.',
+  '一次孵化 2 隻的高速近戰蜂群。命中附帶雜訊霧：目標攻速 -15%，2 秒。受濺射傷害 -50%；對解析派護盾傷害 -35%。': 'Fast melee swarm, hatched in pairs. Hits add noise fog: target attack speed -15% for 2 s. Takes 50% less splash damage; deals 35% less to analytical shields.',
   '以數量包圍；怕濺射與堵口': 'Surrounds by numbers. Weak to splash and blocked passages',
   '克利金潛伏者': 'Kriging Ambusher',
   '潛地後隱形、無法移動，尖刺貫穿直線上所有敵人。視野外 4 格的敵軍顯示為熱區光點。': 'Burrowed: invisible, cannot move, spikes hit every enemy in a line. Enemies up to 4 tiles beyond its sight show as hot spots.',

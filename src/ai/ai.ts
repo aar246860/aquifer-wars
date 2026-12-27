@@ -22,8 +22,8 @@ const DRY = 45;
 /** Unseen attackers: seconds they are remembered, tiles from which detectors are called, tiles their spikes reach. */
 const AMBUSH = { memory: 10, call: 30, reach: 7 };
 const WELL_REACH = 10 * TILE;
-/** Units with an aimed skill it keeps, and how many enemies have to stand together before it uses one. */
-const SPECIALS = 3, WORTH = 3;
+/** How much bandwidth of enemies has to stand together before it uses one. */
+const WORTH = 4;
 export const sec = (s: number): number => s * 24;
 const box = (e: { tx: number; ty: number; w: number; h: number }): [number, number, number, number] => [e.tx - 1, e.ty - 1, e.tx + e.w, e.ty + e.h];
 const base2px = (b: { tx: number; ty: number; w: number; h: number }): { x: number; y: number } =>
@@ -108,6 +108,9 @@ export abstract class AiPlayer {
   protected abstract readonly heavy: UnitType;
   /** The unit with an aimed skill, one for every heavy one and never more than a few. */
   protected readonly special: UnitType | null = null;
+  /** How many of those it keeps, and line orders for each of them. */
+  protected readonly specials: number = 2;
+  protected readonly linePerSpecial: number = 4;
   /** Line units that stand before the first heavy one is saved up for. */
   protected readonly screen: number = 3;
   /** Orders of line units for every heavy one. */
@@ -269,7 +272,7 @@ export abstract class AiPlayer {
       if (BUILDINGS[b.type].role !== 'barracks' || !b.done || b.queue.length > 0) continue;
       const wantGun = UNITS[heavy].requires.every((r) => sim.has(this.me, r)) && ((line >= this.screen && guns * this.linePerHeavy < line) || (guns === 0 && this.ambushes.size > 0)) && (keep.compute === 0 || spare >= gun.compute);
       const extra = this.special && UNITS[this.special];
-      if (extra && !wantGun && guns > 0 && odd < Math.min(SPECIALS, guns) && extra.requires.every((r) => sim.has(this.me, r)) && spare >= extra.compute && p.data >= keep.data + extra.data) {
+      if (extra && !wantGun && guns > 0 && odd < this.specials && odd * this.linePerSpecial < line && extra.requires.every((r) => sim.has(this.me, r)) && spare >= extra.compute && p.data >= keep.data + extra.data) {
         this.issue(sim, { c: 'train', player: this.me, building: b.id, type: extra.id });
         continue;
       }
@@ -704,7 +707,7 @@ export abstract class AiPlayer {
       const s = UNITS[u.type].skill;
       if (!s || !skillReady(u) || u.runaway > 0 || u.orders[0]?.t === 'skill') continue;
       const near = foes.filter((e) => e.kind === 'unit' && dist(e, u) < (s.range - 0.5) * TILE && !taken.some((t) => dist(t, e) < s.radius * TILE));
-      const spot = crowd(near, s.radius);
+      const spot = crowd(near, s.radius, (e) => (e.kind === 'unit' ? UNITS[e.type].bandwidth : 0));
       if (!spot || spot.sum < WORTH) continue;
       this.issue(sim, { c: 'skill', player: this.me, units: [u.id], x: spot.at.x, y: spot.at.y });
       taken.push(spot.at);

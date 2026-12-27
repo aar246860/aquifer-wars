@@ -22,6 +22,8 @@ const RAID = { first: 250, gap: 60, size: 8, longest: 45, most: 9 };
 export class StochasticsAI extends AiPlayer {
   protected readonly heavy = 'lurker';
   protected override readonly special = 'braid';
+  protected override readonly specials = 4;
+  protected override readonly linePerSpecial = 3;
   protected override readonly screen = 16;
   protected override readonly linePerHeavy = 4;
   protected override readonly moreBarracks = 3;

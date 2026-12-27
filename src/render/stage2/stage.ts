@@ -297,8 +297,8 @@ export class Stage {
         if (run <= 0 || run >= 1 || !(own || sim.fog[viewer].visibleAt(a.x0, a.y0))) return;
         // The head of the water, white with foam.
         const [hx, hy] = armAt(s, i, run);
-        this.lamp(hx, hy, 12, 90, TINT.stochastics[0], 2.2); this.spot(hx, hy - 4, 13 - a.level * 1.5, [0.7, 1, 0.9], 1.3);
-        if (Math.random() < action.dt * 90) action.spray(hx, hy, 4, Math.atan2(a.y1 - a.y0, a.x1 - a.x0), 1.1, 2, 150, [0.6, 1, 0.85]);
+        this.lamp(hx, hy, 12, 90, TINT.stochastics[0], 2.2); this.spot(hx, hy - 4, 15 - a.level * 1.5, [0.5, 0.9, 0.75], 0.35);
+        if (Math.random() < action.dt * 60) action.drop(hx, hy, 4, Math.cos(Math.atan2(a.y1 - a.y0, a.x1 - a.x0) + rnd(-1.1, 1.1)) * 130, Math.sin(Math.atan2(a.y1 - a.y0, a.x1 - a.x0) + rnd(-1.1, 1.1)) * 130, rnd(50, 140));
       });
       if (s.k !== 'karst') continue;
       // The crack stays in the ground, pit beside pit.

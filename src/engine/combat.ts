@@ -197,7 +197,7 @@ function arc(sim: Sim, u: Unit, t: Entity, w: WeaponDef): void {
     way.push(next);
   }
   sim.events.push({ e: 'arc', x: u.x, y: u.y, id: u.id, owner: u.owner, to: way.map((e) => ({ id: e.id, x: e.x, y: e.y })), blocked: false });
-  way.forEach((e, i) => { if (!astray(sim, e, u.id) && applyDamage(sim, e, w.damage * shares[i], w.type, u.id, u.owner) > 0 && i === 0) distill(sim, u, e); });
+  way.forEach((e, i) => { const thin = i > 0 && e.kind === 'unit' ? UNITS[e.type].splashTaken ?? 1 : 1; if (!astray(sim, e, u.id) && applyDamage(sim, e, w.damage * shares[i] * thin, w.type, u.id, u.owner) > 0 && i === 0) distill(sim, u, e); });
 }
 
 /** Half the width of a spike, px. */

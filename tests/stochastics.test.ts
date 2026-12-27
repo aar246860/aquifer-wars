@@ -67,7 +67,7 @@ describe('the numbers of the specification', () => {
   it('units, rules and the ultimate', () => {
     const row = (id: UnitType) => { const u = UNITS[id]; return [u.data, u.compute, u.bandwidth, u.buildTime, u.hp, u.armor, u.weapon.damage, u.weapon.type, u.weapon.range, u.weapon.cooldown, u.speed]; };
     expect(row('seed')).toEqual([50, 0, 1, 12, 35, 'light', 4, 'normal', 1.2, 1, 2.9]);
-    expect(row('swarm')).toEqual([70, 0, 0.5, 16, 42, 'light', 8, 'normal', 1.2, 0.75, 3.3]);
+    expect(row('swarm')).toEqual([70, 0, 0.5, 16, 43, 'light', 8, 'normal', 1.2, 0.75, 3.3]);
     expect(row('lurker')).toEqual([120, 90, 2, 28, 115, 'heavy', 16, 'siege', 5.5, 1.45, 2.4]);
     expect(orderBandwidth(UNITS.swarm)).toBe(1);
     expect([CORRELATION, VARIANCE, NOISE]).toEqual([{ speed: 1.15, dodge: 0.15 }, { min: 0.65, max: 1.35 }, { rate: 0.85, duration: 2 }]);
@@ -288,7 +288,7 @@ describe('batches', () => {
     shield.forEach((d, i) => expect(d / plain[i]).toBeCloseTo(0.65, 9));
   });
 
-  it('takes 70 % of a shell, other units of its faction all of it', () => {
+  it('takes half of a shell, other units of its faction all of it', () => {
     const shell = (type: UnitType): number => {
       const sim = ground(), t = dummy(sim, 0, type, 20, 20), ram = sim.spawnUnit(1, 'mesh', at(28), at(20));
       sim.issue({ c: 'toggleMode', player: 1, units: [ram.id] });
@@ -296,7 +296,7 @@ describe('batches', () => {
     };
     const full = UNITS.mesh.siege!.weapon.damage * 0.65;
     expect(shell('seed')).toBeCloseTo(full, 9);
-    expect(shell('swarm')).toBeCloseTo(full * 0.7, 9);
+    expect(shell('swarm')).toBeCloseTo(full * 0.5, 9);
     // Direct fire is not splash.
     const sim = ground(), swarm = dummy(sim, 0, 'swarm', 20, 20);
     applyDamage(sim, swarm, 10, 'normal', 0, 1);
@@ -679,7 +679,7 @@ describe('art', () => {
   it('uses deep amethyst and emerald everywhere, and no turned round body', () => {
     const buildings = Object.values(STOCHASTIC_BUILDING_MODELS).map((m) => [...m.solids, ...(m.moving?.solids(0) ?? [])]);
     const units = Object.values(STOCHASTIC_UNIT_MODELS).map((m) => [...m.body(0), ...m.turret(0)]);
-    expect([buildings.length, units.length]).toEqual([5, 3]);
+    expect([buildings.length, units.length]).toEqual([5, 4]);
     for (const solids of [...buildings, ...units]) {
       const colors = new Set(solids.map((s) => s.c));
       expect(colors.has('#4C2A6A')).toBe(true);

@@ -106,18 +106,28 @@ void main() {
 }`;
 
 /** Kinds of puffs. A shard points along its axis, a ring fills its square. */
-export const PUFF = { streak: 0, smoke: 1, flash: 2, beam: 3, shard: 4, point: 5, ring: 6 } as const;
+export const PUFF = { streak: 0, smoke: 1, flash: 2, beam: 3, shard: 4, point: 5, ring: 6, surge: 7, ebb: 8 } as const;
 export const PUFF_VS = `${HEAD}layout(location=0) in vec2 q; layout(location=1) in vec4 at; layout(location=2) in vec4 how; layout(location=3) in vec4 color; uniform vec4 view; out vec2 t; flat out vec4 f, k;
 void main() { t = q * 2. - 1.; f = how; k = color; vec2 a = at.zw, d = normalize(a + vec2(1e-5, 0.)), p = at.xy + a * t.x + vec2(-d.y, d.x) * how.x * t.y; p = (p - view.xy) / view.zw * 2. - 1.; gl_Position = vec4(p.x, -p.y, 0., 1.); }`;
 export const PUFF_FS = `${HEAD}in vec2 t; flat in vec4 f, k; layout(location=0) out vec4 o; layout(location=1) out vec4 glow; ${NOISE}
 void main() {
-  if (f.y < .5) { float a = smoothstep(1., .1, abs(t.y)) * smoothstep(-1., .7, t.x) * smoothstep(1., .8, t.x) * k.a; vec3 c = k.rgb * a; o = vec4(c, a * .5); glow = vec4(c, a * .5); }
+  if (f.y < .5) { float slim = f.z > .5 ? max(.05, (.15 + .85 * smoothstep(-1., .55, t.x)) * smoothstep(1., .5, t.x)) : 1., a = smoothstep(1., .1, abs(t.y) / slim) * smoothstep(-1., .7, t.x) * smoothstep(1., .8, t.x) * k.a; vec3 c = k.rgb * a; o = vec4(c, a * .5); glow = vec4(c, a * .5); }
   else if (f.y < 1.5) { float r = length(t), w = fbm(t * 1.7 + f.w * 40. + vec2(0., f.z)), a = smoothstep(1., .25, r + (w - .5) * 1.1) * smoothstep(f.z * .62, f.z * .62 + .4, w + .32) * k.a; vec3 n = normalize(vec3(t + (w - .5) * .8, .7)); vec3 c = k.rgb * (.5 + .9 * max(0., dot(n, vec3(${SUN.join(',')})))); o = vec4(c * a, a); glow = vec4(0., 0., 0., a); }
   else if (f.y < 2.5) { float r = length(t), a = pow(max(0., 1. - r), 2.2) * k.a; o = vec4(k.rgb * a, 0.); glow = vec4(k.rgb * a * .6, 0.); }
   else if (f.y < 3.5) { float d = abs(t.y), a = (pow(1. - d, 2.) * .3 + smoothstep(.34, .12, d) * .9) * k.a; vec3 c = mix(k.rgb, vec3(1.), smoothstep(.16, .02, d) * .75) * a; o = vec4(c, 0.); glow = vec4(c, 0.); }
   else if (f.y < 4.5) { float l = min((1. - t.x) * .7, .55 + .45 * (t.x + 1.)), d = abs(t.y); if (d > l) discard; float in_ = step(d, l - .22); vec3 c = k.rgb * (t.y < 0. ? 1. : .38) * mix(.06, 1., in_) * (.55 + .45 * (t.x * .5 + .5)); o = vec4(c, 1.) * k.a; glow = vec4(c * .3, 1.) * k.a; }
   else if (f.y < 5.5) { float in_ = step(max(abs(t.x), abs(t.y)), .7); vec3 c = k.rgb * in_; o = vec4(c, .85) * k.a; glow = vec4(c * .6, .85) * k.a; }
-  else { float r = length(t), a = smoothstep(f.z, 0., abs(r - 1. + f.z)) * k.a; o = vec4(k.rgb * a, 0.); glow = vec4(k.rgb * a * .5, 0.); }
+  else if (f.y < 6.5) { float r = length(t), a = smoothstep(f.z, 0., abs(r - 1. + f.z)) * k.a; o = vec4(k.rgb * a, 0.); glow = vec4(k.rgb * a * .5, 0.); }
+  else {
+    // A wave seen from above: steep in front, a torn white crest, dark water and streaks of foam behind. A surge runs outwards, an ebb inwards.
+    float r = length(t), way = f.y < 7.5 ? 1. : -1., at = way > 0. ? .8 : .58; vec2 d = t / max(r, .001);
+    float torn = fbm(d * 4. + f.w * 31.) - .5, fine = fbm(d * 15. + r * 5. + f.w * 17.) - .5, s = (r - at - torn * .16 - fine * .05) * way / max(f.z, .06);
+    float body = smoothstep(.1, -.08, s) * smoothstep(-1.5, -.35, s), crest = smoothstep(.12, -.02, s) * smoothstep(-.42, -.1, s + fine * .5);
+    float lace = smoothstep(.52, .66, fbm(vec2(d.x * 13. + d.y * 7., d.y * 13. - d.x * 7.) + vec2(r * 3. * way, f.w * 9.))) * smoothstep(-1.3, -.5, s) * body;
+    float light = .65 + .5 * max(0., dot(d * way, normalize(vec2(${SUN[0]}, ${SUN[1]})))), foam = clamp(crest + lace * .6, 0., 1.);
+    vec3 c = mix(k.rgb * (.55 + .8 * smoothstep(-1.2, 0., s)), mix(vec3(.74, .92, .96), vec3(1., .36, .22), step(k.b, k.r) * smoothstep(1.1, .35, foam) * .9 + step(k.b, k.r) * .1), foam) * light; float a = max(body * .82, foam * .95) * smoothstep(1., .86, r) * k.a;
+    o = vec4(c * a, a); glow = vec4(c * foam * a * .12, a);
+  }
 }`;
 
 export const DOWN_FS = `${HEAD}in vec2 t; uniform sampler2D T; uniform vec2 px; out vec4 o; void main() { vec3 c = vec3(0.); for (int i = 0; i < 4; i++) c += texture(T, t + (vec2(i & 1, i >> 1) * 2. - 1.) * px).rgb; o = vec4(c * .25, 1.); }`;

@@ -11,7 +11,7 @@ export const GRAPH = { lasts: 8, delay: 0.18, links: 4, heirs: 2, depth: 3, grab
  * Rise and ebb of the lag machine: seconds of warning, tiles and seconds of the push, seconds until the water comes back, tiles beyond the
  * circle from which it still takes somebody along, seconds of the way in, tiles of the clash in the middle, damage more for every other one in it, and how many of them count.
  */
-export const TIDE = { warn: 0.4, push: 1.2, pushTime: 0.3, lag: 1, grab: 0.9, pull: 0.4, clash: 1.7, perHead: 3, most: 7 } as const;
+export const TIDE = { warn: 0.4, push: 1.2, pushTime: 0.3, lag: 1, grab: 0.9, pull: 0.4, clash: 1.7, perHead: 1.5, most: 7 } as const;
 
 /**
  * Stream of the splitter: seconds in which only the paths show, seconds and tiles of each stretch, half its width in tiles, how far the arms turn

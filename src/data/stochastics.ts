@@ -53,10 +53,10 @@ export const STOCHASTIC_UNITS: readonly UnitDef[] = [
   },
   {
     id: 'swarm', faction: 'stochastics', name: '蒙地卡羅湧群', role: 'line',
-    data: 70, compute: 0, bandwidth: 0.5, batch: 2, buildTime: 16, hp: 42, shield: 0, armor: 'light', splashTaken: 0.7,
+    data: 70, compute: 0, bandwidth: 0.5, batch: 2, buildTime: 16, hp: 43, shield: 0, armor: 'light', splashTaken: 0.5,
     weapon: { damage: 8, type: 'normal', range: 1.2, cooldown: 0.75, delivery: 'tool', shieldBonus: { faction: 'analyticals', factor: 0.65 } },
     speed: 3.3, sight: 7, radius: 8, turretRate: 0.9, mechanical: false, hotkey: 'T', requires: [],
-    blurb: '一次孵化 2 隻的高速近戰蜂群。命中附帶雜訊霧：目標攻速 -15%，2 秒。受濺射傷害 -30%；對解析派護盾傷害 -35%。', counter: '以數量包圍；怕濺射與堵口',
+    blurb: '一次孵化 2 隻的高速近戰蜂群。命中附帶雜訊霧：目標攻速 -15%，2 秒。受濺射傷害 -50%；對解析派護盾傷害 -35%。', counter: '以數量包圍；怕濺射與堵口',
     variance: true, noise: true,
   },
   {
@@ -69,12 +69,12 @@ export const STOCHASTIC_UNITS: readonly UnitDef[] = [
   },
   {
     id: 'braid', faction: 'stochastics', name: '分水體', role: 'tactical',
-    data: 100, compute: 40, bandwidth: 2, buildTime: 20, hp: 150, shield: 0, armor: 'light',
+    data: 90, compute: 30, bandwidth: 2, buildTime: 20, hp: 150, shield: 0, armor: 'light',
     weapon: { damage: 13, type: 'normal', range: 4.5, cooldown: 1.1, delivery: 'bullet' },
     speed: 2.6, sight: 8, radius: 13, turretRate: 0.7, mechanical: false, hotkey: 'F', requires: ['sampler'],
     blurb: '水從地下分路前進，擊中路徑上的整群敵軍。', counter: '剋制密集陣形；站在路徑之間即可避開',
     variance: true,
-    skill: { kind: 'braid', name: '多路分水', text: '地面先出現路徑，水再分成兩路、四路前進，擊中路徑上的敵軍。', cooldown: 9, range: 8, radius: 2, damage: 40 },
+    skill: { kind: 'braid', name: '多路分水', text: '地面先出現路徑，水再分成兩路、四路前進，擊中路徑上的敵軍。', cooldown: 8, range: 8, radius: 2, damage: 55 },
     research: { cite: 'Dagan & Edery (2024), Advances in Water Resources', doi: '10.1016/j.advwatres.2024.104622', plain: '地下水會不斷分路前進，也留下水從未到過的地方。' },
   },
 ];

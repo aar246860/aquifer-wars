@@ -113,7 +113,7 @@ export class Effects {
         case 'stream': {
           for (const a of ev.arms) if (a.tip && seen(a.x1, a.y1)) { this.rings.push({ x: a.x1, y: a.y1, life: 0.3, max: 0.3, r0: 5, r1: 38, color: '#6EF0B8', width: 3 }); this.sparks(a.x1, a.y1, '#8FE8D0', 8, 140); }
           const last = ev.arms[Math.floor(ev.arms.length / 2)];
-          if (ev.level === 3 && seen(last.x0, last.y0)) this.labels.push({ x: last.x0, y: last.y0 - 60, life: 1.1, text: t('再分一次'), color: ev.owner === viewer ? '#8CFFC8' : '#FF8A7D', size: 20 });
+          if (ev.level === 3 && seen(last.x0, last.y0)) this.labels.push({ x: last.x0, y: Math.min(...ev.arms.map((a) => a.y1)) - 68, life: 1.1, text: t('再分一次'), color: ev.owner === viewer ? '#8CFFC8' : '#FF8A7D', size: 20 });
           break;
         }
         case 'erupt':
@@ -515,7 +515,7 @@ export class Effects {
       if (!spot) continue;
       const [x, y] = spot;
       g.globalAlpha = Math.min(1, l.life * 3);
-      if (l.text === MISS || l.chain) { g.strokeStyle = '#0D1013'; g.lineWidth = 3; g.lineJoin = 'round'; g.strokeText(l.text, x, y); }
+      if (l.text === MISS || l.chain || l.size) { g.strokeStyle = '#0D1013'; g.lineWidth = l.size ? 5 : 3; g.lineJoin = 'round'; g.strokeText(l.text, x, y); }
       g.fillStyle = '#0D1013';
       g.fillText(l.text, x + 1, y + 1);
       g.fillStyle = l.color;

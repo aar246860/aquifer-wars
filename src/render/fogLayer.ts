@@ -5,9 +5,9 @@ import { Fog, type FogMap } from '../map/fog';
 const RES = 8;
 const W = MAP_W * RES, H = MAP_H * RES;
 const DARK = { [Fog.UNEXPLORED]: 1, [Fog.EXPLORED]: 0.5, [Fog.VISIBLE]: 0 } as Record<number, number>;
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const soft = (f: number): number => f * f * (3 - 2 * f);
 
-/** Three-state fog drawn as one coarse mask with dithered edges; it eases between states. */
+/** Three-state fog drawn as one coarse mask with soft edges, so that no steps show over bright water; it eases between states. */
 export class FogLayer {
   private readonly canvas = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
@@ -42,25 +42,23 @@ export class FogLayer {
     const { data } = this.img;
     const s = this.shown;
     for (let y = 0; y < H; y++) {
-      const gy = (y + 0.5) / RES - 0.5, y0 = Math.floor(gy), fy = gy - y0;
+      const gy = (y + 0.5) / RES - 0.5, y0 = Math.floor(gy), fy = soft(gy - y0);
       const r0 = Math.max(0, y0) * MAP_W, r1 = Math.min(MAP_H - 1, y0 + 1) * MAP_W;
       for (let x = 0; x < W; x++) {
-        const gx = (x + 0.5) / RES - 0.5, x0 = Math.floor(gx), fx = gx - x0;
+        const gx = (x + 0.5) / RES - 0.5, x0 = Math.floor(gx), fx = soft(gx - x0);
         const a = Math.max(0, x0), b = Math.min(MAP_W - 1, x0 + 1);
         const v = (s[r0 + a] * (1 - fx) + s[r0 + b] * fx) * (1 - fy) + (s[r1 + a] * (1 - fx) + s[r1 + b] * fx) * fy;
         const o = (y * W + x) * 4;
-        const q = Math.min(1, Math.max(0, Math.floor(v * 10 + BAYER[(y & 3) * 4 + (x & 3)] / 16) / 10));
         data[o] = 9; data[o + 1] = 11; data[o + 2] = 13;
-        data[o + 3] = q * 255;
+        data[o + 3] = v * 255;
       }
     }
     this.ctx.putImageData(this.img, 0, 0);
   }
 
   draw(g: CanvasRenderingContext2D, camX: number, camY: number): void {
-    // Its coarse dither is meant to be seen, also where everything else is smoothed.
     const smooth = g.imageSmoothingEnabled;
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = true;
     g.drawImage(this.canvas, -camX, -camY, WORLD_W, WORLD_H);
     g.imageSmoothingEnabled = smooth;
   }
