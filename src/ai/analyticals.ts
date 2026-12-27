@@ -3,6 +3,7 @@ import { TILE } from '../engine/constants';
 import type { Sim } from '../engine/sim';
 import type { Building, Entity, Resource, Unit } from '../engine/types';
 import { AiPlayer, crowd, dist, sec, strength, type Plan, type Site } from './ai';
+import { hypot } from '../engine/exact';
 
 const TOWER = buildingFor('analyticals', 'supply');
 /** Forward towers carry the field this share of the way to the enemy, starting after this many seconds. */
@@ -28,11 +29,11 @@ export class AnalyticalAI extends AiPlayer {
   private towerBeside(sim: Sim, def: BuildingDef, node: Resource, halls: Building[]): Site | null {
     const hall = halls.reduce((a, b) => (dist(b, node) < dist(a, node) ? b : a));
     return this.searchSite(sim, def, node.x / TILE, node.y / TILE, def.field! - 0.2, (mx, my) => {
-      const d = Math.hypot(mx - hall.x / TILE, my - hall.y / TILE);
+      const d = hypot(mx - hall.x / TILE, my - hall.y / TILE);
       if (d < 4.5) return Infinity;
       // The lane between hall and wells stays free.
       let crowd = 0;
-      for (const r of sim.resources.values()) if (Math.hypot(r.x / TILE - mx, r.y / TILE - my) < 4) crowd += 4;
+      for (const r of sim.resources.values()) if (hypot(r.x / TILE - mx, r.y / TILE - my) < 4) crowd += 4;
       return d + crowd;
     });
   }

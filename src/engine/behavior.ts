@@ -8,6 +8,7 @@ import { clearRoute, hasArrived, steer, turnTo } from './movement';
 import type { Sim } from './sim';
 import { castSkill, stepAir } from './skills';
 import { rooted, type Entity, type Unit, type UnitMode } from './types';
+import { atan2 } from './exact';
 
 /** Tiles within which every free soldier takes up a fight, however short its weapon. */
 const NOTICE = 6;
@@ -161,7 +162,7 @@ function doCast(sim: Sim, u: Unit, x: number, y: number): void {
   if (tiles.length === 0) { sim.notice(u.owner, 'badSite'); nextOrder(u); return; }
   u.energy -= w.energy;
   u.abilityCd = Math.round(w.cooldown / DT);
-  u.turret = Math.atan2(dy, dx);
+  u.turret = atan2(dy, dx);
   for (const t of tiles) sim.nav.block(t.tx, t.ty, 1, 1, 1);
   const id = sim.newId();
   sim.walls.push({ id, owner: u.owner, x, y, tiles, hp: w.hp, maxHp: w.hp, until: sim.tick + Math.round(w.duration / DT) });
@@ -172,7 +173,7 @@ function doCast(sim: Sim, u: Unit, x: number, y: number): void {
 /** The wall stands across the line from caster to target, in one of four orientations. */
 export function wallTiles(ux: number, uy: number, x: number, y: number, count: number): { tx: number; ty: number }[] {
   const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
-  const oct = ((Math.round(Math.atan2(y - uy, x - ux) / (Math.PI / 4)) % 4) + 4) % 4;
+  const oct = ((Math.round(atan2(y - uy, x - ux) / (Math.PI / 4)) % 4) + 4) % 4;
   const [sx, sy] = ([[0, 1], [1, -1], [1, 0], [1, 1]] as const)[oct];
   return Array.from({ length: count }, (_, i) => {
     const k = i - (count - 1) / 2;

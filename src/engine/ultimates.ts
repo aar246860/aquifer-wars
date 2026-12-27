@@ -3,6 +3,7 @@ import { drain } from './combat';
 import { DT, TILE, Terrain, secs } from './constants';
 import type { Sim } from './sim';
 import { rooted, type PlayerId, type Ultimate, type Unit } from './types';
+import { cos, sin } from './exact';
 
 type Of<K extends Ultimate['k']> = Extract<Ultimate, { k: K }>;
 
@@ -164,7 +165,7 @@ function stepDrop(sim: Sim, f: Of<'drop'>): Ultimate | null {
   // The core in the middle, the distillates around it; whatever is blocked moves to the nearest open tile.
   for (let i = 0; i <= SQUAD.boxes; i++) {
     const a = ((i - 1) / SQUAD.boxes) * Math.PI * 2 - Math.PI / 2, r = i === 0 ? 0 : 1.2 * TILE;
-    let x = f.x + Math.cos(a) * r, y = f.y + Math.sin(a) * r;
+    let x = f.x + cos(a) * r, y = f.y + sin(a) * r;
     if (sim.nav.isBlockedAt(x, y)) {
       const free = sim.nav.nearestFree(Math.floor(x / TILE), Math.floor(y / TILE));
       if (free) { x = (free.tx + 0.5) * TILE; y = (free.ty + 0.5) * TILE; }

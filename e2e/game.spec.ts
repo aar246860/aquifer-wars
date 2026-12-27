@@ -977,8 +977,10 @@ test('overpumped clay gives way: cracks, slow ground, a warning', async ({ page 
     g.select([squad[0].id]);
     g.centerOn(12 * 32, 40 * 32);
   });
+  // The warning comes while the ground cracks, three seconds before it gives way: afterwards it would be of no use.
+  await expect(page.getByTestId('notice')).toContainText('地面快崩落了', { timeout: 15_000 });
+  expect(await page.evaluate(() => window.__AW__.sim.sinks.length)).toBe(0);
   await expect.poll(() => page.evaluate(() => window.__AW__.sim.sinks.length), { timeout: 15_000 }).toBeGreaterThan(0);
-  await expect(page.getByTestId('notice')).toContainText('地層下陷');
   await expect(page.locator('.info')).toContainText('移速 -40%');
   await page.waitForTimeout(700);
   await shot(page, '19-subsidence');

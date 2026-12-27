@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { open, shot, test, toVersus, raised } from './helpers';
 
@@ -29,16 +30,24 @@ async function watch(page: Page): Promise<void> {
   await expect(page.getByTestId('watch-bar')).toBeVisible();
 }
 
-/** Share of the picture around the hall of a side that is covered by fog. The lit picture lies below this canvas, the fog on it. */
-const fog = (page: Page, side: 0 | 1) => page.evaluate((p) => {
-  const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === p)!, view = (g as unknown as { view(): { scale: number } }).view();
-  g.centerOn(h.x, h.y);
-  return new Promise<number>((done) => setTimeout(() => {
-    const c = document.querySelector<HTMLCanvasElement>('[data-testid=field]')!, x = Math.round((h.x - g.camX) * view.scale), y = Math.round((h.y - g.camY) * view.scale), { data } = c.getContext('2d')!.getImageData(x - 20, y - 20, 40, 40);
-    let dark = 0; for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && data[i] + data[i + 1] + data[i + 2] < 45) dark++;
-    done(dark / (data.length / 4));
-  }, 700));
-}, side);
+/** Share of the picture around the hall of a side that is covered by fog. */
+async function fog(page: Page, side: 0 | 1): Promise<number> {
+  await page.evaluate((p) => { const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === p)!; g.centerOn(h.x, h.y); }, side);
+  await page.waitForTimeout(700);
+  const at = await page.evaluate((p) => {
+    const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === p)!, { scale } = (g as unknown as { view(): { scale: number } }).view(), box = document.querySelector('[data-testid=field]')!.getBoundingClientRect();
+    return { x: box.left + ((h.x - g.camX) * scale) / devicePixelRatio - 20, y: box.top + ((h.y - g.camY) * scale) / devicePixelRatio - 20 };
+  }, side);
+  // As it is on the screen: the lit picture has a canvas of its own, and its fog lies there.
+  const png = (await page.screenshot({ clip: { ...at, width: 40, height: 40 } })).toString('base64');
+  return page.evaluate(async (data) => {
+    const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
+    const g = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d')!; g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, img.width, img.height).data; let dark = 0;
+    for (let k = 0; k < px.length; k += 4) if (px[k] + px[k + 1] + px[k + 2] < 45) dark++;
+    return dark / (px.length / 4);
+  }, png);
+}
 
 /** Ticks of the match in one second of the clock on the wall. */
 const pace = (page: Page) => page.evaluate(async () => { const g = window.__AW__, a = g.sim.tick, t = performance.now(); await new Promise((r) => setTimeout(r, 2000)); return (g.sim.tick - a) / ((performance.now() - t) / 1000); });
@@ -103,8 +112,10 @@ test('ends as in the 864 matches, names the sides, and can be watched again or c
   await expect(page.getByTestId('watch-bar')).toBeVisible();
   await page.evaluate(() => window.__AW__.fastForward(24 * 60 * 45));
   const result = page.getByTestId('result');
-  await expect(result.locator('h1')).toHaveText('陣營 B 勝利');
-  await expect(result).toContainText('歷時 15:28');
+  // The record was played in Node: the same winner after the same time means that the browser calculates the same.
+  const m = readFileSync('balance/matches.jsonl', 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { map: string; seed: number; factions: string[]; winner: string; seconds: number }).find((r) => r.map === 'standard' && r.seed === 101 && r.factions.join() === 'analyticals,numerics')!;
+  await expect(result.locator('h1')).toHaveText(`陣營 ${'AB'[m.factions.indexOf(m.winner)]} 勝利`);
+  expect(await page.evaluate(() => Math.round(window.__AW__.sim.tick / 24))).toBe(m.seconds);
   await expect(result).not.toContainText(/我方|敵方|失守|戰敗/);
   await expect(result).toContainText('陣營 A・解析派');
   expect(await page.evaluate(() => window.__AW__.report())).toContain('mode=spectate&faction=analyticals&opponent=numerics');

@@ -5,6 +5,7 @@ import type { Sim } from '../engine/sim';
 import { skillReady } from '../engine/skills';
 import { rooted, type Building, type Command, type Entity, type PlayerId, type Resource, type Unit } from '../engine/types';
 import { ultimateProblem } from '../engine/ultimates';
+import { hypot } from '../engine/exact';
 
 export type AiPhase = 'opening' | 'barracks' | 'scout' | 'mass' | 'attack' | 'defend';
 
@@ -28,7 +29,7 @@ export const sec = (s: number): number => s * 24;
 const box = (e: { tx: number; ty: number; w: number; h: number }): [number, number, number, number] => [e.tx - 1, e.ty - 1, e.tx + e.w, e.ty + e.h];
 const base2px = (b: { tx: number; ty: number; w: number; h: number }): { x: number; y: number } =>
   ({ x: (b.tx + b.w / 2) * TILE, y: (b.ty + b.h / 2) * TILE });
-export const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => Math.hypot(a.x - b.x, a.y - b.y);
+export const dist = (a: { x: number; y: number }, b: { x: number; y: number }): number => hypot(a.x - b.x, a.y - b.y);
 
 /** Fighting strength of a group: staying power times firepower, so twice the units count four times. */
 export function strength(sim: Sim, units: Iterable<Entity>): number {
@@ -357,7 +358,7 @@ export abstract class AiPlayer {
     for (let ty = Math.max(1, Math.floor(cy - reach)); ty <= Math.min(MAP_H - def.h - 1, cy + reach); ty++) {
       for (let tx = Math.max(1, Math.floor(cx - reach)); tx <= Math.min(MAP_W - def.w - 1, cx + reach); tx++) {
         const mx = tx + def.w / 2, my = ty + def.h / 2;
-        if (Math.hypot(mx - cx, my - cy) > reach) continue;
+        if (hypot(mx - cx, my - cy) > reach) continue;
         const s = score(mx, my);
         if (s >= low || this.atBridge(sim, mx, my) || sim.siteProblem(this.me, def.id, tx, ty)) continue;
         let bad = false;
@@ -415,7 +416,7 @@ export abstract class AiPlayer {
     const start = sim.layout.starts[this.me];
     if (def.role === 'hall') {
       const spots = [start, ...sim.layout.naturals]
-        .sort((a, b) => Math.hypot(a.tx - start.tx, a.ty - start.ty) - Math.hypot(b.tx - start.tx, b.ty - start.ty));
+        .sort((a, b) => hypot(a.tx - start.tx, a.ty - start.ty) - hypot(b.tx - start.tx, b.ty - start.ty));
       for (const s of spots) {
         const problem = sim.siteProblem(this.me, def.id, s.tx, s.ty);
         if (!problem) return s;
@@ -434,16 +435,16 @@ export abstract class AiPlayer {
       for (let tx = cx - 14; tx <= cx + 14; tx++) {
         if (tx < 1 || ty < 1 || tx + def.w >= MAP_W || ty + def.h >= MAP_H) continue;
         const mx = tx + def.w / 2, my = ty + def.h / 2;
-        const d = Math.hypot(mx - cx, my - cy);
+        const d = hypot(mx - cx, my - cy);
         if (d < 5 || this.atBridge(sim, mx, my)) continue;
         let bad = false;
         for (let y = ty - 1; y <= ty + def.h && !bad; y++) for (let x = tx - 1; x <= tx + def.w && !bad; x++) bad = sim.nav.isBlocked(x, y);
         if (bad || sim.siteProblem(this.me, def.id, tx, ty)) continue;
         // Keep the lane between hall and wells free, and lean towards the map centre.
         let mining = 0;
-        for (const r of sim.resources.values()) if (Math.hypot(r.tx + 1 - mx, r.ty + 0.5 - my) < 5) mining += 6;
-        if (node) mining += Math.max(0, Math.hypot(node.tx + 1 - mx, node.ty + 1 - my) - 5.5) * 8;
-        const front = Math.hypot(mx - MAP_W / 2, my - MAP_H / 2);
+        for (const r of sim.resources.values()) if (hypot(r.tx + 1 - mx, r.ty + 0.5 - my) < 5) mining += 6;
+        if (node) mining += Math.max(0, hypot(node.tx + 1 - mx, node.ty + 1 - my) - 5.5) * 8;
+        const front = hypot(mx - MAP_W / 2, my - MAP_H / 2);
         const s = d + mining + front * (def.role === 'barracks' ? 0.35 : 0.1) + this.rng.next() * 0.5;
         if (s < score) { score = s; best = { tx, ty }; }
       }

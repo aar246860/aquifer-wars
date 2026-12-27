@@ -4,6 +4,7 @@ import { nextOrder } from './behavior';
 import { clearRoute, steer, turnTo } from './movement';
 import { Sim } from './sim';
 import type { Building, Order, Resource, Unit } from './types';
+import { atan2, cos, sin } from './exact';
 
 type OrderOf<T extends Order['t']> = Extract<Order, { t: T }>;
 
@@ -67,7 +68,7 @@ function exitPoint(sim: Sim, b: Building): [number, number] {
 // ---- gathering ---------------------------------------------------------------------------------
 
 const face = (u: Unit, x: number, y: number): void => {
-  const a = Math.atan2(y - u.y, x - u.x);
+  const a = atan2(y - u.y, x - u.x);
   u.facing = turnTo(u.facing, a, 0.3);
   u.turret = turnTo(u.turret, a, 0.4);
 };
@@ -255,6 +256,6 @@ export function doRepair(sim: Sim, u: Unit, o: OrderOf<'repair'>): void {
   t.hp += heal;
   if ((sim.tick + u.id) % 5 === 0) {
     const reach = u.r + 8;
-    sim.events.push({ e: 'weld', x: u.x + Math.cos(u.turret) * reach, y: u.y + Math.sin(u.turret) * reach });
+    sim.events.push({ e: 'weld', x: u.x + cos(u.turret) * reach, y: u.y + sin(u.turret) * reach });
   }
 }

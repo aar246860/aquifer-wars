@@ -6,6 +6,7 @@ import { DT, MAP_H, MAP_W, TILE, secs } from './constants';
 import { clearRoute } from './movement';
 import type { Sim } from './sim';
 import { rooted, type Crack, type Flood, type PlayerId, type Resource, type Unit } from './types';
+import { atan2, cos, sin } from './exact';
 
 /** Clay at the exit of a base, and the wells of the base that hold it up. */
 export interface Gate { base: PlayerId; lens: Ellipse; wells: Resource[] }
@@ -104,9 +105,9 @@ export function stepPit(sim: Sim, u: Unit): boolean {
 
 /** Straight outwards from a middle to a distance, or a little to the side where something stands in the way. */
 function wayOut(sim: Sim, u: Unit, from: { x: number; y: number }, r: number): { x: number; y: number } | null {
-  const dx = u.x - from.x, dy = u.y - from.y, a = dx * dx + dy * dy > 9 ? Math.atan2(dy, dx) : u.id * 2.4;
+  const dx = u.x - from.x, dy = u.y - from.y, a = dx * dx + dy * dy > 9 ? atan2(dy, dx) : u.id * 2.4;
   for (const turn of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1]) {
-    const x = from.x + Math.cos(a + turn) * r, y = from.y + Math.sin(a + turn) * r;
+    const x = from.x + cos(a + turn) * r, y = from.y + sin(a + turn) * r;
     if (sim.nav.clearLine(u.x, u.y, x, y, u.r)) return { x, y };
   }
   return null;
