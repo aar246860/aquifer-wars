@@ -11,9 +11,9 @@ import sys
 
 from PIL import Image, ImageDraw
 
-WHO = {'eos': ('analyticals', 'axiom', (.44, .34)), 'korr': ('numerics', 'command', (.50, .32)), 'null': ('agents', 'datalake', (.41, .36)), 'mist': ('stochastics', 'prior', (.50, .35))}
+WHO = {'eos': ('analyticals', 'axiom', (.44, .316)), 'korr': ('numerics', 'command', (.50, .30)), 'null': ('agents', 'datalake', (.41, .336)), 'mist': ('stochastics', 'prior', (.48, .326))}
 # What each holds, on the stage plate: middle, and width in parts of its height.
-PROP = {'eos': (0.659, 0.476, 0.318), 'korr': (0.272, 0.588, 0.430), 'null': (0.711, 0.476, 0.310), 'mist': (0.302, 0.381, 0.344)}
+PROP = {'eos': (0.664, 0.455, 0.318), 'korr': (0.272, 0.564, 0.430), 'null': (0.711, 0.452, 0.310), 'mist': (0.310, 0.366, 0.344)}
 to, src = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'artifacts/art'
 
 

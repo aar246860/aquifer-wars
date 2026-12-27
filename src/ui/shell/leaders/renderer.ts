@@ -12,7 +12,7 @@ const SHAPE = 1500 / 1320;
 /** How a plate lies in a panel: it covers it, with the face where it can be seen. x, y, width and height in the pixels of the panel. */
 export function lay(face: [number, number], w: number, h: number, zoom = 1): Box {
   const W = Math.max(w, h * SHAPE) * zoom, H = W / SHAPE, hold = (v: number, least: number): number => Math.min(0, Math.max(least, v));
-  return { x: hold(w * 0.5 - face[0] * W, w - W), y: hold(h * 0.35 - face[1] * H, h - H), w: W, h: H };
+  return { x: hold(w * 0.5 - face[0] * W, w - W), y: hold(h * 0.31 - face[1] * H, h - H), w: W, h: H };
 }
 
 /** Whether the browser draws on a real card: on a processor the plates would only stutter. */
