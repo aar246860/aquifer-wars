@@ -35,7 +35,7 @@ vec2 shroud(vec3 p) {
 vec2 visor(vec3 p) {
   vec3 q = vec3(abs(p.x), p.yz); if (length(p - vec3(-.3, .1, .9)) > 1.9) return vec2(length(p - vec3(-.3, .1, .9)) - 1.6, 10.);
   // One wedge: straight edges that close toward the temple, all of them ground to the same bevel.
-  float front = max(cut(q, vec3(.12, .02, 1.10), vec3(.36, .06, 1)), cut(q, vec3(.60, .02, .82), vec3(1, .04, .46))), back = max(cut(q, vec3(.12, .02, .985), vec3(.36, .06, 1)), cut(q, vec3(.54, .02, .74), vec3(1, .04, .46)));
+  float front = smax(cut(q, vec3(.12, .02, 1.10), vec3(.36, .06, 1)), cut(q, vec3(.60, .02, .82), vec3(1, .04, .46)), .10), back = max(cut(q, vec3(.12, .02, .985), vec3(.36, .06, 1)), cut(q, vec3(.54, .02, .74), vec3(1, .04, .46)));
   float edge = max(cut(p, vec3(0, .235, 0), vec3(.0, 1, 0)), cut(q, vec3(.05, -.215, 0), vec3(.24, -1, 0))); edge = max(edge, p.x - 1.02); float s = max(max(front, -back), max(edge, (front + edge) * .7071 + .026)); s = max(s, -p.z - .10);
   float torn = -.66 + .62 * (p.y - .02), whole = max(s, torn - p.x); vec2 r = vec2(whole, 10.);
   // Where it is held: a clasp of chrome on the temple.
@@ -80,11 +80,11 @@ vec2 hand(vec3 p) {
   r = nearer(r, vec2(slab(p, W, E, vec3(.6, .1, 1.), vec2(.15, .13), vec2(.40, .34), .09), 9.)); r = nearer(r, vec2(slab(p, mix(W, E, .10), mix(W, E, .80), vec3(-.8, .1, .9), vec2(.17, .16), vec2(.33, .36), .10), 4.)); r = nearer(r, vec2(slab(p, S, E, vec3(0, 0, 1), vec2(.40, .36), vec2(.38, .36), .12), 9.));
   r = nearer(r, vec2(slab(p, W - normalize(E - W) * .02, W + normalize(E - W) * .09, vec3(0, 0, 1), vec2(.185, .165), vec2(.185, .165), .06), 4.));
   // What it holds: a small network in three layers, turning.
-  vec3 c = PALM + vec3(-.42, .72, .78), n = p - c; if (length(n) < 1.) { n.xz *= rot(.5); n.xy *= rot(.25); n /= 1.05;
+  vec3 c = PALM + vec3(-.42, .72, .78), n = p - c; if (length(n) < 1.) { n.xz *= rot(.5); n.xy *= rot(.25); n /= .88;
     vec3 v[7]; v[0] = vec3(-.26, .18, .0); v[1] = vec3(-.28, -.12, .08); v[2] = vec3(.0, .27, -.06); v[3] = vec3(.02, .01, .12); v[4] = vec3(-.02, -.27, -.02); v[5] = vec3(.27, .12, .03); v[6] = vec3(.27, -.15, -.05); float net = 1e9, dots = 1e9;
     for (int i = 0; i < 7; i++) { vec3 o = abs(n - v[i]); dots = min(dots, (o.x + o.y + o.z - .070) * .577); }
     for (int i = 0; i < 2; i++) for (int j = 2; j < 5; j++) net = min(net, cap(n, v[i], v[j], .009)); for (int i = 2; i < 5; i++) for (int j = 5; j < 7; j++) net = min(net, cap(n, v[i], v[j], .009));
-    r = nearer(r, vec2(min(net, dots) * 1.15, 7.)); } else r = nearer(r, vec2(length(n) - .7, 7.));
+    r = nearer(r, vec2(min(net, dots) * .85, 7.)); } else r = nearer(r, vec2(length(n) - .7, 7.));
   return r;
 }
 vec2 map(vec3 p) {
@@ -99,13 +99,13 @@ void stuff(float m, vec3 p, vec3 n, inout vec3 c, inout float gloss, inout float
   else if (k == 6) { c = vec3(.020, .024, .025); gloss = .4; }
   else if (k == 7) { c = vec3(.2, .6, .25); glow = mix(vec3(.05, .80, .16), vec3(.80, 1.35, .16), step(.15, n.y)); if (length(p - vec3(0, -2.34, .66)) < .7) glow *= .42; gloss = 1.; }
   else if (k == 8) { c = h.y < -.664 ? vec3(.40, .43, .42) : vec3(.25, .28, .275); c = mix(c, vec3(.03, .05, .04), max(mouthline(h), smoothstep(.011, .005, abs(h.x)) * step(h.y, -.664))); gloss = .5; }
-  else if (k == 9) { c = mix(vec3(.018, .025, .027), vec3(.034, .044, .046), w) ; if (length(p - PALM - vec3(0, .3, 0)) < 1.35) c *= 2.4; gloss = .62; metal = 1.; }
+  else if (k == 9) { c = mix(vec3(.018, .025, .027), vec3(.034, .044, .046), w) ; if (length(p - PALM - vec3(0, .3, 0)) < 1.35) c *= 4.2; else { float f = abs(fract((p.x * .9 + p.y * 1.25 + p.z * .6) * .42 + .1) - .5); c *= .62; c = mix(c, vec3(.03, .17, .075), step(f, .022) + .5 * step(abs(f - .045), .006)); } gloss = .62; metal = 1.; }
   else if (k == 10) {
     // Dark at the bottom, lit from its upper edge; three rows of a scan, set in line; one hard streak across.
     float v = h.y, u = h.x; c = vec3(.012, .06, .035); glow = vec3(.01, .20, .05) * step(.02, v) + vec3(.02, .26, .06) * step(.13, v);
     for (int i = 0; i < 3; i++) { float y = -.055 + .055 * float(i), cell = floor(u * 11. + float(i) * .5), on = step(.30 + .12 * float(i), hash(vec3(cell, float(i), 3.))); glow += vec3(.22, 1.05, .28) * step(abs(v - y), .0095) * on * step(.12, fract(u * 11. + float(i) * .5)); }
     // The eye behind the glass: a cut almond of light with a dark slit, seen through.
-    vec2 e = vec2(u + .47, v - .005); float lid = max(abs(e.x) * .42 + abs(e.y - .10 * e.x) - .062, abs(e.y) - .046); if (u < 0.) glow = lid < 0. ? (length(e) < .040 ? vec3(1.1, 1.5, .85) : vec3(.10, .75, .20)) : lid < .014 ? vec3(.0) : glow * (lid < .05 ? .35 : 1.);
+    vec2 e = vec2(u + .47, v - .005); float lid = max(abs(e.x) * .42 + abs(e.y - .10 * e.x) - .062, abs(e.y) - .046); if (u < 0.) glow = lid < 0. ? (abs(e.x + .3 * e.y) < .012 ? vec3(.0, .03, .01) : length(e) < .050 ? vec3(.75, 1.45, .35) : vec3(.06, .50, .13)) : lid < .014 ? vec3(.0) : glow * (lid < .05 ? .35 : 1.);
     float streak = u - .36 - .55 * v; glow += vec3(.16, .55, .22) * (step(abs(streak), .045) + step(abs(streak - .10), .014)); gloss = 1.; }
   else { c = vec3(.05, .5, .2); glow = vec3(.06, .62, .12); gloss = .6; }
 }

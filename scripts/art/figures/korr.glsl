@@ -87,7 +87,7 @@ vec2 trunk(vec3 p) {
 vec2 pauldron(vec3 p) {
   vec2 r = vec2(1e9, 0.);
   // The near one: lames over a dome, large above, small below, each tucked under the one before; a strap holds them.
-  vec3 q = p - vec3(1.62, -1.98, .10); q.xy *= rot(-.10); q.xz *= rot(.18); float away = length(q) - 2.3;
+  vec3 q = p - vec3(1.70, -2.20, .10); q.xy *= rot(-.10); q.xz *= rot(.18); float away = length(q) - 2.3;
   if (away < .4) {
     vec3 R = vec3(1.36, 1.24, 1.28), l; r = vec2(ell(q - vec3(-.1, .05, -.1), R * .68), 6.);
     // Four slabs of armour, each under the one above, as roof plates lie; every one has a bright ground border.

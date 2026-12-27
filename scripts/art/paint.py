@@ -93,6 +93,7 @@ def light(q):
     n = np.where(skinny[..., None], unit(q.n * 0.45 + q.soft * 0.55), n)
     # Thin locks shade themselves in ripples: there the shadow is taken broader.
     see = step(np.where(q.id == 3, blur(q.see[..., 0], 9 * q.scale), blur(q.see[..., 0], 2.4 * q.scale)), 0.34, 0.58)
+    see = merged(see, q)
     # The first lamp is far away, or it stands in the scene (keyAt).
     sun = lamps[0] if 'keyAt' not in q.set else unit(np.asarray(q.set['keyAt'], F) - q.p)
     k = np.clip((n * sun).sum(-1), -1, 1) * see + wander
@@ -163,6 +164,20 @@ def light(q):
         if reach:
             focus = np.maximum(focus, np.exp(-(((x - cx) ** 2 + (y - cy) ** 2) / (reach * q.span) ** 2) ** 1.5))
     return out.astype(F), focus, r1
+
+
+def merged(see, q):
+    """A painter leaves out a shadow that is only a speck, and a speck of light in a shadow."""
+    small = (0.034 * q.span) ** 2
+    for dark in (True, False):
+        m = ((see < 0.5) if dark else (see >= 0.5)) & q.hit
+        n, at, stats, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
+        speck = stats[:, cv2.CC_STAT_AREA] < small
+        speck[0] = False
+        if speck.any():
+            cover = blur(cv2.dilate(speck[at].astype(F), np.ones((3, 3), np.uint8), iterations=max(1, round(4 * q.scale))), 1.0 * q.scale)
+            see = np.maximum(see, cover) if dark else np.minimum(see, 1 - cover)
+    return see.astype(F)
 
 
 def flow(img, q, ground):
@@ -371,7 +386,7 @@ def paint(name, folder, out, layers=False):
     line = ink(q, canvas, rim)[..., None]
     canvas = canvas * (1 - line * (1 - np.asarray(srgb(colour(q.u['line'])), F) * 0.35)) if line is not None else canvas
     canvas = eyes(q, canvas)
-    g = np.where(q.hit[..., None], q.glow * 0.8, 0) + glow
+    g = np.where(q.hit[..., None], q.glow * 0.8, glow)
     whole = finish(canvas.astype(F), height, q, g.astype(F))
     save(f'{out}/{name}.png', whole)
     if layers:

@@ -1,6 +1,6 @@
 // The Grey Mist, voice of the stochastics. Somebody under a hood of slate, the mouth bound, who offers one crystal of an uncertain field. Its light is the only light.
 // 1 skin 2 eye 4 dark silver 5 cloak 6 wrap 7 lit crystal 8 lips 9 slate 10 dark crystal 11 nail
-Face who() { return Face(.90, 1.15, 1.25, 1.2, .30, 1.7, vec3(-1, 1.6, 0), vec3(0, 0, .050)); }
+Face who() { return Face(.90, 1.15, 1.25, 1.2, .02, 1.9, vec3(-1, 1.6, 0), vec3(0, 0, .070)); }
 const vec3 LOOK = vec3(2.6, -1.0, 9.);
 const vec3 PALM = vec3(-.62, -1.86, 1.95);
 const vec3 BROOCH = vec3(.62, -1.72, .98);
@@ -27,17 +27,17 @@ vec2 mask(vec3 h) {
 }
 vec2 hood(vec3 p) {
   float away = length(p - vec3(0, -.1, -.1)) - 2.4; if (away > .4) return vec2(away, 5.);
-  vec3 q = p; q.x += .16 * smoothstep(.3, 1.6, p.y); vec3 a = vec3(abs(q.x), q.yz); float k = .05;
-  // A tent of planes over a ridge that runs from the point in front down the back.
-  float o = smax(cut(a, vec3(0, 1.34, .9), vec3(.80, 1, -.14)), cut(a, vec3(1.02, .25, 0), vec3(1, .22, -.05)), k); o = smax(o, cut(a, vec3(1.06, -.4, 0), vec3(1, -.16, .02)), k);
-  o = smax(o, cut(a, vec3(0, 1.22, -.55), vec3(.30, .9, -1)), k); o = smax(o, cut(a, vec3(0, .1, -1.52), vec3(.45, .05, -1)), k); o = smax(o, cut(a, vec3(.78, .1, -1.05), vec3(1, .1, -.9)), k);
-  // Pulls that run from the point back and down.
-  float w = atan(q.y - 1.7, 1.2 - q.z + .3 * a.x); o -= .13 * saw(w * 2.3 + .25 * sign(q.x) + .3 * sin(w * 4.)) * smoothstep(1.3, .5, q.z);
-  float i = o + .10, rim = q.z - min(1.05 + .40 * q.y, 1.05 + 1.05 * (q.y + .05));
-  float d = max(max(o, -i), rim); d = max(d, -1.75 - p.y); vec2 r = vec2(d * .72, 5.);
-  // Its hem: one broad turned strip, silver, chipped.
-  float ragged = .030 * floor(3. * noise(vec3(q.y * 2.6, sign(q.x) * 3., 1.)) + .5), hem = max(max(o - .022, -(o + .07)), abs(rim + .020) - .014 - ragged); hem = max(hem, -1.45 - p.y); r = nearer(r, vec2(hem * .72, 4.));
-  float second = max(max(o - .018, -(o + .05)), abs(rim + .20) - .036); second = max(second, -1.2 - p.y); return nearer(r, vec2(second * .72, 9.));
+  // Heavy cloth over the head: the peak has sunk forward and to one side, the borders sag, one of them is torn.
+  vec3 q = p; q.x += .20 * smoothstep(.2, 1.5, p.y); q.y += .10 * sq(q.x + .1) * step(0., q.x); vec3 a = vec3(abs(q.x), q.yz); float k = .26, side = sign(q.x);
+  float o = smax(cut(a, vec3(0, 1.30, .9), vec3(.72, 1, -.20)), cut(a, vec3(1.00, .25, 0), vec3(1, .26, -.05)), k); o = smax(o, cut(a, vec3(1.08, -.5, 0), vec3(1, -.20, .02)), k);
+  o = smax(o, cut(a, vec3(0, 1.18, -.55), vec3(.30, .9, -1)), k); o = smax(o, cut(a, vec3(0, .1, -1.52), vec3(.45, .05, -1)), k); o = smax(o, cut(a, vec3(.78, .1, -1.05), vec3(1, .1, -.9)), k);
+  // Few deep folds, no two alike: they start at the border and die out on the crown.
+  float w = atan(q.y - 1.5, 1.3 - q.z + .3 * a.x), f = sin(w * 5.2 + side * 1.1 + .8 * sin(w * 2.3)); o -= .085 * (pow(abs(f), .7) * sign(f)) * smoothstep(1.2, .2, q.y) + .02 * sin(w * 13. + side);
+  float sag = .075 * sin(q.y * 3.1 + side * 1.3) + .035 * sin(q.y * 7.3 + side * 2.), torn = side > 0. ? .34 * max(0., 1. - abs(q.y + .30) * 3.4) + .16 * max(0., 1. - abs(q.y - .16) * 6.) : 0.;
+  float i = o + .085, rim = q.z - min(1.10 + .34 * q.y, 1.02 + .95 * (q.y + .05)) + sag + torn;
+  float d = max(max(smax(o, -i, .02), rim), -1.75 - p.y); vec2 r = vec2(d * .62, 5.);
+  // The border is turned over once; a thread of silver runs in it.
+  float hem = smax(smax(o - .030, -(o + .115), .03), abs(rim + .055) - .060, .04); hem = max(hem, -1.5 - p.y); r = nearer(r, vec2(hem * .6, 6.)); float thread = max(max(o - .040, -o), abs(rim + .135) - .010); return nearer(r, vec2(max(thread, -1.3 - p.y) * .6, 4.));
 }
 vec2 cloak(vec3 p) {
   // Everything hangs from one brooch. The shoulder on the side of the crystal has sunk, the other is drawn up.
@@ -64,19 +64,19 @@ vec2 hand(vec3 p) {
   vec3 q = p - PALM; float away = length(q - vec3(0, .1, 0)) - 1.9; if (away > .3) return vec2(away, 6.);
   // Open under the crystal, palm up. Long bones, bound to the second joint, nails like splinters.
   vec3 up = normalize(vec3(.22, .45, 1.)), fw = normalize(vec3(.06, 1., -.10)); fw = normalize(fw - up * dot(fw, up)); vec3 sd = normalize(cross(up, fw)), l = vec3(dot(q, sd), dot(q, up), dot(q, fw)) / 1.32; vec2 r = vec2(1e9, 0.); vec3 a, f = vec3(1e9, 0., 1e9);
-  a = digit(l, vec3(-.17, .0, .20), vec3(-.42, .10, 1.), vec3(.2, 1, 0), vec3(.05, .80, .60), vec3(.36, .27, .24), .058, .22); if (a.x < f.x) f = a;
-  a = digit(l, vec3(-.055, .02, .24), vec3(-.12, .05, 1.), vec3(0, 1, 0), vec3(-.05, .62, .55), vec3(.41, .30, .26), .060, .22); if (a.x < f.x) f = a;
-  a = digit(l, vec3(.06, .02, .23), vec3(.20, .10, 1.), vec3(-.1, 1, 0), vec3(.05, .80, .62), vec3(.38, .28, .25), .058, .22); if (a.x < f.x) f = a;
-  a = digit(l, vec3(.165, .0, .17), vec3(.56, .20, 1.), vec3(-.3, 1, 0), vec3(.10, .85, .65), vec3(.29, .22, .20), .050, .22); if (a.x < f.x) f = a;
+  a = digit(l, vec3(-.17, .0, .20), vec3(-.42, .10, 1.), vec3(.2, 1, 0), vec3(.10, .55, .45), vec3(.36, .27, .24), .058, .22); if (a.x < f.x) f = a;
+  a = digit(l, vec3(-.055, .02, .24), vec3(-.12, .05, 1.), vec3(0, 1, 0), vec3(-.10, .34, .35), vec3(.41, .30, .26), .060, .22); if (a.x < f.x) f = a;
+  a = digit(l, vec3(.06, .02, .23), vec3(.20, .10, 1.), vec3(-.1, 1, 0), vec3(.12, .62, .60), vec3(.38, .28, .25), .058, .22); if (a.x < f.x) f = a;
+  a = digit(l, vec3(.165, .0, .17), vec3(.56, .20, 1.), vec3(-.3, 1, 0), vec3(.30, .95, .80), vec3(.29, .22, .20), .050, .22); if (a.x < f.x) f = a;
   a = digit(l, vec3(-.19, .02, -.08), vec3(-1., .25, .25), vec3(.2, 1, .2), vec3(.15, .55, .45), vec3(.28, .26, .22), .066, .24); if (a.x < f.x) f = a;
-  float palm = slab(l, vec3(0, -.01, -.24), vec3(0, 0, .24), vec3(0, 1, 0), vec2(.15, .075), vec2(.215, .065), .05); float bone = min(palm, f.x);
+  float palm = slab(l, vec3(0, -.01, -.24), vec3(0, 0, .24), vec3(0, 1, 0), vec2(.125, .095), vec2(.205, .070), .06); float bone = min(palm, f.x);
   float wrap = min(palm, max(f.x, f.y - 1.12)) - .012 - .008 * saw((l.z + .35 * l.x) * 6.); r = nearer(r, vec2(bone, 1.)); r = nearer(r, vec2(wrap, 6.)); r = nearer(r, vec2(max(f.x - .004, 2.45 - f.y), 11.));
   // Arm and a torn cuff: a pipe of cloth whose border is cut in unequal points.
   float arm = cone(l, vec3(0, -.02, -.20), vec3(.05, -.55, -1.5), .165, .27); r = nearer(r, vec2(arm, 6.));
   vec3 A = vec3(0, -.10, -.42), D = normalize(vec3(.03, -.42, -1.)); vec3 v = l - A; float t = dot(v, D); vec3 c = v - D * t; float g = atan(c.y, c.x), R = .24 + .27 * max(t, 0.) + .05 * saw(g * .8 + .1), tear = .07 * abs(fract(g * 1.114 + .2) - .5) * 2. + .02 * abs(fract(g * 2.7) - .5) * 2.;
   float cuff = max(abs(length(c * vec3(1., .85, 1.)) - R) - .022, tear - t - .10); cuff = max(cuff, t - 1.6); r = nearer(r, vec2(cuff * .55, 5.)); r.x *= 1.32 * .9;
   // What floats there: one great crystal with two points, and splinters that have not decided yet.
-  vec3 k = PALM + vec3(-.02, 1.22, .42); r = nearer(r, vec2(gem(p, k, vec3(.16, 1., .0), .80, .56, .225, .25), 7.));
+  vec3 k = PALM + vec3(-.04, 1.44, .40); r = nearer(r, vec2(gem(p, k, vec3(.16, 1., .0), .80, .56, .225, .25), 7.));
   for (int i = 0; i < 6; i++) { float e = float(i), n = e * 2.399 + .5; vec3 s = k + vec3(cos(n) * (.30 + .04 * e), .55 + .13 * e, sin(n) * (.30 + .02 * e)); r = nearer(r, vec2(crystal(p, s, vec3(sin(e * 5.), 1.4, cos(e * 3.)), .20 - .015 * e, .040 - .003 * e, e), i % 2 == 0 ? 7. : 10.)); }
   return r;
 }
@@ -88,11 +88,11 @@ float casts(vec3 p) { vec3 h = toHead(p); float d = min(min(face(h, who()).x, ma
 #define CASTS casts
 void stuff(float m, vec3 p, vec3 n, inout vec3 c, inout float gloss, inout float metal, inout vec3 glow) {
   int k = int(m + .5); vec3 h = toHead(p); float w = fbm(p * 3.), s = fbm(p * 13.);
-  if (k == 1) { c = vec3(.40, .32, .42) * (.94 + .12 * w); c *= 1. - .35 * hollow(h); float sx = abs(h.x); c *= 1. - .62 * smoothstep(.006, -.006, max(max(h.y - .16, .012 - h.y + .10 * max(sx - .3, 0.)), max(.10 - sx, sx - .52 + .5 * h.y))) * step(.3, h.z); c = mix(c, vec3(.045, .030, .075), browstroke(h, .055)); gloss = .3; }
+  if (k == 1) { c = vec3(.40, .32, .42) * (.94 + .12 * w); c *= 1. - .35 * hollow(h); c *= mix(1., .14, smoothstep(-.004, .004, h.y - .052 - .07 * h.x + .05 * abs(abs(h.x) - .30))); c = mix(c, vec3(.045, .030, .075), browstroke(h, .055)); gloss = .3; }
   else if (k == 2) { float q; c = ball(h, toHead(LOOK), vec3(.46, .20, .95), q); c *= vec3(.75, .68, .95); glow = vec3(.34, .10, .95) * q * step(.10, c.z) * .55 + vec3(.95, .85, 1.) * spark(h, toHead(LOOK)); gloss = .2; }
   else if (k == 4) { c = mix(vec3(.17, .16, .21), vec3(.27, .25, .32), w); gloss = .7; metal = 1.; }
-  else if (k == 5) { c = mix(vec3(.046, .060, .082), vec3(.064, .080, .108), w); gloss = .08; }
-  else if (k == 6) { c = mix(vec3(.125, .142, .165), vec3(.160, .178, .200), w); gloss = .08; }
+  else if (k == 5) { c = mix(vec3(.034, .047, .068), vec3(.050, .065, .090), w); gloss = .08; }
+  else if (k == 6) { c = mix(vec3(.074, .088, .108), vec3(.098, .114, .136), w); c *= mix(1., .10, smoothstep(.0, .02, h.y - .19) * step(length(h - vec3(0, .3, 0)), 1.12)); gloss = .08; }
   else if (k == 7) { c = vec3(.6, .35, .95); float f = n.x * .55 + n.y * .65 + n.z * .25; c = vec3(.10, .03, .22); glow = f > .58 ? vec3(1.15, .80, 1.35) : f > .12 ? vec3(.46, .14, .98) : f > -.30 ? vec3(.17, .03, .52) : vec3(.07, .01, .26);
     // Planes seen through it, turned the other way.
     float in_ = step(.0, dot(p - PALM - vec3(.05, 1.30, 0.), vec3(1., .55, 0.))) ; glow *= .80 + .5 * in_; gloss = .6; }

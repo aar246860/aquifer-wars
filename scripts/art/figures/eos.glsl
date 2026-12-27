@@ -13,9 +13,10 @@ vec2 hair(vec3 p) {
   // Under everything a cap, so that no skin shows between the ribbons.
   float up = tiara(p), d = smax(ell(p - vec3(0, .37, -.20), vec3(.835, .965, 1.09)), max(-up, -p.y - .35 + max(p.z + .12, 0.)), .05);
   d = max(d, -up);
-  // Mane: three ribbons a side, one large, one half of it, one a quarter.
+  // Mane: one broad fall of hair a side, a lock before it and one behind.
   vec3 q = vec3(abs(p.x), p.yz); float o = p.x > 0. ? .12 : 0.;
-  d = min(d, ribbon(q, vec3(.66, .30, -.10), vec3(1.04, -.55, -.42), vec3(.80 + o, -1.75, -.20), vec3(.45, 0, 1), .44, .15)); d = min(d, ribbon(q, vec3(.72, .22, .10), vec3(.95, -.42, .02), vec3(.74, -1.22 - o, .12), vec3(.2, 0, 1), .27, .11)); d = min(d, ribbon(q, vec3(.45, .4, -.85), vec3(1.05, -.45, -1.05), vec3(1.15 - o, -1.7, -.75), vec3(.8, 0, .8), .44, .15));
+  d = min(d, blade(q, vec3(.72, .30, -.10), vec3(1.02, -.45, -.12), vec3(.84 + o, -1.72, .02), vec3(.55, 0, 1), .50, 2.4, 3., .13));
+  d = min(d, ribbon(q, vec3(.72, .22, .10), vec3(.95, -.42, .02), vec3(.74, -1.22 - o, .12), vec3(.2, 0, 1), .27, .11)); d = min(d, ribbon(q, vec3(.45, .4, -.85), vec3(1.05, -.45, -1.05), vec3(1.15 - o, -1.7, -.75), vec3(.8, 0, .8), .44, .15));
   return vec2(d, 3.);
 }
 /** The circlet of the speaker: a band of brass that rises to a point over the brow, with enamel let in and one stone.  */
@@ -71,14 +72,14 @@ vec2 hand(vec3 p) {
   vec3 q = p - PRISM; if (length(q - PALM) > 1.6) return vec2(length(q - PALM) - 1.3, 6.);
   // A surveyor's glove. Thumb and forefinger close on the hinge; the others fold away behind, each further than the last.
   vec3 F = normalize(REACH), N = normalize(vec3(-.80, -.42, .35)); N = normalize(N - F * dot(F, N)); vec3 X = cross(F, N), l = vec3(dot(q - PALM, X), dot(q - PALM, F), dot(q - PALM, N)) / 1.12, a, f = vec3(1e9, 0., 1e9); vec2 r;
-  a = digit(l, vec3(.165, .22, .0), vec3(.05, 1, .10), vec3(0, 0, 1), vec3(.16, .72, .50), vec3(.32, .23, .17), .082, .30); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
-  a = digit(l, vec3(.050, .25, -.02), vec3(.0, 1, .0), vec3(0, 0, 1), vec3(.34, .90, .60), vec3(.35, .25, .18), .084, .30); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
-  a = digit(l, vec3(-.065, .235, -.02), vec3(-.04, 1, .0), vec3(0, 0, 1), vec3(.05, .62, .55), vec3(.33, .24, .17), .079, .30); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
-  a = digit(l, vec3(-.170, .19, -.02), vec3(-.16, 1, -.08), vec3(0, 0, 1), vec3(-.12, .42, .45), vec3(.27, .19, .15), .068, .30); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
-  a = digit(l, vec3(.17, -.08, .08), vec3(.42, .80, .72), vec3(-.4, .5, .6), vec3(.0, .22, .30), vec3(.27, .24, .18), .096, .32); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(.165, .22, .0), vec3(.05, 1, .10), vec3(0, 0, 1), vec3(.16, .72, .50), vec3(.32, .23, .17), .082, .52); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(.050, .25, -.02), vec3(.0, 1, .0), vec3(0, 0, 1), vec3(.34, .90, .60), vec3(.35, .25, .18), .084, .52); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(-.065, .235, -.02), vec3(-.04, 1, .0), vec3(0, 0, 1), vec3(.05, .62, .55), vec3(.33, .24, .17), .079, .52); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(-.170, .19, -.02), vec3(-.16, 1, -.08), vec3(0, 0, 1), vec3(-.12, .42, .45), vec3(.27, .19, .15), .068, .52); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(.17, -.08, .08), vec3(.42, .80, .72), vec3(-.4, .5, .6), vec3(.0, .22, .30), vec3(.27, .24, .18), .096, .52); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
   float palm = slab(l, vec3(0, -.26, 0), vec3(0, .26, 0), vec3(0, 0, -1), vec2(.165, .100), vec2(.225, .085), .06); r = vec2(smin(palm, f.x, .03), 6.);
   // Brass over the knuckles, an enamel plate on the back of the hand, a stitched cuff.
-  r = nearer(r, vec2(max(f.z - .002, -l.z - .10 + .0), 4.)); r = nearer(r, vec2(slab(l, vec3(0, -.16, -.075), vec3(0, .17, -.070), vec3(0, 0, -1), vec2(.120, .045), vec2(.170, .040), .03), 9.)); r.x *= 1.12; return r;
+  r = nearer(r, vec2(max(max(f.z - .002, -l.z - .10), (f.y - .42) * .3), 4.)); r = nearer(r, vec2(slab(l, vec3(0, -.16, -.075), vec3(0, .17, -.070), vec3(0, 0, -1), vec2(.120, .045), vec2(.170, .040), .03), 9.)); r.x *= 1.12; return r;
 }
 vec2 robe(vec3 p) {
   float ax = abs(p.x);
@@ -125,7 +126,7 @@ vec2 halo(vec3 p) {
 vec2 sleeve(vec3 p) {
   vec3 w = PRISM + PALM - normalize(REACH) * .30, e = vec3(2.30, -3.75, .95), s = vec3(1.72, -2.35, -.15), dir = normalize(e - w); float t = dot(p - w, dir); vec3 o = p - w - dir * t; float g = atan(o.z, o.x);
   // Cloth in few hard folds that wind round the arm; a bracer of enamel between two brass rings.
-  float d = cone(p, w, e, .17, .52); d = min(d, cone(p, e, s, .52, .54)); d -= .075 * abs(fract(t * 1.15 + g * .22) - .5) * smoothstep(.55, 1., t); vec2 r = vec2(d * .8, 5.);
+  float d = cone(p, w, e, .17, .52); d = min(d, cone(p, e, s, .52, .54)); d -= .045 * sin(6.283 * (t * .9 + g * .16)) * smoothstep(.55, 1., t); vec2 r = vec2(d * .8, 5.);
   float br = max(slab(p, w + dir * .04, w + dir * .74, vec3(-.3, .2, 1), vec2(.175, .16), vec2(.27, .25), .09), -1.); r = nearer(r, vec2(br, 9.));
   for (int i = 0; i < 2; i++) { float k = .03 + .70 * float(i), z = .185 + .100 * float(i); r = nearer(r, vec2(slab(p, w + dir * k, w + dir * (k + .085), vec3(-.3, .2, 1), vec2(z + .022, z), vec2(z + .022, z), .09), 4.)); } return r;
 }

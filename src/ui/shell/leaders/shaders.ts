@@ -34,8 +34,8 @@ void main() {
     float h = hash(cell + seed * 7. + f * 13.); vec2 o = (vec2(hash(cell + 3.1), hash(cell + 9.7)) - .5) * .7; float d = length((r - o) * size), twinkle = .5 + .5 * sin(time * (1. + 2. * h) + h * 40.);
     c += tone * step(.72, h) * smoothstep(1.7 + f * .5, .2, d) * (.25 + .75 * twinkle) * (.16 + .84 * on) * .8;
   }
-  float grey = dot(c, vec3(.3, .55, .15)), light = mix(mix(.75, 1., hover), 1., on);
-  c = mix(vec3(grey) * mix(vec3(1.), tone, .25), c, mix(mix(.60, 1., hover), 1., on)) * light;
+  float grey = dot(c, vec3(.3, .55, .15)), light = mix(mix(.84, 1., hover), 1., on);
+  c = mix(vec3(grey) * mix(vec3(1.), tone, .25), c, mix(mix(.78, 1., hover), 1., on)) * light + front * shine * .35 * (1. - on);
   // Ground for the lettering.
   float y = at.y / box.w; c *= 1. - .82 * smoothstep(.70, .96, y) * (1. - on);
   colour = vec4(c * shown, 1.);

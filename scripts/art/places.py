@@ -91,7 +91,7 @@ def place(q, x, y, out, low, mid, high):
                 if depth and far < 0.50:
                     continue
                 wide, tip = (0.055 if depth else 0.030) * rng.uniform(0.7, 1.3), (0.10 + long * rng.uniform(0.35, 1.0)) * min(1.0, 0.45 + far)
-                for sign, root in ((1, -0.02), (-1, 1.30)) if depth else ((1, -0.02),):
+                for sign, root in ((1, -0.02), (-1, 1.30)) if depth and a < 0.2 else ((1, -0.02),):
                     # What drips from the roof has grown a stump on the floor.
                     long_ = tip if sign > 0 else tip * 0.55 + 0.28
                     knee = root + sign * long_ * 0.35
