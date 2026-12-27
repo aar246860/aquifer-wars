@@ -3,6 +3,7 @@ import type { FactionId } from '../../data';
 import { FACTION_NAME } from '../../i18n/names';
 import type { Game, HudState } from '../game';
 import { BuildLine, ReportButton } from '../ReportButton';
+import { ExportButtons, waterRows } from '../WaterPanel';
 import { clock, statRows } from '../report';
 import { SIDE } from '../spectate';
 import { ending } from './art';
@@ -40,7 +41,7 @@ export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): Reac
   const next = useRef<HTMLButtonElement>(null);
   // Ready for Enter, but where the sheet is longer than the window it still opens at its head.
   useEffect(() => next.current?.focus({ preventScroll: true }), []);
-  const water: [string, string, string, string][] = [
+  const water: [string, string, string, string][] = hud.water ? waterRows(hud.water) : [
     [t('最低水位'), 'Lowest Head', `${Math.floor(hydro.lowest)}%`, ''],
     [t('含水層總抽水量（雙方合計）'), 'Total Aquifer Extraction (Combined)', Math.round(hydro.drawn).toLocaleString('en-US'), t('無因次水量')],
     [t('地層下陷'), 'Subsidence Events', String(hydro.sunk), t('次')],
@@ -61,6 +62,7 @@ export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): Reac
           <thead><tr><th>{t('戰報')}</th>{hud.factions.map((f, i) => <th key={f}>{watch && `${SIDE[i]}${OF}`}{SHORT[f]}</th>)}</tr></thead>
           <tbody>{statRows(a, n).map(([k, x, y]) => <tr key={k}><th>{k}</th><td>{x}</td><td>{y}</td></tr>)}</tbody>
         </table>
+        <ExportButtons game={game} hud={hud} />
         <div className="actions">
           <button className="primary" data-testid="again" ref={next} onClick={() => game.restart()}>{watch ? t('再看一場') : t('再戰一局')}</button>
           <button className="secondary" data-testid="change" onClick={() => game.changeSetup()}>{watch ? t('更換對戰組合') : t('更換陣營')}</button>

@@ -105,7 +105,7 @@ test('stage: a broken plate leaves the still pictures, and the match starts all 
   await expect(stage(page)).toHaveAttribute('data-live', 'false');
   await expect(page.locator('.stage-live')).toHaveCount(0);
   const seen = await page.locator('.ring-still').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth));
-  expect(seen).toEqual([1200, 1200, 1200, 1200]);
+  expect(seen).toEqual([1500, 1500, 1500, 1500]);
   await shot(page, 'l1-stage-still');
   await page.getByTestId('start').click();
   await raised(page);

@@ -7,13 +7,14 @@ import { createLayout, type MapId, type MapLayout } from '../map/mapData';
 import { NavGrid, type TileRect } from '../map/navGrid';
 import { FlowField } from '../map/pathfinding';
 import { SpatialHash } from '../map/spatialHash';
-import { interference, onSunkenGround, rechargeOf, stepAquifer, touchesClay } from './aquifer';
+import { interference, rechargeOf, touchesClay } from './aquifer';
 import { updateUnit } from './behavior';
 import { applyCommand } from './commands';
 import { stepProjectiles } from './combat';
 import { DT, MAP_W, TILE, Terrain, secs, speedPerTick } from './constants';
 import { updateBuilding } from './economy';
 import { stepMovement } from './movement';
+import { createPhysics, type AquiferPhysicsEngine, type PhysicsMode } from './physics';
 import { Prng } from './prng';
 import { stepDetection, swiftness } from './stochastics';
 import { compacted, stepUltimates } from './ultimates';
@@ -28,6 +29,10 @@ export interface SimOptions {
   map?: MapId;
   /** Leave out bases and workers; tests and scenarios place their own. */
   empty?: boolean;
+  /** How the ground water is calculated. */
+  physics?: PhysicsMode;
+  /** Relaxation time of the ground-water flux in days, for `pde2d`. */
+  tauQ?: number;
 }
 
 const freshStats = () => ({
@@ -46,6 +51,7 @@ export class Sim {
   /** Data wells of the map, dry ones included, and who takes water from whom. */
   readonly wells: readonly Resource[];
   readonly interference: ReadonlyMap<number, { well: Resource; weight: number }[]>;
+  readonly physics: AquiferPhysicsEngine;
   sinks: Sink[] = [];
   readonly walls: Wall[] = [];
   projectiles: Projectile[] = [];
@@ -82,6 +88,7 @@ export class Sim {
     }
     this.wells = [...this.resources.values()].filter((r) => r.res === 'data');
     this.interference = interference(this.wells);
+    this.physics = createPhysics(opts.physics ?? 'legacy', this, opts.tauQ);
     if (!opts.empty) {
       for (const p of this.players) {
         const at = this.layout.starts[p.id];
@@ -153,7 +160,7 @@ export class Sim {
 
     for (const b of this.buildings.values()) updateBuilding(this, b);
     for (const u of this.units.values()) if (!u.dead) updateUnit(this, u);
-    stepAquifer(this);
+    this.physics.step(this);
     stepMovement(this);
     stepProjectiles(this);
     this.stepWalls();
@@ -193,7 +200,7 @@ export class Sim {
     if (u.mode === 'implicit' && d.implicit) s *= d.implicit.speedFactor;
     if (d.armor === 'heavy' && this.nav.terrainAt(u.x, u.y) === Terrain.CLAY) s *= 0.7;
     // Sunken and compacted ground do not add up: the slower one counts.
-    const sunken = this.sinks.length > 0 && onSunkenGround(this, u.x, u.y) ? SUBSIDENCE.speedFactor : 1;
+    const sunken = this.physics.sunken(this, u.x, u.y) ? SUBSIDENCE.speedFactor : 1;
     return s * (compacted(this, u) ? Math.min(sunken, THM.speedFactor) : sunken) * swiftness(this, u);
   }
 
@@ -396,6 +403,8 @@ export class Sim {
       buildings: [...this.buildings.values()].map((b) => [b.id, b.type, b.tx, b.ty, b.hp, b.shield, b.progress, b.queue]),
       resources: [...this.resources.values()].map((r) => [r.id, r.amount, r.head, r.settled]),
       sinks: this.sinks, ultimates: this.ultimates,
+      // Left out where there is nothing to tell, so that a legacy match keeps the fingerprint it always had.
+      physics: this.physics.trace(),
       walls: this.walls.map((w) => [w.id, w.x, w.y, w.hp, w.until]),
       projectiles: this.projectiles.map((p) => [p.id, p.x, p.y, p.age]),
     });
