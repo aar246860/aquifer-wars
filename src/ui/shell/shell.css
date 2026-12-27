@@ -166,7 +166,8 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .tactics { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-12); }
   .dossier { display: none; }
   .pick { padding: var(--sp-4) var(--sp-8); }
-  .pick b { font-size: 12px; }
+  .pick b { font-size: 12px; line-height: 16px; white-space: normal; }
+  .tactics .pick { padding-inline: var(--sp-4); }
 }
 @media (max-height: 480px) { .telemetry { display: none; } }
 

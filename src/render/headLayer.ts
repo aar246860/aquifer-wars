@@ -114,8 +114,9 @@ export class HeadLayer {
     const g = this.stain ??= sheet(MAP_W, MAP_H), img = g.createImageData(MAP_W, MAP_H), { data } = img;
     for (let k = 0; k < this.known.length; k++) {
       const s = Math.max(0, Math.min(1, (this.known[k] || 0) / 12)), o = k * 4;
-      data[o] = 6 - 2 * s; data[o + 1] = 66 - 42 * s; data[o + 2] = 168 - 80 * s;
-      data[o + 3] = 215 * s ** 0.6;
+      // Well towards green: the light of the lit picture is warm, and a plain dark blue would turn violet in it.
+      data[o] = 0; data[o + 1] = 88 - 50 * s; data[o + 2] = 176 - 70 * s;
+      data[o + 3] = 230 * s ** 0.55;
     }
     g.putImageData(img, 0, 0);
   }
@@ -146,7 +147,7 @@ export class HeadLayer {
     for (let k = 0; k < gone.length; k++) {
       if (!gone[k]) continue;
       const x = ((k % MAP_W) + 0.5) * RES, y = (Math.floor(k / MAP_W) + 0.5) * RES, bowl = g.createRadialGradient(x, y, 0, x, y, RES);
-      bowl.addColorStop(0, 'rgba(38,24,14,0.85)'); bowl.addColorStop(0.55, 'rgba(46,30,18,0.6)'); bowl.addColorStop(1, 'rgba(46,30,18,0)');
+      bowl.addColorStop(0, 'rgba(24,14,8,0.95)'); bowl.addColorStop(0.6, 'rgba(34,20,12,0.75)'); bowl.addColorStop(1, 'rgba(46,30,18,0)');
       g.fillStyle = bowl;
       g.fillRect(x - RES, y - RES, RES * 2, RES * 2);
       const rng = new Prng(k * 7919 + 13);
@@ -157,7 +158,7 @@ export class HeadLayer {
       }
     }
     g.lineJoin = 'round'; g.lineWidth = 1.5;
-    g.translate(0.6, 0.8); g.strokeStyle = 'rgba(214,176,128,0.7)'; g.stroke(cracks);
+    g.translate(0.6, 0.8); g.strokeStyle = 'rgba(232,188,130,0.85)'; g.stroke(cracks);
     g.translate(-0.6, -0.8); g.strokeStyle = 'rgba(14,8,5,0.95)'; g.stroke(cracks);
   }
 

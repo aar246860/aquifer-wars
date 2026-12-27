@@ -4,14 +4,21 @@ import { layoutIsSound, open, raised, shot, test, toVersus } from './helpers';
 
 const WATCH = 'debug&mode=spectate&faction=analytical&opponent=numeric&physics=pde2d&seed=101';
 const mode = (page: Page) => page.evaluate(() => window.__AW__.sim.physics.mode);
-/** Mean blue less mean red of the ground beside the first hall. */
-const blue = (page: Page) => page.evaluate(async () => {
-  const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === 0)!, scale = (g as unknown as { view(): { scale: number } }).view().scale;
-  await new Promise((r) => setTimeout(r, 400));
-  const c = document.querySelector<HTMLCanvasElement>('[data-testid=field]')!, x = Math.round((h.x - g.camX) * scale) + 70, y = Math.round((h.y - g.camY) * scale) + 20, { data } = c.getContext('2d')!.getImageData(x, y, 16, 16);
-  let d = 0; for (let i = 0; i < data.length; i += 4) d += data[i + 2] - data[i];
-  return d / (data.length / 4);
-});
+/** Mean blue less mean red of the ground beside the first hall, as it is on the screen: drawn or lit, the ground may lie on a canvas of its own. */
+async function blue(page: Page): Promise<number> {
+  const at = await page.evaluate(() => {
+    const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === 0)!, { scale } = (g as unknown as { view(): { scale: number } }).view(), box = document.querySelector('[data-testid=field]')!.getBoundingClientRect();
+    return { x: box.left + ((h.x - g.camX) * scale) / devicePixelRatio + 70, y: box.top + ((h.y - g.camY) * scale) / devicePixelRatio + 20 };
+  });
+  await page.waitForTimeout(400);
+  const png = (await page.screenshot({ clip: { ...at, width: 16, height: 16 } })).toString('base64');
+  return page.evaluate(async (data) => {
+    const img = new Image(); img.src = `data:image/png;base64,${data}`; await img.decode();
+    const g = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height }).getContext('2d')!; g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, img.width, img.height).data; let d = 0; for (let k = 0; k < px.length; k += 4) d += px[k + 2] - px[k];
+    return d / (px.length / 4);
+  }, png);
+}
 
 test('chosen on the stage: the match computes its water, and the other one does not', async ({ page }) => {
   await open(page, 'debug&seed=101');
