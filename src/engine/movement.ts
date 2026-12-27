@@ -5,6 +5,7 @@ import { UNITS } from '../data';
 import type { Sim } from './sim';
 import { stepPush } from './ultimates';
 import { rooted, type Unit } from './types';
+import { atan2, cos, sin } from './exact';
 
 const tileOf = (v: number): number => Math.floor(v / TILE);
 
@@ -144,7 +145,7 @@ export function stepMovement(sim: Sim): void {
       u.moving = true;
       u.x += vx;
       u.y += vy;
-      u.facing = turnTo(u.facing, Math.atan2(vy, vx), 0.28);
+      u.facing = turnTo(u.facing, atan2(vy, vx), 0.28);
     }
   });
 
@@ -162,7 +163,7 @@ export function stepMovement(sim: Sim): void {
         let d = Math.sqrt(dx * dx + dy * dy);
         if (d >= min) return;
         let nx: number, ny: number;
-        if (d < 0.01) { nx = Math.cos(u.id * 2.4); ny = Math.sin(u.id * 2.4); d = 0; } else { nx = dx / d; ny = dy / d; }
+        if (d < 0.01) { nx = cos(u.id * 2.4); ny = sin(u.id * 2.4); d = 0; } else { nx = dx / d; ny = dy / d; }
         const gu = give(u), go = give(o);
         if (gu + go === 0) return;
         const push = min - d;

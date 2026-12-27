@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, type Page } from '@playwright/test';
 import { open, shot, test, toVersus, raised } from './helpers';
 
@@ -103,8 +104,10 @@ test('ends as in the 864 matches, names the sides, and can be watched again or c
   await expect(page.getByTestId('watch-bar')).toBeVisible();
   await page.evaluate(() => window.__AW__.fastForward(24 * 60 * 45));
   const result = page.getByTestId('result');
-  await expect(result.locator('h1')).toHaveText('陣營 B 勝利');
-  await expect(result).toContainText('歷時 15:28');
+  // The record was played in Node: the same winner after the same time means that the browser calculates the same.
+  const m = readFileSync('balance/matches.jsonl', 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { map: string; seed: number; factions: string[]; winner: string; seconds: number }).find((r) => r.map === 'standard' && r.seed === 101 && r.factions.join() === 'analyticals,numerics')!;
+  await expect(result.locator('h1')).toHaveText(`陣營 ${'AB'[m.factions.indexOf(m.winner)]} 勝利`);
+  expect(await page.evaluate(() => Math.round(window.__AW__.sim.tick / 24))).toBe(m.seconds);
   await expect(result).not.toContainText(/我方|敵方|失守|戰敗/);
   await expect(result).toContainText('陣營 A・解析派');
   expect(await page.evaluate(() => window.__AW__.report())).toContain('mode=spectate&faction=analyticals&opponent=numerics');

@@ -2,6 +2,7 @@ import { CORE_HALF_WIDTH, FAULT_TRACES, HYDRO } from '../../data/hydrogeology';
 import type { MapLayout, ResourceSpot } from '../../map/mapData';
 import { DT, MAP_H, MAP_W, Terrain } from '../constants';
 import type { SolverSpec } from './solver';
+import { cos, sin } from '../exact';
 
 const N = MAP_W * MAP_H;
 
@@ -10,8 +11,8 @@ export function onCore(layout: MapLayout, k: number): boolean {
   if (layout.terrain[k] !== Terrain.FAULT && layout.terrain[k] !== Terrain.ROCK) return false;
   const dx = (k % MAP_W) + 0.5 - MAP_W / 2, dy = Math.floor(k / MAP_W) + 0.5 - MAP_H / 2;
   return FAULT_TRACES[layout.id].some(({ angle, reach }) => {
-    const cos = Math.cos(angle), sin = Math.sin(angle);
-    return Math.abs(dy * cos - dx * sin) <= CORE_HALF_WIDTH && Math.abs(dx * cos + dy * sin) <= reach;
+    const c = cos(angle), s = sin(angle);
+    return Math.abs(dy * c - dx * s) <= CORE_HALF_WIDTH && Math.abs(dx * c + dy * s) <= reach;
   });
 }
 

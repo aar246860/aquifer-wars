@@ -1,4 +1,5 @@
 import type { Blueprint, Ellipse, Rect } from '../mapData';
+import { cos, sin } from '../../engine/exact';
 
 /** Main base and lower-left natural. Every map has the same ones, so an opening works everywhere. */
 export const HOME = {
@@ -24,8 +25,8 @@ export const LIP: Rect[] = [[16, 31, 6, 2], [21, 33, 2, 5], [18, 30, 2, 1], [23,
 
 /** A tilted ellipse around the map centre; `dx`, `dy` in tiles from there. */
 export const tilted = (angle: number, rx: number, ry: number) => {
-  const cos = Math.cos(angle), sin = Math.sin(angle);
-  return (dx: number, dy: number): boolean => ((dx * cos + dy * sin) / rx) ** 2 + ((-dx * sin + dy * cos) / ry) ** 2 < 1;
+  const c = cos(angle), s = sin(angle);
+  return (dx: number, dy: number): boolean => ((dx * c + dy * s) / rx) ** 2 + ((-dx * s + dy * c) / ry) ** 2 < 1;
 };
 
 export const STANDARD: Blueprint = {

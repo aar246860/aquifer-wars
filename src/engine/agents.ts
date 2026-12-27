@@ -2,6 +2,7 @@ import { BUILDINGS, CHARGE, DISTILL, OOD, SQUAD, UNITS } from '../data';
 import { DT, TILE, secs } from './constants';
 import type { Sim } from './sim';
 import type { Entity, Unit } from './types';
+import { cos, sin } from './exact';
 
 const WIDEST_RING = Math.max(...Object.values(UNITS).map((d) => d.calibration ?? 0)) * TILE;
 
@@ -59,7 +60,7 @@ export function startRunaway(sim: Sim, u: Unit): void {
 function misfire(sim: Sim, u: Unit, range: number): void {
   const a = sim.rng.range(0, Math.PI * 2), r = range * sim.rng.range(0.4, 0.9);
   u.turret = a > Math.PI ? a - Math.PI * 2 : a;
-  sim.events.push({ e: 'misfire', id: u.id, x0: u.x + Math.cos(a) * (u.r + 6), y0: u.y + Math.sin(a) * (u.r + 6), x1: u.x + Math.cos(a) * r, y1: u.y + Math.sin(a) * r });
+  sim.events.push({ e: 'misfire', id: u.id, x0: u.x + cos(a) * (u.r + 6), y0: u.y + sin(a) * (u.r + 6), x1: u.x + cos(a) * r, y1: u.y + sin(a) * r });
 }
 
 /** Knowledge distillation: hits pay back a little, at most once per cooldown and attacker. */

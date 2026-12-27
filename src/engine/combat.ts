@@ -6,6 +6,7 @@ import { Sim } from './sim';
 import { addNoise, assimilating, attackFactor, dodges } from './stochastics';
 import { bufferDamage, solverRuns } from './ultimates';
 import { rooted, type Entity, type PlayerId, type Projectile, type Unit, type Wall } from './types';
+import { atan2, cos, sin } from './exact';
 
 const PROJECTILE_SPEED = { bullet: 16, shell: 13, arty: 15 } as const;
 
@@ -129,7 +130,7 @@ export function inRange(sim: Sim, u: Unit, t: Entity): boolean {
  * Returns false when the target is out of reach and chasing is off.
  */
 export function engage(sim: Sim, u: Unit, t: Entity, chase: boolean): boolean {
-  const aim = Math.atan2(t.y - u.y, t.x - u.x);
+  const aim = atan2(t.y - u.y, t.x - u.x);
   u.turret = turnTo(u.turret, aim, UNITS[u.type].turretRate);
   if (inRange(sim, u, t)) {
     if (u.cooldown === 0 && !u.holdFire && u.recompile === 0 && Math.abs(wrapAngle(aim - u.turret)) < 0.3) fire(sim, u, t);
@@ -149,7 +150,7 @@ function fire(sim: Sim, u: Unit, t: Entity): void {
   u.lastCombat = sim.tick;
   u.lastShot = sim.tick;
   const reach = u.r + 6;
-  const mx = u.x + Math.cos(u.turret) * reach, my = u.y + Math.sin(u.turret) * reach;
+  const mx = u.x + cos(u.turret) * reach, my = u.y + sin(u.turret) * reach;
 
   if (w.delivery === 'beam') {
     const hit = wallOnSegment(sim, u.owner, u.x, u.y, t.x, t.y);

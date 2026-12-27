@@ -4,13 +4,14 @@ import { DT, TILE, secs } from './constants';
 import { clearRoute } from './movement';
 import type { Sim } from './sim';
 import { rooted, type Arm, type Entity, type PlayerId, type Strike, type Unit } from './types';
+import { atan2, cos, sin } from './exact';
 
 /** Aims a skill. What it does is announced first, so that whoever sees it coming can walk away. False if there is nobody to aim at. */
 export function castSkill(sim: Sim, u: Unit, x: number, y: number): boolean {
   const s = UNITS[u.type].skill!, chosen = s.kind === 'graph' ? markable(sim, u.owner, x, y) : null;
   if (s.kind === 'graph' && !chosen) return false;
   u.abilityCd = secs(s.cooldown);
-  u.turret = u.facing = Math.atan2(y - u.y, x - u.x);
+  u.turret = u.facing = atan2(y - u.y, x - u.x);
   u.lastCombat = sim.tick;
   const base = { id: sim.newId(), owner: u.owner, by: u.id, x0: u.x, y0: u.y, at: sim.tick, gen: 0 };
   if (s.kind === 'karst') {
@@ -20,7 +21,7 @@ export function castSkill(sim: Sim, u: Unit, x: number, y: number): boolean {
     sim.strikes.push({ ...base, k: 'karst', x: ex, y: ey, due: sim.tick + secs(KARST.swell + way / KARST.speed) });
   }
   if (s.kind === 'tide') sim.strikes.push({ ...base, k: 'tide', x, y, due: sim.tick + secs(TIDE.warn) });
-  if (s.kind === 'braid') sim.strikes.push({ ...base, k: 'braid', x, y, due: sim.tick + secs(BRAID.warn + BRAID.step), way: branches(sim, u, Math.atan2(y - u.y, x - u.x)), hit: [] });
+  if (s.kind === 'braid') sim.strikes.push({ ...base, k: 'braid', x, y, due: sim.tick + secs(BRAID.warn + BRAID.step), way: branches(sim, u, atan2(y - u.y, x - u.x)), hit: [] });
   if (chosen) { x = chosen.x; y = chosen.y; setMark(sim, chosen, u.owner, u.id, 0); }
   sim.events.push({ e: 'skill', owner: u.owner, id: u.id, kind: s.kind, x: u.x, y: u.y, tx: x, ty: y });
   return true;
@@ -85,12 +86,12 @@ function swing(sim: Sim, s: Strike): void {
     if (rooted(u) || u.modeTimer > 0 || u.air > 0) return;
     let dx = u.x - s.x, dy = u.y - s.y;
     const l = Math.sqrt(dx * dx + dy * dy);
-    if (l < 3) { dx = Math.cos(u.id * 2.4); dy = Math.sin(u.id * 2.4); } else { dx /= l; dy /= l; }
+    if (l < 3) { dx = cos(u.id * 2.4); dy = sin(u.id * 2.4); } else { dx /= l; dy /= l; }
     if (phase === 'rise') { dx *= TIDE.push * TILE; dy *= TIDE.push * TILE; }
     else {
       // Everybody gets a place of its own around the middle, or they would stand inside each other.
       const r = TILE * 0.36 * Math.sqrt(i);
-      dx = s.x + Math.cos(i * 2.4) * r - u.x; dy = s.y + Math.sin(i * 2.4) * r - u.y;
+      dx = s.x + cos(i * 2.4) * r - u.x; dy = s.y + sin(i * 2.4) * r - u.y;
     }
     u.push = { x: dx / ticks, y: dy / ticks, left: ticks, swept: true };
   });
@@ -104,7 +105,7 @@ function branches(sim: Sim, u: Unit, angle: number): Arm[] {
   for (let level = 0; level < levels; level++) {
     const next: typeof heads = [];
     for (const { x, y, a } of heads) {
-      const l = BRAID.reach[level] * TILE, ex = x + Math.cos(a) * l, ey = y + Math.sin(a) * l, wall = blockedAt(sim, u.owner, x, y, ex, ey);
+      const l = BRAID.reach[level] * TILE, ex = x + cos(a) * l, ey = y + sin(a) * l, wall = blockedAt(sim, u.owner, x, y, ex, ey);
       out.push({ x0: x, y0: y, x1: wall?.x ?? ex, y1: wall?.y ?? ey, level, tip: !!wall || level === levels - 1 });
       if (!wall && level < levels - 1) for (const side of [-1, 1]) next.push({ x: ex, y: ey, a: a + side * rng.range(BRAID.turn[level][0], BRAID.turn[level][1]) });
     }
@@ -174,8 +175,8 @@ export function fling(sim: Sim, u: Unit, x: number, y: number): void {
   u.pit = 0;
   u.want = false;
   // Whoever stands right on top flies off somewhere, but always the same way.
-  const d = Math.sqrt((u.x - x) ** 2 + (u.y - y) ** 2), a = d > 3 ? Math.atan2(u.y - y, u.x - x) : u.id * 2.4, step = (AIRBORNE.reach[UNITS[u.type].armor === 'heavy' ? 1 : 0] * TILE) / u.air;
-  u.push = { x: Math.cos(a) * step, y: Math.sin(a) * step, left: u.air };
+  const d = Math.sqrt((u.x - x) ** 2 + (u.y - y) ** 2), a = d > 3 ? atan2(u.y - y, u.x - x) : u.id * 2.4, step = (AIRBORNE.reach[UNITS[u.type].armor === 'heavy' ? 1 : 0] * TILE) / u.air;
+  u.push = { x: cos(a) * step, y: sin(a) * step, left: u.air };
   clearRoute(u);
 }
 

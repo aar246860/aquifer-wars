@@ -1,3 +1,4 @@
+import { log } from '../exact';
 /**
  * Two-dimensional transient ground-water flow in a (semi-)confined aquifer with leaky boundaries and compressible clay, by finite volumes.
  *
@@ -121,7 +122,7 @@ export class AquiferSolver {
     }
     this.clay = Int32Array.from(clay); this.virgin = new Uint8Array(clay.length);
     this.cell = Int32Array.from(wells, (w) => w.cell + nx);
-    this.cw = Float64Array.from(wells, (w, i) => (2 * Math.PI * this.T[this.cell[i]]) / Math.log((PEACEMAN * dx) / w.radius));
+    this.cw = Float64Array.from(wells, (w, i) => (2 * Math.PI * this.T[this.cell[i]]) / log((PEACEMAN * dx) / w.radius));
     this.intake = Float64Array.from(wells, (w) => w.intake ?? -Infinity);
     this.pump = new Uint8Array(wells.length); this.want = new Float64Array(wells.length); this.rate = new Float64Array(wells.length);
     this.level = new Float64Array(wells.length).fill(h0);
