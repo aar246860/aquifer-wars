@@ -36,6 +36,8 @@ export class Sites {
       this.all.set(b.id, s = new Site(b.id, b.type, BUILDINGS[b.type].faction, b.x, b.y, b.w * TILE, b.h * TILE));
       s.time = time;
     }
+    // Nobody was looking for a while: it goes on from where the work is now, and nothing is made up for.
+    if (time - s.time > 0.4) { if (b.done && s.done < 0) { this.all.delete(b.id); return false; } s.resume(); }
     s.dt = Math.max(0, Math.min(0.1, time - s.time)); s.time = time; s.progress = b.progress; s.hand = hand; s.calm = this.calm();
     if (b.done) s.done = s.done < 0 ? 0 : s.done + s.dt;
     if (s.done > AFTER) { this.all.delete(b.id); return false; }
@@ -45,12 +47,13 @@ export class Sites {
   }
 
   /** What was given up or shot down before it was finished falls apart in its own way. */
-  remains(sim: Sim, viewer: PlayerId, all: boolean, time: number, cuts: (s: Site) => readonly Cut[]): void {
+  remains(sim: Sim, viewer: PlayerId, all: boolean, time: number, cuts: (s: Site) => readonly Cut[], each: () => void = () => undefined): void {
     for (const [id, s] of this.all) {
       if (sim.buildings.has(id)) { if (time - s.time > 2) this.all.delete(id); continue; }
       if (s.done >= 0 || s.gone > REMAINS || time < s.time || (!all && !sim.fog[viewer].visibleAt(s.x, s.y))) { this.all.delete(id); continue; }
       s.dt = Math.min(0.1, time - s.time); s.time = time; s.hand = null; s.gone = s.gone < 0 ? 0 : s.gone + s.dt;
       PLAY[s.faction](this.scene, s, cuts(s));
+      each();
     }
   }
 }

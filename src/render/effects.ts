@@ -1,12 +1,13 @@
 import { BUILDINGS, FLOOD } from '../data';
 import type { Flood, PlayerId } from '../engine/types';
 import type { Sim } from '../engine/sim';
+import { Unfinished } from './construct/sites';
 import { drawSpike, type Spike } from './stochasticFx';
 import { clearSpot, freeSpot, type Rect } from './statusTags';
 import { NUMBERS } from './lettering';
 import { t, type Key } from '../i18n';
 
-interface Particle {
+export interface Particle {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
   life: number; max: number; size: number; color: string; gravity: number; drag: number;
 }
@@ -47,6 +48,10 @@ export class Effects {
   readonly recoil = new Map<number, number>();
   shake = 0;
   private chain = { n: 0, left: 0 };
+
+  private readonly unfinished = new Unfinished();
+  particle(p: Particle): void { this.particles.push(p); }
+  halo(x: number, y: number, r0: number, r1: number, color: string, life: number, width: number): void { this.rings.push({ x, y, life, max: life, r0, r1, color, width }); }
 
   /** Reads one tick of events. Fights in the fog stay silent and dark. `all`: the viewer watches both sides alike. */
   consume(sim: Sim, viewer: PlayerId, all = false): void {
@@ -135,7 +140,8 @@ export class Effects {
           this.scorch(ev.x, ev.y, 1);
           break;
         case 'death': {
-          if (!seen(ev.x, ev.y)) break;
+          // A building site has an end of its own.
+          if (!seen(ev.x, ev.y) || (ev.building && this.unfinished.has(ev.id))) break;
           const hall = !!ev.building && BUILDINGS[ev.building].role === 'hall';
           const size = ev.building ? (hall ? 3.4 : 2.2) : ev.unit === 'mesh' ? 1.3 : 0.7;
           this.explosion(ev.x, ev.y, size);
@@ -184,9 +190,6 @@ export class Effects {
           if (!seen(ev.x, ev.y)) break;
           this.rings.push({ x: ev.x, y: ev.y, life: 0.5, max: 0.5, r0: 8, r1: 54, color: '#7DEBFF', width: 3 });
           this.labels.push({ x: ev.x, y: ev.y - 52, life: 1.2, text: t('水位 +{0}', FLOOD.refill), color: '#9FEFFF', size: 17 });
-          break;
-        case 'complete':
-          if (seen(ev.x, ev.y)) this.rings.push({ x: ev.x, y: ev.y, life: 0.5, max: 0.5, r0: 20, r1: 72, color: '#F2EFE9', width: 2 });
           break;
         case 'misfire':
           if (seen(ev.x0, ev.y0)) this.lasers.push({ x0: ev.x0, y0: ev.y0 - 13, x1: ev.x1, y1: ev.y1, life: 0.42, max: 0.42, kind: 'wild' });
@@ -283,6 +286,7 @@ export class Effects {
           break;
       }
     }
+    this.unfinished.observe(sim);
   }
 
   private sparks(x: number, y: number, color: string, n: number, speed: number): void {

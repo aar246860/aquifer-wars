@@ -1,3 +1,4 @@
+import { CELL, beats, cellsOf } from './beats';
 import { HOME, clamp, folded, mix, outBack, outCubic, roll, smooth, type Color, type Cut, type Host, type Scene, type Shape, type Site } from './kit';
 
 /**
@@ -14,9 +15,9 @@ interface Bar { a: P3; b: P3; side: P3; wide: number; style: 0 | 1 | 2; color: C
 interface Plan { blocks: Block[]; bars: Bar[]; high: number }
 
 function plan(s: Site): Plan {
-  const { box, w, h } = s, W = box.x1 - box.x0, H = box.y1 - box.y0, nx = Math.max(2, Math.round(W / 27)), ny = Math.max(2, Math.round(H / 27)), blocks: Block[] = [];
+  const { box, w, h } = s, W = box.x1 - box.x0, H = box.y1 - box.y0, [nx, ny] = cellsOf(s.type, CELL, 2), { at } = beats(s.type), blocks: Block[] = [];
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) blocks.push({ shape: { k: 'rect', x: box.x0 + (i * W) / nx - (i ? 0 : 6), y: box.y0 + (j * H) / ny - (j ? 0 : 6), w: W / nx + (i ? 0 : 6) + (i === nx - 1 ? 6 : 0), h: H / ny + (j ? 0 : 6) + (j === ny - 1 ? 6 : 0) }, at: ((i + j) % 2) * 0.62 + (1 - j / ny) * 0.16 + roll(s.id * 3 + i, j) * 0.5, foot: j === ny - 1 });
-  blocks.sort((a, b) => a.at - b.at).forEach((b, i) => { b.at = 0.255 + (0.555 * i) / blocks.length; });
+  blocks.sort((a, b) => a.at - b.at).forEach((b, i) => { b.at = at[i]; });
   // The scaffold stands a little outside, and a little higher than what grows in it.
   const high = Math.max(26, (-h / 2 - box.y0) / 0.7 + 14), X = w / 2 + 5, Y = h / 2 + 4, cols = Math.max(2, Math.round(w / 32)), tiers = Math.max(2, Math.round(high / 24)), bars: Bar[] = [];
   const bar = (a: P3, b: P3, side: P3, wide: number, style: Bar['style'], color: Color, up: number, off: number, near: boolean, post = false): void => { bars.push({ a, b, side, wide, style, color, up, off, near, post, seed: bars.length }); };

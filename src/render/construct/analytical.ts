@@ -1,3 +1,4 @@
+import { bandsOf, beats } from './beats';
 import { HOME, TAU, clamp, folded, inOut, mix, outBack, outCubic, roll, smooth, type Color, type Cut, type Place, type Scene, type Shape, type Site } from './kit';
 
 /**
@@ -11,14 +12,13 @@ const LOCKS = [0.86, 0.905, 0.95] as const;
 interface Leaf { shape: Shape; mid: number; at: number; from: number; way: number }
 
 function plan(s: Site): Leaf[] {
-  const { box } = s, cy = (box.y0 + box.y1) / 2, reach = Math.hypot(box.x1, (box.y1 - box.y0) / 2) + 2, big = s.w > 100, out: Leaf[] = [];
+  const { box } = s, cy = (box.y0 + box.y1) / 2, reach = Math.hypot(box.x1, (box.y1 - box.y0) / 2) + 2, at = beats(s.type).at, out: Leaf[] = [];
   // From the outside in; every group is a pair that faces each other.
-  const bands = s.w < 80 ? [[0.52, 1, 8], [0, 0.52, 4]] : [[0.66, 1, big ? 12 : 8], [0.32, 0.66, 8], [0, 0.32, big ? 4 : 2]], groups = bands.reduce((n, b) => n + b[2] / 2, 0);
   let g = 0;
-  bands.forEach(([a, b, n], band) => {
+  bandsOf(s.w).forEach(([a, b, n], band) => {
     for (let i = 0; i < n / 2; i++, g++) for (const side of [0, 1]) {
       const mid = (((i + (side * n) / 2) + 0.5) / n) * TAU;
-      out.push({ shape: { k: 'arc', cx: 0, cy, r0: a * reach, r1: b * reach + (band ? 0 : 60), mid, half: Math.PI / n }, mid, at: 0.25 + (0.55 * g) / groups, from: (band % 2 ? -1 : 1) * (1.15 + 0.35 * band), way: ((a + b) / 2) * reach });
+      out.push({ shape: { k: 'arc', cx: 0, cy, r0: a * reach, r1: b * reach + (band ? 0 : 60), mid, half: Math.PI / n }, mid, at: at[g], from: (band % 2 ? -1 : 1) * (1.15 + 0.35 * band), way: ((a + b) / 2) * reach });
     }
   });
   return out;

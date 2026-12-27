@@ -1,3 +1,4 @@
+import { SiteSounds, siteCue, type SiteCue } from './construct';
 import type { Cue, Spoken, VoiceBook } from '../comms/machine';
 import type { Voice } from '../comms/bust/performer';
 import type { FactionId } from '../data';
@@ -448,7 +449,20 @@ export class GameAudio {
   /** `viewer` is null for somebody who watches both sides: the fight sounds, and nothing that is news for one side only. */
   consume(sim: Sim, viewer: 0 | 1 | null): void {
     for (const ev of sim.events) this.event(ev, sim, viewer);
+    this.sites.update(sim, (cue) => { if (sim.fog[viewer ?? 0].visibleAt(cue.x, cue.y)) this.site(cue); });
   }
+
+  /** The last stroke. One's own is news wherever one looks: too far away to be heard there, it is heard softly here. */
+  private finished(ev: SimEvent & { e: 'complete' }, sim: Sim, viewer: 0 | 1 | null, seen: boolean): void {
+    const b = sim.buildings.get(ev.id); if (!b) return;
+    const cue = siteCue(b.type, 'done', ev.x, ev.y);
+    if (attenuation(Math.hypot(ev.x - this.listenerX, ev.y - this.listenerY)) >= 0.2) { if (seen) this.site(cue); }
+    else if (ev.owner === viewer && this.ready('complete', 100)) { const d = this.out('ui', 0.32, 0); for (const s of cue.parts) this.part(d, s); }
+  }
+
+  private readonly sites = new SiteSounds();
+  /** Work on a building site, on the battlefield like everything else; whoever shoots nearby drowns it out. */
+  private site({ key, gap, x, y, loud, lag, parts }: SiteCue): void { this.battle(key, gap, x, y, loud, (d, p) => { for (const s of parts) this.part(d, { ...s, delay: (s.delay ?? 0) + lag }, p); }); }
 
   /** Plays a battlefield sound if it is near enough and there is room for it. */
   private battle(key: string, gap: number, x: number, y: number, loud: number, make: (d: AudioNode, p: number) => void, wreck?: WreckSize): void {
@@ -473,6 +487,12 @@ export class GameAudio {
   private wreck(ev: SimEvent & { e: 'death' }, sim: Sim, viewer: 0 | 1 | null): void {
     const mine = ev.owner === viewer;
     if (!mine && !sim.fog[viewer ?? 0].visibleAt(ev.x, ev.y)) return;
+    if (ev.building && this.sites.has(ev.id)) {
+      // It had not been finished: the site falls silent in its own way.
+      this.site(siteCue(ev.building, 'gone', ev.x, ev.y));
+      if (mine && sim.events.some((o) => o.e === 'hit' && o.id === ev.id)) this.loss();
+      return;
+    }
     const { faction, size } = ev.building ? buildingWreck(ev.building) : unitWreck(ev.unit!);
     // A building that nobody hit was called off by its owner.
     const fell = !ev.building || sim.events.some((o) => o.e === 'hit' && o.id === ev.id);
@@ -592,10 +612,7 @@ export class GameAudio {
         this.wreck(ev, sim, viewer);
         break;
       case 'complete':
-        if (ev.owner === viewer && this.ready('complete', 100)) {
-          const d = this.out('ui', 0.5, 0);
-          [523, 659, 784].forEach((f, i) => this.tone(d, { type: 'triangle', from: f, to: f, dur: 0.18, gain: 0.35, delay: i * 0.08 }));
-        }
+        this.finished(ev, sim, viewer, heard(ev.x, ev.y));
         break;
       case 'trained':
         if (ev.owner === viewer && this.ready('trained', 100)) {

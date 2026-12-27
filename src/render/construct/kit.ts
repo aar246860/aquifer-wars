@@ -137,6 +137,8 @@ export class Site {
     return since < at + 0.3;
   }
   settle(): void { this.fresh = false; }
+  /** Back in sight after a while: what has been passed meanwhile has been there for long. */
+  resume(): void { this.fresh = true; }
 }
 
 /** Where a choreography puts its parts. */

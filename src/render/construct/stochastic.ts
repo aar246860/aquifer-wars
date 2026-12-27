@@ -1,3 +1,4 @@
+import { CELL, beats } from './beats';
 import { HOME, TAU, bell, clamp, folded, mix, outBack, outCubic, roll, shatter, smooth, type Color, type Cut, type Scene, type Shape, type Site } from './kit';
 
 /**
@@ -13,9 +14,9 @@ interface Prism { x: number; y: number; wide: number; high: number; lean: number
 interface Plan { masses: Mass[]; prisms: Prism[] }
 
 function plan(s: Site): Plan {
-  const { box, w, h, id } = s, W = box.x1 - box.x0, H = box.y1 - box.y0;
-  const masses = shatter(box, 27, id * 7).map((c, i): Mass => ({ foot: c.foot, tris: c.tris, seed: i + 1, at: 0.4 * (Math.abs(c.x - (box.x0 + box.x1) / 2) / W) + 0.34 * ((box.y1 - c.y) / H) + 0.62 * roll(i + id, 4) }));
-  [...masses].sort((a, b) => a.at - b.at).forEach((m, i, l) => { m.at = 0.255 + (0.53 * i) / l.length; });
+  const { box, w, h, id } = s, W = box.x1 - box.x0, H = box.y1 - box.y0, { at } = beats(s.type);
+  const masses = shatter(box, CELL, id * 7).map((c, i): Mass => ({ foot: c.foot, tris: c.tris, seed: i + 1, at: 0.4 * (Math.abs(c.x - (box.x0 + box.x1) / 2) / W) + 0.34 * ((box.y1 - c.y) / H) + 0.62 * roll(i + id, 4) }));
+  [...masses].sort((a, b) => a.at - b.at).forEach((m, i, l) => { m.at = at[Math.floor((i / l.length) * at.length)]; });
   const n = Math.round((w + h) / 11), prisms = Array.from({ length: n }, (_, i): Prism => {
     const a = ((i + 0.6 * roll(i, id)) / n) * TAU, k = 0.86 + 0.26 * roll(i, id + 2), c = Math.cos(a), d = Math.sin(a), big = roll(i, id + 5);
     return { x: c * w * 0.5 * k, y: d * h * 0.5 * k, wide: 7 + 8 * big, high: (d < -0.2 ? 30 : 15) + 26 * big * (d > 0.3 ? 0.5 : 1), lean: c * 12 + bell(i, id) * 4, at: 0.16 + 0.5 * roll(i + 9, id), seed: i + (id % 50) * 1.3, key: 300 + i };

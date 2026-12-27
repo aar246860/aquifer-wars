@@ -1,3 +1,4 @@
+import { EPOCHS, epochAt } from './beats';
 import { HOME, bell, clamp, folded, mix, outBack, outCubic, roll, smooth, type Color, type Cut, type Scene, type Shape, type Site } from './kit';
 
 /**
@@ -5,8 +6,7 @@ import { HOME, bell, clamp, folded, mix, outBack, outCubic, roll, smooth, type C
  * in between; where it has become certain the points close into facets of dark glass. In the end one ring runs down the hull and seals it.
  */
 const EMERALD: Color = [0.06, 1, 0.55], TEAL: Color = [0.05, 0.85, 0.75], CARBON: Color = [0.028, 0.034, 0.036], GLASS: Color = [0.05, 0.072, 0.074];
-const EPOCHS = 10, LAST = 0.84, STEP = 0.26, CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
-const from = (epoch: number): number => 0.03 + ((LAST - 0.03) * epoch) / EPOCHS;
+const STEP = 0.26, CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
 
 interface Facet { shape: Extract<Shape, { k: 'tri' }>; x: number; y: number; at: number; seed: number }
 interface Sample { x: number; y: number; nx: number; ny: number; nz: number; size: number; lit: number; at: number; seed: number }
@@ -32,7 +32,7 @@ function plan(s: Site): Plan {
 
 export function agents(scene: Scene, s: Site, cuts: readonly Cut[]): void {
   const { facets, samples } = (s.plan ??= plan(s)) as Plan, { x, y, w, h, progress: p, time: t, box, done } = s, { host, floor, body } = scene, lost = s.gone < 0 ? 0 : clamp(s.gone / 0.8), left = 1 - smooth(0.4, 1, lost), end = Math.max(0, done);
-  const epoch = p < from(0) ? -1 : Math.min(EPOCHS, Math.floor(((p - 0.03) / (LAST - 0.03)) * EPOCHS + 1e-6)), after = (n: number): number => s.since(20 + n, from(n)), since = epoch < 0 ? 0 : after(epoch), pulse = epoch < 0 || done >= 0 ? 0 : Math.exp(-since * 5);
+  const epoch = p < epochAt(0) ? -1 : Math.min(EPOCHS, Math.floor(((p - epochAt(0)) / (epochAt(EPOCHS) - epochAt(0))) * EPOCHS + 1e-6)), after = (n: number): number => s.since(20 + n, epochAt(n)), since = epoch < 0 ? 0 : after(epoch), pulse = epoch < 0 || done >= 0 ? 0 : Math.exp(-since * 5);
 
   // ---- the pad and its four brackets ----
   const laid = outCubic(s.since(1, 0.0005) / 0.4), fade = (1 - smooth(0.35, 0.9, end)) * left, X = (w / 2 + 6) * laid, Y = (h / 2 + 5) * laid;
