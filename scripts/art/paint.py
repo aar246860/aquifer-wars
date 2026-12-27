@@ -5,7 +5,7 @@ sculpt.mjs leaves what a painter has to know about every point. Here it is paint
   strokes() the plate laid again from nothing with brush strokes, broad ones first, along the form, small ones only where they matter
   ink()     contours of changing weight, lost in the dark and found again in the light
   finish()  impasto, bloom, grain, grade
-Writes <figure>.png (whole plate), <figure>-cut.png (figure on nothing), <figure>-back.png (what is behind) and <figure>-far.png (depth).
+Writes <figure>.png; with --layers also <figure>-back.png (what is behind) and three grey maps: -near, -inside, -shine.
 """
 import json
 import sys
@@ -96,11 +96,14 @@ def light(q):
     if hood:
         d = np.linalg.norm(q.p - np.asarray(hood['at'], F), axis=-1) + wander * 4
         a, b, c = a * (hood['rest'] + (1 - hood['rest']) * step(d, hood['to'], hood['from'])), b * step(d, hood['to'], hood['from']), c * step(d, hood['to'] * 0.9, hood['from'] * 0.8)
-    lit = 0.50 * a + 0.32 * b + 0.26 * c
+    lit = (0.50 * a + 0.32 * b + 0.26 * c) * np.where(skinny, u.get('keySkin', 1), 1)
     # What the shadow gets: sky from above, the ground of the side from below, both in one step each.
     ao = step(q.ao, 0.10, 0.85)
     sky, under = step(n[..., 1] + wander, -0.05, 0.12), step(-n[..., 1] * 0.9 + n[..., 0] * u.get('under', 0.3) + wander, 0.25, 0.42)
     base = q.albedo
+    # Metal is worn where it sticks out: bright, broken strips along the edges.
+    worn = step(blur(np.where(q.metal, q.bend, 0), 1.2 * q.scale) * (1 + 0.8 * field(h, w, 26 * q.scale, 13, 3)), 0.06, 0.09) * q.metal
+    base = base + worn[..., None] * (0.30 + base * 0.8) * u.get('worn', 0.6)
     grey = base.mean(-1, keepdims=True)
     deep = np.clip(grey + (base - grey) * 1.35, 0, None)
     flesh = np.array(u.get('flesh', [0.36, 0.23, 0.27]), F)
@@ -123,9 +126,9 @@ def light(q):
     # Metal shows a room of bands: dark ground, bright horizon, dull sky, one window.
     r = q.ray - 2 * (q.ray * n).sum(-1, keepdims=True) * n
     side, high = r @ q.right, r @ q.up
-    v = high + 0.22 * side + wander * 1.6
-    room = 0.05 + 0.20 * step(v, -0.55, -0.48) + 0.75 * step(v, 0.10, 0.15) - 0.62 * step(v, 0.30, 0.36) + 0.55 * step(v, 0.62, 0.70)
-    room = room * (0.30 + 0.70 * np.maximum(a, 0.15)) * (0.25 + 0.75 * ao)
+    v = high + 0.22 * side + wander * 0.35 + 0.05 * field(h, w, 260 * q.scale, 17, 2)
+    room = 0.04 + 0.14 * step(v, -0.55, -0.48) + 1.05 * step(v, 0.13, 0.17) - 0.95 * step(v, 0.25, 0.30) + 0.45 * step(v, 0.66, 0.72)
+    room = room * (0.14 + 0.86 * a) * (0.25 + 0.75 * ao)
     shine = base * (key * 0.8 + 0.12) * room[..., None] * 1.7 + deep * cool * 0.35 * (1 - a[..., None]) + deep * warm * under[..., None] * 0.55
     out = np.where(q.metal[..., None], out * 0.42 + shine, out)
     # Highlights are shapes, not a haze.
@@ -331,6 +334,9 @@ def finish(img, height, q, glow, seed=9):
     y, x = np.mgrid[0:q.h, 0:q.w].astype(F)
     v = ((x / q.w - 0.5) / 0.75) ** 2 + ((y / q.h - 0.46) / 0.80) ** 2
     img = img * (1 - 0.55 * step(v, 0.45, 1.5))[..., None]
+    # Darks are pressed together, so that three values stay when the eyes are half closed.
+    k = q.u.get('press', 0.55)
+    img = img * (1 - k) + k * img * img * (3 - 2 * img)
     lum = img.mean(-1, keepdims=True)
     img = lum + (img - lum) * q.u.get('chroma', 1.12)
     img = img + (np.array([-0.012, 0.0, 0.016], F) * (1 - step(lum, 0, 0.45)))
@@ -338,7 +344,7 @@ def finish(img, height, q, glow, seed=9):
     return np.clip(img + grain[..., None] * 0.012, 0, 1)
 
 
-def paint(name, folder, out):
+def paint(name, folder, out, layers=False):
     q = Plate(name, folder)
     lit, focus, rim = light(q)
     back, glow, sweep = backdrop(q)
@@ -357,9 +363,31 @@ def paint(name, folder, out):
     canvas = eyes(q, canvas)
     g = np.where(q.hit[..., None], q.glow * 0.8, 0) + glow
     whole = finish(canvas.astype(F), height, q, g.astype(F))
-    cv2.imwrite(f'{out}/{name}.png', (whole[..., ::-1] * 255 + 0.5).astype(np.uint8))
+    save(f'{out}/{name}.png', whole)
+    if layers:
+        # What is behind the figure, for the places it uncovers when it moves.
+        behind, thick = strokes(tone(back).astype(F), q, flow(back, q, sweep), np.zeros_like(region), focus * 0, seed=2)
+        save(f'{out}/{name}-back.png', finish(behind.astype(F), thick, q, glow))
+        # Three maps in grey: how near, where the figure is (with its halo), what shines.
+        near = np.where(q.hit, np.clip((u_far(q) - q.t) / 4.2, 0, 1), 0).astype(F)
+        for _ in range(3):
+            near = np.where(q.hit, near, cv2.dilate(near, np.ones((9, 9), np.uint8)))
+        near = blur(near, 5 * q.scale)
+        inside = np.maximum(q.alpha, np.clip(blur(cv2.dilate(q.hit.astype(F), np.ones((3, 3), np.uint8)), 22 * q.scale) * 1.5, 0, 1))
+        shine = np.clip(blur(np.where(q.hit, q.glow.max(-1), 0).astype(F), 5 * q.scale), 0, 1)
+        for tag, m in (('near', near), ('inside', inside), ('shine', shine)):
+            cv2.imwrite(f'{out}/{name}-{tag}.png', (np.clip(m, 0, 1) * 255 + 0.5).astype(np.uint8))
     return q
 
 
+def u_far(q):
+    return q.u['farther'] - 0.3
+
+
+def save(path, img):
+    cv2.imwrite(path, (img[..., ::-1] * 255 + 0.5).astype(np.uint8))
+
+
 if __name__ == '__main__':
-    paint(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'artifacts/art/g', sys.argv[3] if len(sys.argv) > 3 else 'artifacts/art')
+    args = [v for v in sys.argv[1:] if not v.startswith('--')]
+    paint(args[0], args[1] if len(args) > 1 else 'artifacts/art/g', args[2] if len(args) > 2 else 'artifacts/art', '--layers' in sys.argv)

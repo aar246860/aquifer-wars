@@ -57,40 +57,44 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .versus-head h1 { font-size: 25px; letter-spacing: 0.08em; color: #F8F0DC; }
 .versus-head .shell-tools { justify-self: end; }
 .stage-box { position: relative; min-height: 0; container: stage / size; overflow: hidden; }
-/* A layer of its own below the rings: nothing in it may catch the pointer, not even the chosen one, who stands before the others. */
-.stage-hall { position: absolute; inset: 0; isolation: isolate; pointer-events: none; background: radial-gradient(60% 40% at 50% 88%, #14191D, rgba(7, 9, 11, 0)), #07090B; }
+/* Four painted panels that lean; the chosen one opens. The canvas lies over their pictures and below their lettering, and never catches the pointer. */
+.stage-hall { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .stage-live { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.45s; }
-.stage-hall.live .stage-live { opacity: 1; }
-.stage-hall.live .stage-still { opacity: 0; transition: opacity 0.2s 0.45s; }
-/* The columns are as wide as the places of the renderer are apart (stage/renderer.ts). */
-.stage-hall, .rings, .telemetry { --step: min(78.26cqh, 24.27cqw); }
-.stage-still, .rings { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, var(--step)); justify-content: center; border: 0; }
-.stand { position: relative; --glow: #2EC4B6; }
-.stand.numerics { --glow: #FFA63D; }
-.stand.agents { --glow: #9ADB2E; }
-.stand.stochastics { --glow: #24C98B; }
-.stand i { position: absolute; left: 3%; right: 3%; top: 82%; aspect-ratio: 5.6; border: 3px solid var(--glow); border-radius: 50%; opacity: 0.45; box-shadow: 0 0 18px var(--glow), inset 0 0 18px var(--glow); }
-.stand.on { z-index: 1; }
-.stand.on i { opacity: 1; }
-.stand img { position: absolute; left: 50%; bottom: 0; height: 100%; max-width: none; transform: translateX(-50%) scale(0.9); transform-origin: 50% 86%; filter: brightness(0.2); transition: filter 0.25s, transform 0.25s; }
-.stand.on img { filter: none; transform: translateX(-50%); }
-.stand img.drawn { bottom: 24%; height: auto; width: min(144px, 60%); image-rendering: pixelated; }
-.ring { position: relative; display: grid; align-items: end; justify-items: center; padding: 0 0 var(--sp-8); }
-.ring input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
-.ring b { padding: var(--sp-4) var(--sp-16); font: 700 17px/1.4 var(--epic); color: #A9B6BD; pointer-events: none; white-space: nowrap; }
-.ring:hover b { color: var(--text); --rim: var(--accent); }
-.ring:has(:checked) b { color: #FFF3D6; font-size: 20px; --rim: linear-gradient(180deg, #FFE7AE, #B98A3A); --fill: linear-gradient(180deg, #8F6420, #5E3F10); }
-.ring:has(:focus-visible) b { --rim: #FFFFFF; }
-.telemetry { position: absolute; top: 12px; left: calc(50% + (var(--col) - 1.5) * var(--step)); width: min(270px, calc(var(--step) - var(--sp-8))); translate: -50% 0; display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) var(--sp-12); pointer-events: none; --c: 8px; --glass: rgba(6, 10, 13, 0.7); animation: unfold 0.35s ease-out; --col: 1; --tone: #5BF0E2; }
-/* The figures are tall: the instruments stand beside whoever is chosen. */
-.telemetry.numerics { --col: 2; --tone: #FFA63D; }
-.telemetry.agents { --col: 3; --tone: #B9EE4F; }
-.telemetry.stochastics { --col: 2; --tone: #C9A6F5; }
-.telemetry h2 { font-size: 17px; color: var(--tone); }
-.telemetry p { font-size: 13px; color: #D6DDDF; }
-.telemetry-mesh { width: 100%; height: 104px; display: block; }
-@keyframes unfold { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-.stage-box > .setup-note { position: absolute; left: 16px; bottom: 48px; }
+.stage-hall[data-live=true] .stage-live { opacity: 1; }
+.rings { --lean: 7.5cqh; position: absolute; inset: 0 calc(var(--lean) / -2); display: flex; gap: 3px; border: 0; }
+.ring { --glow: #F2C46A; position: relative; flex: 1 1 0; min-width: 0; transition: flex-grow 0.55s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ring.numerics { --glow: #FF8A2E; }
+.ring.agents { --glow: #4DFFB0; }
+.ring.stochastics { --glow: #B98CFF; }
+.ring:has(:checked) { flex-grow: 2.15; }
+.ring-still { position: absolute; inset: 0 calc(var(--lean) / -2); width: calc(100% + var(--lean)); height: 100%; object-fit: cover; filter: brightness(0.42) saturate(0.5); clip-path: polygon(var(--lean) 0, 100% 0, calc(100% - var(--lean)) 100%, 0 100%); transition: filter 0.3s; }
+.ring:hover .ring-still { filter: brightness(0.75) saturate(0.9); }
+.ring:has(:checked) .ring-still { filter: none; }
+.ring input { position: absolute; inset: 0; z-index: 3; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
+/* The lit edge of a panel: a hairline that leans with it. */
+.ring::before, .ring::after { content: ''; position: absolute; z-index: 2; top: 0; bottom: 0; width: 2px; left: -2px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.22) 50%, rgba(255, 255, 255, 0.05)); transform: skewX(calc(atan2(var(--lean), 100cqh) * -1)); transition: background 0.3s, box-shadow 0.3s; pointer-events: none; }
+.ring:first-of-type .ring-name, .ring:first-of-type .telemetry { left: calc(var(--lean) / 2 + 22px); }
+.ring:last-of-type .telemetry { right: calc(var(--lean) / 2 + 16px); }
+.ring::after { left: auto; right: -2px; opacity: 0; }
+.ring:has(:checked)::before, .ring:has(:checked)::after { opacity: 1; background: linear-gradient(180deg, transparent, var(--glow) 30%, var(--glow) 74%, transparent); box-shadow: 0 0 14px var(--glow); }
+.ring:has(:focus-visible)::before, .ring:has(:focus-visible)::after { opacity: 1; background: #FFFFFF; }
+.ring-name { position: absolute; z-index: 2; left: calc(var(--lean) * -0.3 + 22px); right: 18px; bottom: 22px; display: flex; flex-direction: column; gap: var(--sp-4); pointer-events: none; transition: opacity 0.2s; }
+.ring-name b { font: 700 clamp(17px, 1.6cqw, 25px)/1.2 var(--epic); color: #E3E9EA; text-shadow: 0 1px 6px #000000; }
+.ring-name i { font-style: normal; font-size: 14px; color: #A9B6BD; text-shadow: 0 1px 4px #000000; }
+.ring:hover .ring-name b { color: #FFFFFF; }
+.ring:has(:checked) .ring-name { bottom: 128px; }
+.ring:has(:checked) .ring-name b { font-size: 16px; color: var(--glow); }
+.ring:has(:checked) .ring-name i { display: none; }
+.telemetry { position: absolute; z-index: 2; left: calc(var(--lean) * -0.3 + 22px); right: calc(var(--lean) * 0.3 + 12px); bottom: 20px; height: 108px; display: flex; justify-content: space-between; align-items: flex-end; gap: var(--sp-16); overflow: hidden; pointer-events: none; animation: arise 0.5s 0.16s both cubic-bezier(0.2, 0.8, 0.2, 1); }
+.telemetry::before { display: none; }
+.telemetry-who { flex: 0 0 auto; display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; gap: var(--sp-4) var(--sp-12); }
+.telemetry strong { font: 700 clamp(34px, 3.6cqw, 58px)/1.1 var(--epic); letter-spacing: 0.04em; color: #FFF8E8; text-shadow: 0 2px 14px #000000; white-space: nowrap; }
+.telemetry small { font-size: 14px; color: #C9D3D7; white-space: nowrap; }
+.telemetry q { grid-column: 1 / -1; font-size: 15px; line-height: 1.45; color: #E3E9EA; quotes: '「' '」'; }
+:lang(en) .telemetry q { quotes: '“' '”'; }
+.telemetry-mesh { flex: 0 1 230px; min-width: 0; height: 100px; display: block; }
+@keyframes arise { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.stage-box > .setup-note { position: absolute; z-index: 4; left: 16px; top: 48px; }
 
 .tactics { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 3.4fr) auto; gap: var(--sp-24); align-items: center; padding: var(--sp-12) var(--sp-24); background: linear-gradient(90deg, transparent, var(--accent), transparent) 50% 0 / 40% 2px no-repeat, var(--grain), linear-gradient(180deg, #1A2229, #0A0E11 40%); border-top: 1px solid var(--bronze); }
 .dossier { display: flex; flex-direction: column; gap: var(--sp-8); align-self: start; padding: var(--sp-4) 0; }
@@ -117,7 +121,8 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .go { align-items: center; min-height: 96px; padding: var(--sp-16) var(--sp-32); }
 .go b { font-size: 25px; white-space: nowrap; }
 @media (max-width: 1100px) { .tactics { gap: var(--sp-16); padding: var(--sp-12) var(--sp-16); } .go { padding: var(--sp-12) var(--sp-16); } .pick { padding: var(--sp-4) var(--sp-8); } .pick b { font-size: 13px; } }
-@media (max-height: 700px) { .telemetry-mesh { display: none; } }
+@container stage (max-height: 380px) { .telemetry-mesh, .telemetry q { display: none; } .telemetry { height: 60px; bottom: 12px; } .ring:has(:checked) .ring-name { bottom: 74px; } .ring-name { bottom: 14px; } }
+@container stage (max-width: 1160px) { .telemetry-mesh { display: none; } }
 @media (max-height: 620px) { .pick.tall span { display: none; } .versus { grid-template-rows: 44px minmax(0, 1fr) auto; } }
 
 /* ---- end of a match ---- */
@@ -142,7 +147,7 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .water dd small { padding: 0 0 0 var(--sp-4); font: 400 12px/1 var(--ui); color: #B4C1C7; }
 .ending .result th, .ending .result td { font-size: 14px; }
 .ending .actions .primary, .ending .actions .secondary { padding: var(--sp-8) var(--sp-24); font-size: 16px; }
-@media (prefers-reduced-motion: reduce) { .ending-plate, .telemetry { animation: none; } .title-plate.live, .stage-live, .stand img { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ending-plate, .telemetry { animation: none; } .title-plate.live, .stage-live, .ring, .ring-still, .ring-name { transition: none; } }
 
 /* ---- who plays: the user, or two computers ---- */
 .versus-mode { display: flex; align-items: center; gap: var(--sp-16); }
@@ -153,7 +158,7 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .switch label:has(:checked) { --rim: linear-gradient(180deg, #FFE7AE, #B98A3A); --fill: linear-gradient(180deg, #8F6420, #5E3F10); }
 .switch label:has(:checked) b { color: #FFF3D6; }
 .switch label:has(:focus-visible) { --rim: #FFFFFF; }
-.side-tag { position: absolute; top: 12px; left: 16px; padding: var(--sp-4) var(--sp-12); font-size: 14px; font-weight: 700; color: var(--ink); background: #5BF0E2; }
+.side-tag { position: absolute; z-index: 4; top: 12px; left: calc(var(--lean) / 2 + 16px); padding: var(--sp-4) var(--sp-12); font-size: 14px; font-weight: 700; color: var(--ink); background: #5BF0E2; }
 
 @media (max-width: 899px) and (orientation: landscape) {
   .tactics { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-12); }
@@ -161,17 +166,25 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .pick { padding: var(--sp-4) var(--sp-8); }
   .pick b { font-size: 12px; }
 }
-@media (max-height: 480px) { .telemetry { display: none; } }
 
 /* Upright phones: one column that scrolls, with the start button always in reach. */
 @media (max-width: 899px) and (orientation: portrait) {
-  .versus { grid-template-rows: auto 232px auto; align-content: start; overflow-y: auto; }
+  .versus { grid-template-rows: auto 536px auto; align-content: start; overflow-y: auto; }
   .versus-head { grid-template-columns: 1fr auto; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); }
   .versus-mode { grid-area: 2 / 1 / 3 / 3; flex-direction: column; align-items: stretch; gap: var(--sp-8); text-align: center; }
   .versus-head h1 { font-size: 18px; }
   .switch label { flex: 1; padding: var(--sp-12); }
-  .ring b, .ring:has(:checked) b { padding: var(--sp-4); font-size: 12px; }
-  .telemetry { display: none; }
+  /* The chosen leader over the whole width, the other three in a row below. */
+  .rings { --lean: 0px; inset: 0; flex-wrap: wrap; align-content: stretch; }
+  .ring { flex: 1 1 30%; height: 132px; transition: none; }
+  .ring:has(:checked) { order: -1; flex: 1 1 100%; height: 400px; }
+  .ring .ring-name { left: 12px; right: 8px; bottom: 10px; }
+  .ring-name b { font-size: 15px; }
+  .ring:has(:checked) .ring-name { left: 16px; bottom: 104px; }
+  .ring .telemetry { left: 16px; right: 16px; bottom: 14px; height: 88px; }
+  .telemetry strong { font-size: 36px; }
+  .telemetry-mesh, .telemetry q { display: none; }
+  .telemetry q { display: block; }
   .stage-box > .setup-note { left: 12px; right: 12px; }
   .tactics { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); padding: var(--sp-12) var(--sp-12) 0; }
   .tactics-rows { grid-template-columns: minmax(0, 1fr); }

@@ -50,12 +50,12 @@ vec2 face(vec3 q, Face f) {
   d = smax(d, -(fold - .008 * f.age), .05);
   // Mouth: closed, firm, corners a little down.
   float line = p.y + .665 + .06 * p.x * p.x * 3. - .012 * cos(p.x * 22.) * smoothstep(.2, 0., p.x);
-  float up = max(cone(vec3(p.x, line, p.z), vec3(0, .036, .872), vec3(.225, .008, .800), .046, .016), -line), low = max(cone(vec3(p.x, line, p.z), vec3(0, -.046, .855), vec3(.205, -.012, .795), .056, .018), line);
+  float up = max(cone(vec3(p.x, line, p.z), vec3(0, .036, .872), vec3(.225, .006, .812), .046, .018), -line), low = max(cone(vec3(p.x, line, p.z), vec3(0, -.046, .855), vec3(.205, -.014, .808), .056, .022), line);
   float lips = min(up, low);
-  d = smax(d, -(length(vec2(line, max(p.x - .235, 0.))) - .010) , .03);
+  d = smax(d, -(length(vec2(line, max(p.x - .20, 0.))) - .010 * smoothstep(.25, .12, p.x)) , .03);
   d = smax(d, -ell(p - vec3(0, -.835, .90), vec3(.16, .045, .07)), .05);
   vec2 r = vec2(d, 1.);
-  float l2 = smin(d, lips, .02); r = vec2(l2, lips < d + .004 ? 8. : 1.);
+  float l2 = smin(d, lips, .02); r = vec2(l2, lips < d + .010 ? 8. : 1.);
   // Ear: a leaf with a rim.
   vec3 e = p - vec3(.70, -.06, -.02); e.xz *= rot(.35); e.yz *= rot(-.18);
   float ear = smax(ell(e, vec3(.055, .25, .15)), -ell(e - vec3(.05, .02, .02), vec3(.045, .17, .085)), .02);

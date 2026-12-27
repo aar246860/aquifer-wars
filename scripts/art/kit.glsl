@@ -56,3 +56,15 @@ float blade(vec3 p, vec3 a, vec3 b, vec3 c, vec3 ax, float w, float flat_, float
   float f = length(vec2(s, u * flat_)) / max(l, 1e-4);
   return max((l * f - W) / max(f, 1.), l - W) + deep * w * furrow * (1. - t);
 }
+/** Machined bar from a to b with cut edges; up: the way its height looks, size: half width and half height. */
+float bar(vec3 p, vec3 a, vec3 b, vec3 up, vec2 size, float c) {
+  vec3 z = b - a; float l = length(z); z /= l; vec3 x = normalize(cross(up, z)), y = cross(z, x), q = p - (a + b) * .5;
+  return cham(vec3(dot(q, x), dot(q, y), dot(q, z)), vec3(size, l * .5), c);
+}
+/** Flat three-cornered plate with ground edges. */
+float shard(vec3 p, vec3 a, vec3 b, vec3 c, float thick) {
+  vec3 mid = (a + b + c) / 3.; float reach = max(length(a - mid), max(length(b - mid), length(c - mid))), away = length(p - mid) - reach - thick; if (away > .5) return away;
+  vec3 n = normalize(cross(b - a, c - a)), q = p - a; float u = dot(q, n);
+  float e = max(dot(q, normalize(cross(b - a, n))), max(dot(p - b, normalize(cross(c - b, n))), dot(p - c, normalize(cross(a - c, n)))));
+  return max(abs(u) - thick, (e + abs(u) * .9) * .743);
+}

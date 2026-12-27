@@ -35,7 +35,7 @@ void main() {
   for (int i = 0; i < 260; i++) { m = map(ro + rd * t); close = min(close, m.x / t); if (m.x < .0004 * t) { hit = true; break; } t += m.x * STEP; if (t > far) break; }
   if (!hit) { g0 = vec4(0); g1 = vec4(0); g2 = vec4(0, 0, 0, close); g3 = vec4(0); g4 = vec4(0); return; }
   vec3 p = ro + rd * t, n = facing(p, m.y == 3. ? .012 : .0016), soft = facing(p, .03);
-  float bend = 0.; { vec3 a = normalize(abs(n.y) < .9 ? cross(n, vec3(0, 1, 0)) : cross(n, vec3(1, 0, 0))), b = cross(n, a); float e = .045; bend = (D(p + a * e) + D(p - a * e) + D(p + b * e) + D(p - b * e)) / (4. * e); }
+  float bend = 0.; { vec3 a = normalize(abs(n.y) < .9 ? cross(n, vec3(0, 1, 0)) : cross(n, vec3(1, 0, 0))), b = cross(n, a); float e = .045; bend = (D(p + a * e) + D(p - a * e) + D(p + b * e) + D(p - b * e) - 4. * D(p)) / (4. * e); }
   vec3 colour = vec3(.5), glow = vec3(0); float gloss = .3, metal = 0.;
   stuff(m.y, p, n, colour, gloss, metal, glow);
   g0 = vec4(n, t);

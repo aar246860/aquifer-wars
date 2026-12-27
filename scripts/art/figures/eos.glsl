@@ -1,20 +1,20 @@
 // Eos, speaker of the council of the analyticals. An old man of brass and ink-green cloth, who measures a harmonic prism.
 // 1 skin 2 eye 3 hair 4 brass 5 cloth 6 leather 7 prism 8 lips 9 enamel plate 10 lit gem
 Face who() { return Face(.98, 1.05, 1.08, 1.15, .50, 1.05, vec3(0)); }
-const vec3 PRISM = vec3(1.02, -1.62, 1.95);
+const vec3 PRISM = vec3(.86, -1.20, 1.95);
 const vec3 LOOK = vec3(-1.1, -1.2, 6.);
 /** The head sits turned and lowered on the neck. */
-vec3 toHead(vec3 p) { p.y += .02; p.xz *= rot(.16); p.yz *= rot(-.10); p.xy *= rot(-.05); return p; }
+vec3 toHead(vec3 p) { p.y += .02; p.xz *= rot(.06); p.yz *= rot(-.10); p.xy *= rot(-.05); return p; }
 float strand(float u) { return abs(fract(u) - .5) * 2.; }
 vec2 hair(vec3 p) {
   float ax = abs(p.x), d = 1e9, away = length(p - vec3(0, -.1, -.4)) - 1.9; if (away > .4) return vec2(away, 3.);
   // Under everything a cap, so that no skin shows between the blades.
-  float line = p.z - (.74 + .42 * (p.y - .60)) + .40 * smoothstep(.42, .72, ax) - .10 * smoothstep(.16, .0, ax);
+  float line = p.z - (.74 + .42 * (p.y - .60)) + .26 * smoothstep(.46, .74, ax) - .10 * smoothstep(.16, .0, ax);
   d = smax(ell(p - vec3(0, .37, -.20), vec3(.775, .87, 1.05)), line, .03); d = smax(d, -p.y - .35 + 1.0 * max(p.z + .12, 0.), .05);
   // Combed back hard from the brow in broad blades that rise first and then lie down.
   for (int i = 0; i < 13; i++) {
     float k = float(i) - 6., s = k / 6., c = 1. - s * s, h = .07 * sin(k * 7.3), v = abs(s);
-    vec3 a = vec3(s * .60, .56 - .34 * s * s * v, .72 - .62 * v * v * v), b = vec3(s * (1.02 + h), 1.50 - .82 * s * s + h, .44 - .44 * v), e = vec3(s * 1.10 + h, .74 - .95 * s * s + h, -1.55 + .30 * s * s);
+    vec3 a = vec3(s * .62, .54 - .40 * s * s * v, .74 - .46 * v * v * v), b = vec3(s * (1.02 + h), 1.50 - .82 * s * s + h, .44 - .44 * v), e = vec3(s * 1.10 + h, .74 - .95 * s * s + h, -1.55 + .30 * s * s);
     d = smin(d, blade(p, a, b, e, vec3(1, -1.3 * s, 0), .29 + .8 * h, 1.7, 4., .16), .02);
   }
   // Mane: from the temples and the back of the skull down past the collar.
@@ -155,7 +155,12 @@ void stuff(float m, vec3 p, vec3 n, inout vec3 c, inout float gloss, inout float
   else if (k == 2) { float q; c = ball(h, toHead(LOOK), vec3(.25, .60, .62), q); gloss = .95; }
   else if (k == 3) { c = mix(vec3(.62, .66, .68), vec3(.80, .80, .76), w); gloss = .45; }
   else if (k == 4) { c = mix(vec3(.72, .47, .17), vec3(.88, .64, .27), w); c = mix(c, vec3(.16, .34, .31), smoothstep(.52, .68, fbm(p * 5. + 3.)) * .75); gloss = .8; metal = 1.; }
-  else if (k == 5) { c = mix(vec3(.012, .070, .092), vec3(.018, .100, .120), w); gloss = .12; }
+  else if (k == 5) {
+    c = mix(vec3(.012, .070, .092), vec3(.018, .100, .120), w); gloss = .12;
+    // Gold thread beside the hem: two lines, and between them the falling limb of a drawdown curve, over and over.
+    float u = -cut(vec3(abs(p.x), p.yz), vec3(.42, -2.2, .55), vec3(-1., -.16, .42)), v = fract(p.y * 1.9), arc = .115 + .20 * (1. - exp(-3.2 * v));
+    if (p.z > -.3 && u > .05 && u < .5) { float t = min(min(abs(u - .10), abs(u - .36)), max(abs(u - arc) * .8, 0.)); c = mix(c, vec3(.62, .42, .15), smoothstep(.014, .006, t)); }
+  }
   else if (k == 6) { c = vec3(.10, .075, .065) * (.8 + .5 * s); gloss = .4; }
   else if (k == 7) { c = vec3(.5, .95, .95); vec3 q = p - PRISM; glow = mix(vec3(.25, 1.25, 1.2), vec3(1.6, 1.25, .55), smoothstep(-.35, .4, q.y + .25 * n.x)) * (.55 + .65 * abs(n.x)); gloss = 1.; }
   else if (k == 8) { c = vec3(.50, .26, .22); gloss = .5; }

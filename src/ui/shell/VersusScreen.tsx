@@ -5,7 +5,7 @@ import type { Game, HudState } from '../game';
 import { DIFFICULTIES, FACTIONS, MAPS, choose, type Difficulty, type MapId } from '../setup';
 import { FACE, answer } from './faces';
 import { Painted, Tools } from './parts';
-import { StageView } from './StageView';
+import { StageView, Still } from './StageView';
 import { INSTRUMENT } from './telemetry';
 import { t } from '../../i18n';
 
@@ -52,16 +52,18 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
           <legend className={spectate ? 'side-tag' : 'unseen'}>{spectate ? t('陣營 A（電腦）') : t('我方陣營')}</legend>
           {FACTIONS.map((f) => (
             <label key={f} className={`ring ${f}`} data-testid={`faction-${f}`} onPointerEnter={() => { hovered.current = f; }} onPointerLeave={() => { hovered.current = null; }}>
+              <Still faction={f} />
               <input type="radio" name="faction" checked={faction === f} onChange={() => game.pickFaction(f)} />
-              <b>{FACTION_NAME[f]}</b>
+              <span className="ring-name"><b>{FACTION_NAME[f]}</b><i>{FACE[f].who}</i></span>
+              {f === faction && (
+                <span className="telemetry" data-testid="telemetry">
+                  <span className="telemetry-who"><strong>{FACE[f].who}</strong><small>{FACE[f].office}</small><q>{quote(answer(f).text).replaceAll('|', '')}</q></span>
+                  <Painted className="telemetry-mesh" paint={INSTRUMENT[f]} />
+                </span>
+              )}
             </label>
           ))}
         </fieldset>
-        <aside key={faction} className={`telemetry ${faction}`} data-testid="telemetry">
-          <h2>{FACE[faction].who}</h2>
-          <p>{t('「{0}」', quote(answer(faction).text))}</p>
-          <Painted className="telemetry-mesh" paint={INSTRUMENT[faction]} />
-        </aside>
         {hud.setupNote && <p className="setup-note" role="status" data-testid="setup-note">{hud.setupNote}</p>}
       </div>
       <div className="tactics">
