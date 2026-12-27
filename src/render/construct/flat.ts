@@ -16,6 +16,18 @@ const LIFT = 0.7, TAU = Math.PI * 2;
 const css = (r: number, g: number, b: number, k = 1): string => `rgb(${[r, g, b].map((v) => Math.round(255 * clamp((v * k) ** 0.4545)))})`;
 const paint = (c: Color): string => css(...c);
 
+/** The rim of a picture and hardly anything inside it: one realization of the building, not a second building. */
+const rims = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+function rim(image: HTMLCanvasElement): HTMLCanvasElement {
+  let out = rims.get(image); if (out) return out;
+  out = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }); const q = out.getContext('2d')!, full = silhouette(image, paint([0.55, 0.42, 0.95]));
+  q.drawImage(full, 0, 0); q.globalCompositeOperation = 'destination-out';
+  // What is left when the shape is taken away from itself, a step inwards from every side.
+  const inner = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height }), i = inner.getContext('2d')!, d = Math.max(1, Math.round(image.width / 110));
+  i.drawImage(full, 0, 0); i.globalCompositeOperation = 'destination-in'; for (const [x, y] of [[d, 0], [-d, 0], [0, d], [0, -d]] as const) i.drawImage(full, x, y);
+  q.globalAlpha = 0.86; q.drawImage(inner, 0, 0); rims.set(image, out); return out;
+}
+
 export class FlatSites {
   private readonly sites: Sites;
   private time = 0;
@@ -65,12 +77,14 @@ export class FlatSites {
         const ox = n(12), oy = n(13), [a, b, c, e] = [n(14), n(15), n(16), n(17)], det = a * e - b * c; if (Math.abs(det) < 1e-6) return;
         const xx = (ux * e - vx * b) / det, yx = (uy * e - vy * b) / det, xy = (vx * a - ux * c) / det, yy = (vy * a - uy * c) / det, image = this.images[n(18)]; if (!image) return;
         g.save(); g.transform(xx, yx, xy, yy, x - xx * ox - xy * oy, y - yx * ox - yy * oy);
-        if (kind === PART.ghost) { g.globalAlpha = alpha * 0.8; g.drawImage(silhouette(image, glow(0.6)), n(20), n(21), n(22), n(23)); g.restore(); return; }
+        if (kind === PART.ghost) { g.globalAlpha = Math.min(1, alpha * 1.2); g.drawImage(rim(image), n(20), n(21), n(22), n(23)); g.restore(); return; }
         const path = new Path2D(), mask = n(19);
         if (mask < 0.5) path.rect(ox, oy, a, e); else if (mask < 1.5) { path.moveTo(ox, oy); path.lineTo(ox + a, oy + b); path.lineTo(ox + c, oy + e); path.closePath(); } else { const [r0, r1, mid, half] = [n(36), n(37), n(38), n(39)], cx = n(41), cy = n(42); path.arc(cx, cy, r1, mid - half, mid + half); path.arc(cx, cy, Math.max(0, r0), mid + half, mid - half, true); path.closePath(); }
         g.clip(path); g.drawImage(image, n(20), n(21), n(22), n(23));
         const crust = n(40), swept = mask === 1 && n(41) > -9e3, light = n(32) + n(33) + n(34);
-        if (crust > 0.05 && !(swept && oy < n(41))) { g.globalAlpha = alpha * crust * 0.8; g.drawImage(silhouette(image, color(1.4)), n(20), n(21), n(22), n(23)); }
+        if (crust > 0.05 && !(swept && oy < n(41))) { g.globalAlpha = alpha * crust * 0.93; g.drawImage(silhouette(image, color(1.4)), n(20), n(21), n(22), n(23)); }
+        // Raw plates and facets lie edge to edge: a dark joint keeps them apart, and no two have quite the same tone.
+        if (crust > 0.5 && mask < 2 && !(swept && oy < n(41))) { g.globalAlpha = alpha * crust * 0.2 * roll(Math.round(ox * 3 + oy), 7); g.fillStyle = '#000000'; g.fill(path); g.globalAlpha = alpha * crust * 0.8; g.strokeStyle = '#0B0E12'; g.lineWidth = 2; g.stroke(path); }
         // Its outline only where there is something of the picture.
         if (light > 0.12 && mask < 2) { g.globalAlpha = alpha * clamp(light * 0.5); g.strokeStyle = glow(); g.lineWidth = 2; g.stroke(path); }
         g.restore(); return;

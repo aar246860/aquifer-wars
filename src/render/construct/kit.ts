@@ -41,6 +41,9 @@ export const roll = (a: number, b: number): number => { const s = Math.sin(a * 1
 /** The same with a bell curve around zero, about -2 to 2. */
 export const bell = (a: number, b: number): number => (roll(a, b) + roll(a + 17.3, b) + roll(a, b + 41.9) + roll(a + 5.7, b + 9.1) - 2) * 1.7;
 
+export const scaled = (c: Color, k: number): Color => [c[0] * k, c[1] * k, c[2] * k];
+export const mixed = (a: Color, b: Color, k: number): Color => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+
 // ---- parts -------------------------------------------------------------------------------------
 
 /** Where a piece of the picture has got to: a flat turn and stretch around a pivot, a way to go, and a height. */
@@ -61,8 +64,8 @@ export type Shape =
   | { k: 'arc'; cx: number; cy: number; r0: number; r1: number; mid: number; half: number };
 
 /** How a piece looks: `crust` hides the finished surface under raw material of a colour, `seam` lights its outline, `gain` its own lamps, `tilt` leans it to the sun. */
-export interface Skin { crust: number; tint: Color; seam: Color; gain: number; tilt: number; alpha: number; /** Way of a band of light across the picture, px. */ sheen: number; /** Below this line across the picture the crust is still there, above it is gone; how wide the ring is that draws it. */ sweep: number; wide: number; metal: number; /** Raw material breaks along flat faces: a number of its own for each of them, 0-1; 0 keeps the shape underneath. */ facet: number }
-export const SKIN: Skin = { crust: 0, tint: [0, 0, 0], seam: [0, 0, 0], gain: 1, tilt: 0, alpha: 1, sheen: FAR, sweep: -FAR, wide: 1, metal: 0.45, facet: 0 };
+export interface Skin { crust: number; tint: Color; seam: Color; gain: number; tilt: number; alpha: number; /** Way of a band of light across the picture, px. */ sheen: number; /** Below this line across the picture the crust is still there, above it is gone; how wide the ring is that draws it. On a whole picture: its own lamps are on below the line. */ sweep: number; wide: number; metal: number; /** Raw material breaks along flat faces: a number of its own for each of them, 0-1; 0 keeps the shape underneath. */ facet: number; /** Brass along its outline, px. */ rim: number }
+export const SKIN: Skin = { crust: 0, tint: [0, 0, 0], seam: [0, 0, 0], gain: 1, tilt: 0, alpha: 1, sheen: FAR, sweep: -FAR, wide: 1, metal: 0.45, facet: 0, rim: 0 };
 
 /** List of parts that grows as needed. */
 export class Batch {
@@ -179,7 +182,7 @@ export class Scene {
         if (mask === 0 && shape.k === 'rect') edge = [X0 - x0, Y0 - y0, shape.w, shape.h];
       }
       const [a, b, d, e] = at.m, go = (x: number, y: number): [number, number] => [a * (x - at.px) + d * (y - at.py), b * (x - at.px) + e * (y - at.py)], O = go(o[0], o[1]), U = [a * u[0] + d * u[1], b * u[0] + e * u[1]], V = [a * v[0] + d * v[1], b * v[0] + e * v[1]];
-      this.body.add(PART.piece, [s.x + at.px + at.dx + O[0], s.y + at.py + at.dy + O[1], at.z], [U[0], U[1], 0], [V[0], V[1], 0], k.alpha, (away ? 1 : 0) + k.facet * 0.99, [[...o, ...u], [...v, c.page, mask], [c.x, c.y, c.w, c.h], [c.u0, c.v0, c.u1, c.v1], [...k.tint, k.tilt], [...k.seam, k.gain], edge, [k.crust, cx, cy, k.sheen]]);
+      this.body.add(PART.piece, [s.x + at.px + at.dx + O[0], s.y + at.py + at.dy + O[1], at.z], [U[0], U[1], 0], [V[0], V[1], 0], k.alpha, (away ? 1 : 0) + 2 * Math.round(k.rim) + k.facet * 0.99, [[...o, ...u], [...v, c.page, mask], [c.x, c.y, c.w, c.h], [c.u0, c.v0, c.u1, c.v1], [...k.tint, k.tilt], [...k.seam, k.gain], edge, [k.crust, cx, cy, k.sheen]]);
     }
   }
   /** The whole picture at once. */
@@ -211,7 +214,7 @@ export class Scene {
   /** A pointed prism on the ground. */
   crystal(to: Batch, x: number, y: number, wide: number, high: number, lean: number, o: { ripe: number; color: Color; tip: Color; glow: number; seed: number }): void {
     if (high < 1) return;
-    to.add(PART.crystal, [x - wide / 2, y, 0], [wide, 0, 0], [lean, 0, high], 1, o.seed, [[wide, high, roll(o.seed, 3) - 0.5, o.ripe], [], [], [], [...o.color, 0.85], [...o.tip, o.glow]]);
+    to.add(PART.crystal, [x - wide / 2, y, 0], [wide, 0, 0], [lean, 0, high], 1, o.seed, [[wide, high, roll(o.seed, 3) - 0.5, o.ripe], [], [], [], [...o.color, 0.95], [...o.tip, o.glow]]);
   }
   voxel(x: number, y: number, z: number, size: number, color: Color, glow: Color, lit: number, seed: number): void {
     if (size < 0.4) return;
