@@ -79,7 +79,7 @@ def main(serif, sans, digits):
     os.makedirs(OUT, exist_ok=True)
     everything = read('src/**/*.ts', 'src/**/*.tsx', 'index.html')
     # The story has a vocabulary of its own; its characters come in a second file that a browser fetches only when one of them is shown.
-    core = far(read('src/ui/**/*.ts*', 'src/data/*.ts', 'src/engine/*.ts', 'src/ai/*.ts', 'src/map/**/*.ts', 'src/render/**/*.ts', 'src/campaign/ui/*.tsx', 'index.html'))
+    core = far(read('src/ui/**/*.ts*', 'src/data/*.ts', 'src/engine/*.ts', 'src/ai/*.ts', 'src/map/**/*.ts', 'src/render/**/*.ts', 'src/campaign/ui/*.tsx', 'index.html')) | set('審')  # In the greeting of the first leader on the select screen (src/comms/lines.ts).
     story = far(everything) - core
     total, faces = 0, []
     for source, chars, family, file, axes in (

@@ -72,6 +72,14 @@ describe('clay at the gates', () => {
     for (const u of idle) expect(u.shield).toBe(u.maxShield);
   });
 
+  it('belongs to the standard rules: where the flow equation is solved, the ground follows the solver alone', () => {
+    expect(new Sim({ seed: 3 }).restless).toBe(true);
+    const sim = new Sim({ seed: 3, map: 'river', physics: 'pde2d' });
+    expect(sim.restless).toBe(false);
+    sim.tick = secs(FLOOD.first) - 1;
+    run(sim, 48, () => { expect(sim.cracks).toHaveLength(0); expect(sim.flood).toBeNull(); });
+  });
+
   it('never happens in the first minute of a match', () => {
     const sim = new Sim({ seed: 3, map: 'river' });
     run(sim, 24 * 60, () => { expect(sim.cracks).toHaveLength(0); expect(sim.flood).toBeNull(); });

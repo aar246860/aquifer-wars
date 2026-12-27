@@ -31,6 +31,7 @@ import { Camera, FURTHEST, NOTCH, edgePush } from './camera';
 import { cardFor, freeScrollKeys, withStance, type CardButton, type CardAction } from './commandCard';
 import { SCENARIOS, type ScenarioId } from './scenarios';
 import { Hydro, type HydroView } from './hydro';
+import { HydroLog, saveText, type WaterView } from './hydroLog';
 import { DEFAULT_SETUP, choose, type MatchSetup } from './setup';
 import { SIDE, allSeeing, bothPlayers, handheld, type Speed } from './spectate';
 import { answer } from './shell/faces';
@@ -70,7 +71,7 @@ export interface HudState {
   /** The notice can be followed with one click. */
   noticeGo: string;
   selected: (Unit | Building)[];
-  resource: { name: string; amount: number; max: number; well: { head: number; load: number; full: number; river: boolean; clay: boolean } | null } | null;
+  resource: { name: string; amount: number; max: number; well: { head: number; load: number; full: number; river: boolean; clay: boolean; computed: boolean } | null } | null;
   card: (CardButton | null)[];
   /** The ultimate, and whether the next click launches it. */
   ace: AceState; /** Some missions do without. */ hasAce: boolean; aiming: boolean;
@@ -85,6 +86,8 @@ export interface HudState {
   /** The loser still had buildings and gave up. */
   gaveUp: boolean;
   stats: [Stats, Stats]; hydro: HydroView;
+  /** Measured by the solver; null under the standard rules. */
+  water: WaterView | null; headLines: boolean;
   lesson: LessonView | null; campaign: CampaignView | null;
   /** Both sides are played by the computer; null in every other match. */
   watch: WatchView | null;
@@ -231,6 +234,8 @@ export class Game {
   private cast: { text: string; faction: FactionId; until: number } = { text: '', faction: 'analyticals', until: 0 };
   private readonly listeners = new Set<() => void>();
   private hydro = new Hydro();
+  private log: HydroLog | null = null;
+  private headLines = true;
   private gaveUp = false;
   /** What somebody says who has just been chosen in the menu. */
   private hello: Spoken | null = null;
@@ -245,6 +250,7 @@ export class Game {
     this.sim = this.newMatch();
     this.ai = this.newAi();
     this.comms = new Comms(setup.faction, ME, this.audio.voiceBook(setup.faction));
+    this.log = HydroLog.of(this.sim);
     this.renderer = new WorldRenderer(this.sim);
     this.centerOnBase();
     this.snap = this.capture();
@@ -252,7 +258,10 @@ export class Game {
 
   // ---- lifecycle ---------------------------------------------------------------------------
 
-  private newMatch(): Sim { return new Sim({ seed: this.seed, factions: [this.setup.faction, this.setup.opponent], map: this.setup.map }); }
+  private newMatch(): Sim { return new Sim({ seed: this.seed, factions: [this.setup.faction, this.setup.opponent], map: this.setup.map, physics: this.setup.physics, tauQ: this.lag }); }
+
+  /** Relaxation time of the flux that was asked for, d. */
+  private get lag(): number { return (this.setup.lag ?? 0) / 24; }
 
   private newAi(): AiPlayer { return createAi(this.setup.opponent, 1, this.seed, STYLES[this.setup.difficulty]); }
 
@@ -274,8 +283,8 @@ export class Game {
   }
 
   private begin(): void {
-    const { players, tick } = this.sim;
-    if (tick > 0 || players[0].faction !== this.setup.faction || this.sim.layout.id !== this.setup.map || players[1].faction !== this.setup.opponent) {
+    const { players, tick, physics } = this.sim;
+    if (tick > 0 || physics.mode !== (this.setup.physics ?? 'legacy') || (physics.field?.solver.tauQ ?? 0) !== this.lag || players[0].faction !== this.setup.faction || this.sim.layout.id !== this.setup.map || players[1].faction !== this.setup.opponent) {
       this.reset(this.newMatch(), this.seed);
       this.centerOnBase();
     }
@@ -532,9 +541,11 @@ export class Game {
     this.seed = seed;
     this.sim = sim;
     this.hydro = new Hydro();
+    this.log = HydroLog.of(sim);
     this.gaveUp = false;
     this.comms = new Comms(sim.players[ME].faction, ME, this.audio.voiceBook(sim.players[ME].faction));
     this.renderer = new WorldRenderer(sim);
+    this.renderer.showHeads = this.headLines;
     this.miniTerrain = null;
     this.fx = new Effects();
     this.feel.clear();
@@ -552,6 +563,18 @@ export class Game {
   }
 
   report(): string { return matchReport(this.sim, this.seed, this.ai === null, this.setup.difficulty, !!this.sight); }
+
+  toggleHeadLines(): void { this.headLines = this.renderer.showHeads = !this.headLines; this.audio.click(); this.publish(); }
+
+  /** The record of the solver as a file: the series alone, or with everything that belongs to it. */
+  exportWater(as: 'csv' | 'json'): void {
+    const { log, sim, setup } = this;
+    if (!log) return;
+    this.audio.click();
+    const name = `aquifer-wars-pde2d-${sim.layout.id}-${this.seed}`;
+    if (as === 'csv') saveText(`${name}.csv`, 'text/csv', log.csv());
+    else saveText(`${name}.json`, 'application/json', log.json({ map: sim.layout.id, seed: this.seed, factions: sim.players.map((p) => p.faction), difficulty: setup.difficulty, spectate: !!this.sight, seconds: sim.tick / TICK_RATE, winner: sim.winner }));
+  }
 
   resign(): void {
     if (this.sight) return;
@@ -669,6 +692,7 @@ export class Game {
     if (typeof this.sim.winner === 'number') { const loser = this.sim.winner === 0 ? 1 : 0; this.gaveUp ||= selfRazed(this.sim)[loser] > razed[loser]; }
     this.hydro.observe(this.sim);
     this.warnOfHollow();
+    this.log?.observe();
     // The story goes first: what it lets happen is seen and heard like everything else of this tick.
     this.campaign?.observe();
     for (const ev of this.sim.events) {
@@ -815,7 +839,7 @@ export class Game {
 
   private wellFacts(r: Resource): NonNullable<NonNullable<HudState['resource']>['well']> {
     const head = this.seen.knownHead(ME, r), full = r.rich ? ECONOMY.richCarry : ECONOMY.carry;
-    return { head, full, load: Math.round(full * yieldAt(head)), river: r.recharge > AQUIFER.recharge, clay: r.clay };
+    return { head, full, load: Math.round(full * yieldAt(head)), river: r.recharge > AQUIFER.recharge, clay: r.clay, computed: this.log !== null };
   }
 
   private sideView(p: PlayerId): SideView {
@@ -854,6 +878,7 @@ export class Game {
       lesson: this.lesson?.view() ?? null, campaign: this.campaign?.view() ?? null,
       watch: this.sight && this.phase !== 'menu' ? { speed: this.speed, sides: [this.sideView(0), this.sideView(1)], scene: !!this.scene } : null,
       winner: sim.winner, gaveUp: this.gaveUp, stats: [{ ...sim.players[0].stats }, { ...sim.players[1].stats }], hydro: this.hydro.view,
+      water: this.log?.view ?? null, headLines: this.headLines,
       revision: ++this.revision,
     };
   }
@@ -1433,6 +1458,7 @@ export class Game {
     if (e.code === 'Space') { e.preventDefault(); if (this.alert.last > 0) this.centerOn(this.alert.x, this.alert.y); else this.centerOnBase(); return; }
     if (e.code === 'Escape') { this.cancel(); this.publish(); return; }
     if (e.code === 'KeyV' && this.campaign) { e.preventDefault(); if (!e.repeat) this.pullLever(); return; }
+    if (e.code === 'KeyN' && this.log) { e.preventDefault(); if (!e.repeat) this.toggleHeadLines(); return; }
     if (e.code === 'KeyU') { e.preventDefault(); if (!e.repeat) this.aimUltimate(); return; }
     // A hotkey on the current command card wins; otherwise WASD and the arrows scroll.
     const key = e.code.startsWith('Key') ? e.code.slice(3) : '';
@@ -1450,6 +1476,7 @@ export class Game {
     // A button that has the focus is pressed with the space bar.
     if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.toScene(); }
     else if (e.code === 'Escape') this.select([]);
+    else if (e.code === 'KeyN' && this.log) { e.preventDefault(); if (!e.repeat) this.toggleHeadLines(); }
     else if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) { e.preventDefault(); this.keys.add(e.code); }
   }
 

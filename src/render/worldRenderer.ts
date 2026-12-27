@@ -10,6 +10,7 @@ import { FogLayer } from './fogLayer';
 import { boundingBox, calibrationRing, calibrationRings, calibrationZone, glitch, oodBox, oodBoxRect, oodTag } from './agentFx';
 import { buildingFrame, isMined, isRunning } from './activity';
 import { FieldLayer } from './fieldLayer';
+import { HeadLayer } from './headLayer';
 import { pulseNodes, type Pt } from './fields';
 import { cellBlock, concentricRings, drawFlowNet, drawdownRipples, imageWellOutline, placeNet, projectionAreas, sawtooth, siegeMesh, type Ram, type WallNet } from './groundFx';
 import type { Sprite } from './mesh';
@@ -84,6 +85,9 @@ export class WorldRenderer {
   readonly fog = new FogLayer();
   readonly fields = new FieldLayer();
   private readonly correlation = new CorrelationLayer();
+  private readonly heads = new HeadLayer();
+  /** Lines of equal head, where the match computes them. */
+  showHeads = true;
   /** Ground projections on or off; the browser tests compare a frame with and without them. */
   showFields = true;
   /** The lit picture below this one, where there is one: takes ground marks and the sprites it knows. */
@@ -130,6 +134,7 @@ export class WorldRenderer {
     if (sim.flood) drawFlood(ground, sim.flood, sim.layout.bridges, now, this.time, camY, h, still, !stage);
     for (const c of sim.cracks) if (sim.fog[player].visibleAt(c.x, c.y)) drawCrack(ground, c, now, still, !stage);
     if (!stage) for (const s of sim.sinks) if (sim.fog[player].visibleAt(s.x, s.y)) drawSink(ground, s, now, sim.resources.has(s.id));
+    this.heads.draw(ground, sim, player, scale, this.showHeads);
     if (this.showFields) this.correlation.draw(ground, sim, player, camX, camY, w, h, scale);
     if (!stage) fx.drawGround(g);
 

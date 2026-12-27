@@ -53,7 +53,6 @@ export function stepAquifer(sim: Sim): void {
       crack(sim, w.id, w.x, w.y);
     }
   }
-  if (sim.sinks.length > 0 && sim.tick >= sim.sinks[0].until) sim.sinks = sim.sinks.filter((s) => sim.tick < s.until);
 }
 
 /** Several sunken areas on the same spot count once. */

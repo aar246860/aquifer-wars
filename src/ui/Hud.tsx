@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { AQUIFER, ARMOR_MATRIX, CFL, ENKF, NOISE, OOD, SUBSIDENCE, VARIANCE, type BuildingType, type UnitType } from '../data';
+import { HYDRO } from '../data/hydrogeology';
 import { BUILDINGS, FACTION_NAME, UNITS, buildingFor } from '../i18n/names';
-import { onSunkenGround } from '../engine/aquifer';
 import type { Building, Unit } from '../engine/types';
 import { clock } from './report';
 import { SIDE } from './spectate';
@@ -175,8 +175,9 @@ function BuildingInfo({ b, mine, game, alias, side }: { b: Building; mine: boole
   );
 }
 
-function wellText({ head, load, full, river, clay }: NonNullable<NonNullable<HudState['resource']>['well']>): string {
+function wellText({ head, load, full, river, clay, computed }: NonNullable<NonNullable<HudState['resource']>['well']>): string {
   const now = head < AQUIFER.fullYield ? t('水位不足，每趟帶回 {0} 數據（滿載 {1}）。', load, full) : t('每趟帶回 {0} 數據，水位低於 {1} 會減少。', load, AQUIFER.fullYield);
+  if (computed) return `${t('井內洩降約 {0} m。', ((1 - head / AQUIFER.full) * HYDRO.available).toFixed(1))}${now}${river ? t('鄰近河川，有河水滲入。') : ''}${clay ? t('緊鄰黏土，超抽會永久下陷。') : ''}`;
   return `${now}${river ? t('河川補注 2.5 倍。') : ''}${clay ? t('緊鄰黏土，水位低於 {0} 會下陷。', SUBSIDENCE.below) : ''}`;
 }
 
@@ -190,7 +191,7 @@ export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): Re
   const side = one && watch ? SIDE[one.owner] : undefined, mine = one?.owner === 0 || !!watch;
   let body: ReactElement;
   if (one) {
-    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} side={side} sunken={onSunkenGround(game.sim, one.x, one.y)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
+    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} side={side} sunken={game.sim.physics.sunken(game.sim, one.x, one.y)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
   } else if (selected.length > 1) {
     const counts = new Map<UnitType | BuildingType, number>();
     for (const e of selected) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);

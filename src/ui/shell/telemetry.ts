@@ -101,17 +101,17 @@ function paintTheis(g: CanvasRenderingContext2D, w: number, h: number, t: number
 function paintNetwork(g: CanvasRenderingContext2D, w: number, h: number, t: number): void {
   const a = h - 2, at = where(t), { values, weights, says, truth, trust } = network(at.r, at.t), open = Math.min(1, t * 1.3);
   const spot = (l: number, i: number): [number, number] => [11 + (l * (a - 22)) / 2, (a * (i + 0.5)) / LAYERS[l]];
-  framed(g, a, '#4F6B1C', () => {
+  framed(g, a, '#1F6B3A', () => {
     weights.forEach((from, l) => from.forEach((row, i) => row.forEach((v, j) => {
       const carried = v * values[l][i], k = Math.min(1, Math.abs(carried) * (l ? 0.5 : 0.6)), [x0, y0] = spot(l, i), [x1, y1] = spot(l + 1, j);
       if (l > open * 2) return;
-      g.strokeStyle = carried > 0 ? `rgba(190,245,70,${0.12 + 0.8 * k})` : `rgba(120,170,255,${0.12 + 0.8 * k})`; g.lineWidth = 0.6 + 1.6 * k;
+      g.strokeStyle = carried > 0 ? `rgba(110,240,130,${0.12 + 0.8 * k})` : `rgba(120,170,255,${0.12 + 0.8 * k})`; g.lineWidth = 0.6 + 1.6 * k;
       g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
     })));
-    values.forEach((layer, l) => layer.forEach((v, i) => { const [x, y] = spot(l, i), k = Math.min(1, Math.abs(v)); g.fillStyle = '#12180A'; g.strokeStyle = '#B9EE4F'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 4.4, 0, 7); g.fill(); g.stroke(); g.fillStyle = v > 0 ? `rgba(200,250,90,${k})` : `rgba(130,175,255,${k})`; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }));
+    values.forEach((layer, l) => layer.forEach((v, i) => { const [x, y] = spot(l, i), k = Math.min(1, Math.abs(v)); g.fillStyle = '#0A1810'; g.strokeStyle = '#6CF07C'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, 4.4, 0, 7); g.fill(); g.stroke(); g.fillStyle = v > 0 ? `rgba(130,250,150,${k})` : `rgba(130,175,255,${k})`; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }));
   });
-  const x = h + 14, wide = w - x - 2, tone = trust < 0.5 ? '#FF7A5C' : trust < 0.8 ? AMBER : '#C8FA5A';
-  table(g, x, wide, [[say('網路預測'), says.toFixed(2)], [say('解析解'), truth.toFixed(2)], [say('誤差'), Math.abs(says - truth).toFixed(2), tone], [trust < 0.5 ? say('校正區外') : say('校正區內'), `${Math.round(trust * 100)}%`, tone]], '#AEBE8E', '#EAFBC4');
+  const x = h + 14, wide = w - x - 2, tone = trust < 0.5 ? '#FF7A5C' : trust < 0.8 ? AMBER : '#8CF59A';
+  table(g, x, wide, [[say('網路預測'), says.toFixed(2)], [say('解析解'), truth.toFixed(2)], [say('誤差'), Math.abs(says - truth).toFixed(2), tone], [trust < 0.5 ? say('校正區外') : say('校正區內'), `${Math.round(trust * 100)}%`, tone]], '#9CC4A6', '#DCFBE2');
   // Confidence, with the mark below which the answer is not to be trusted.
   const y = 9 + 4 * 19, n = 16;
   for (let i = 0; i < n; i++) { g.fillStyle = i / n < trust * open ? tone : 'rgba(255,255,255,.12)'; g.fillRect(x + (i * wide) / n, y - 4, wide / n - 2, 10); }

@@ -3,7 +3,7 @@ import { FACTION_NAME } from '../i18n/names';
 import type { Sim } from '../engine/sim';
 import type { Stats } from '../engine/types';
 import { SIDE } from './spectate';
-import { DIFFICULTIES, MAPS, type Difficulty } from './setup';
+import { DIFFICULTIES, MAPS, PHYSICS, type Difficulty } from './setup';
 import { SAYS, english, t } from '../i18n';
 
 export const VERSION = version;
@@ -21,13 +21,15 @@ export const statRows = (a: Stats, b: Stats): [string, number, number][] => [
 export function matchReport(sim: Sim, seed: number, staged: boolean, difficulty: Difficulty = 'standard', watched = false): string {
   const [me, foe] = sim.players, { winner } = sim;
   const result = winner === null ? t('進行中') : winner === 'draw' ? t('同歸於盡') : watched ? t('{0} 勝利', SIDE[winner]) : winner === 0 ? t('勝利') : t('戰敗');
+  const { mode, field } = sim.physics, lag = field ? Number((field.solver.tauQ * 24).toFixed(4)) : 0, water = field ? `&physics=${mode}${lag > 0 ? `&tau=${lag}` : ''}` : '';
   return [
     t('AQUIFER WARS 戰報（版本 {0}）', VERSION),
     watched ? t('電腦觀戰（{0}）　{1}：{2}／{3}：{4}', DIFFICULTIES[difficulty].name, SIDE[0], FACTION_NAME[me.faction], SIDE[1], FACTION_NAME[foe.faction]) : t('我方：{0}／電腦：{1}{2}', FACTION_NAME[me.faction], FACTION_NAME[foe.faction], staged ? '' : t('（{0}）', DIFFICULTIES[difficulty].name)),
     t('地圖：{0}', MAPS[sim.layout.id].name),
+    ...(field ? [t('地下水：{0}', PHYSICS[mode].name)] : []),
     t('結果：{0}，歷時 {1}', result, clock(Math.floor(sim.tick / 24))),
     ...statRows(me.stats, foe.stats).map(([k, x, y]) => `${k}${SAYS}${x}${english ? ' / ' : '／'}${y}`),
-    staged ? t('示範場面，不是完整對局') : t('同一局設定：?{0}faction={1}&opponent={2}&map={3}{4}&seed={5}', watched ? 'mode=spectate&' : '', me.faction, foe.faction, sim.layout.id, difficulty === 'standard' ? '' : `&difficulty=${difficulty}`, seed),
+    staged ? t('示範場面，不是完整對局') : t('同一局設定：?{0}faction={1}&opponent={2}&map={3}{4}&seed={5}', watched ? 'mode=spectate&' : '', me.faction, foe.faction, sim.layout.id, `${difficulty === 'standard' ? '' : `&difficulty=${difficulty}`}${water}`, seed),
     t('心得或問題：'),
   ].join('\n');
 }

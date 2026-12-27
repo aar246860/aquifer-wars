@@ -2,10 +2,11 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import type { FactionId } from '../../data';
 import { FACTION_NAME, quote } from '../../i18n/names';
 import type { Game, HudState } from '../game';
-import { DIFFICULTIES, FACTIONS, MAPS, choose, type Difficulty, type MapId } from '../setup';
+import { PHYSICS_MODES, type PhysicsMode } from '../../engine/physics/engine';
+import { COMPUTED, DIFFICULTIES, FACTIONS, MAPS, PHYSICS, choose, type Difficulty, type MapId } from '../setup';
 import { FACE, answer } from './faces';
 import { Painted, Tools } from './parts';
-import { StageView } from './StageView';
+import { StageView, Still } from './StageView';
 import { INSTRUMENT } from './telemetry';
 import { t } from '../../i18n';
 
@@ -13,6 +14,7 @@ import { t } from '../../i18n';
 export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
   const { setup } = hud, { faction, spectate = false } = setup, hovered = useRef<FactionId | null>(null), latest = useRef(faction);
   latest.current = faction;
+  const pickPhysics = (mode: PhysicsMode): void => { const { physics: _, lag: __, ...rest } = setup; game.setSetup(mode === 'pde2d' ? { ...rest, physics: mode } : rest); };
   // Whoever is only flicking through the sides does not load them all.
   useEffect(() => { const t = setTimeout(() => game.fetchAhead([faction, setup.opponent]), 400); return () => clearTimeout(t); }, [game, faction, setup.opponent]);
   useEffect(() => {
@@ -31,19 +33,19 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
   return (
     <form className="versus" data-testid="versus-screen" onSubmit={(e) => { e.preventDefault(); game.start(); }}>
       <header className="versus-head">
-        <button type="button" className="plate small" data-testid="to-title" onClick={() => game.openTitle()}>{t('返回')}</button>
-        <div className="versus-mode">
+        <div className="versus-lead">
+          <button type="button" className="plate small" data-testid="to-title" onClick={() => game.openTitle()}>{t('返回')}</button>
           <h1>{spectate ? t('選擇對戰組合') : t('選擇你的解法')}</h1>
-          <fieldset className="switch">
-            <legend className="unseen">{t('對戰模式')}</legend>
-            {([[false, 'play', t('親自指揮')], [true, 'spectate', t('電腦觀戰')]] as const).map(([on, id, name]) => (
-              <label key={id} data-testid={`mode-${id}`}>
-                <input type="radio" name="mode" checked={spectate === on} onChange={() => game.setSetup({ ...setup, spectate: on })} />
-                <b>{name}</b>
-              </label>
-            ))}
-          </fieldset>
         </div>
+        <fieldset className="switch">
+          <legend className="unseen">{t('對戰模式')}</legend>
+          {([[false, 'play', t('親自指揮')], [true, 'spectate', t('電腦觀戰')]] as const).map(([on, id, name]) => (
+            <label key={id} data-testid={`mode-${id}`}>
+              <input type="radio" name="mode" checked={spectate === on} onChange={() => game.setSetup({ ...setup, spectate: on })} />
+              <b>{name}</b>
+            </label>
+          ))}
+        </fieldset>
         <Tools game={game} hud={hud} />
       </header>
       <div className="stage-box">
@@ -52,20 +54,21 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
           <legend className={spectate ? 'side-tag' : 'unseen'}>{spectate ? t('陣營 A（電腦）') : t('我方陣營')}</legend>
           {FACTIONS.map((f) => (
             <label key={f} className={`ring ${f}`} data-testid={`faction-${f}`} onPointerEnter={() => { hovered.current = f; }} onPointerLeave={() => { hovered.current = null; }}>
+              <Still faction={f} />
               <input type="radio" name="faction" checked={faction === f} onChange={() => game.pickFaction(f)} />
-              <b>{FACTION_NAME[f]}</b>
+              {f === faction ? (
+                <span className="telemetry" data-testid="telemetry">
+                  <span className="telemetry-who"><b>{FACTION_NAME[f]}</b><strong>{FACE[f].who}</strong><small>{FACE[f].office}</small><q>{quote(answer(f).text).replaceAll('|', '')}</q></span>
+                  <Painted className="telemetry-mesh" paint={INSTRUMENT[f]} />
+                </span>
+              ) : <span className="ring-name"><b>{FACTION_NAME[f]}</b><i>{FACE[f].who}</i></span>}
             </label>
           ))}
         </fieldset>
-        <aside key={faction} className={`telemetry ${faction}`} data-testid="telemetry">
-          <h2>{FACE[faction].who}</h2>
-          <p>{t('「{0}」', quote(answer(faction).text))}</p>
-          <Painted className="telemetry-mesh" paint={INSTRUMENT[faction]} />
-        </aside>
         {hud.setupNote && <p className="setup-note" role="status" data-testid="setup-note">{hud.setupNote}</p>}
       </div>
       <div className="tactics">
-        <section className={`dossier ${faction}`}><h2>{FACTION_NAME[faction]}</h2><p>{FACE[faction].text}</p></section>
+        <section className={`dossier ${faction}`}><p>{FACE[faction].text}</p></section>
         <div className="tactics-rows">
           <fieldset className="choice">
             <legend>{spectate ? t('陣營 B（電腦）') : t('電腦對手')}</legend>
@@ -89,19 +92,30 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
               ))}
             </div>
           </fieldset>
+          <fieldset className="choice physics">
+            <legend>{t('地下水模式')}</legend>
+            <div className="picks two">
+              {PHYSICS_MODES.map((k) => (
+                <label key={k} className="pick" data-testid={`physics-${k}`}>
+                  <input type="radio" name="physics" checked={(setup.physics ?? 'legacy') === k} onChange={() => pickPhysics(k)} />
+                  <b>{PHYSICS[k].name}</b><span>{PHYSICS[k].text}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <fieldset className="choice maps">
             <legend>{t('戰場地圖')}</legend>
             <div className="picks three">
               {(Object.keys(MAPS) as MapId[]).map((m) => (
                 <label key={m} className="pick tall" data-testid={`map-${m}`}>
                   <input type="radio" name="map" checked={setup.map === m} onChange={() => game.setSetup(choose(setup, { map: m }))} />
-                  <b>{MAPS[m].name}</b><span>{MAPS[m].text}</span>
+                  <b>{MAPS[m].name}</b><span>{setup.physics ? COMPUTED[m] : MAPS[m].text}</span>
                 </label>
               ))}
             </div>
           </fieldset>
         </div>
-        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>{spectate ? t('開始觀戰') : t('開始對戰')}</b><span>Enter</span></button>
+        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>{spectate ? t('開始觀戰') : t('開始對戰')}</b><span>Enter</span><small>{[FACTION_NAME[setup.opponent], DIFFICULTIES[setup.difficulty].name, MAPS[setup.map].name].join('・')}</small></button>
       </div>
     </form>
   );

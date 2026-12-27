@@ -1,11 +1,12 @@
 import type { Difficulty } from '../ai';
 import type { FactionId } from '../data';
+import type { PhysicsMode } from '../engine/physics';
 import { FACTION_NAME } from '../i18n/names';
 import type { MapId } from '../map/mapData';
 import { t } from '../i18n';
 
 export type { Difficulty, MapId };
-export interface MatchSetup { faction: FactionId; opponent: FactionId; map: MapId; difficulty: Difficulty; /** The computer plays both sides, and the user watches. */ spectate?: boolean }
+export interface MatchSetup { faction: FactionId; opponent: FactionId; map: MapId; difficulty: Difficulty; /** The computer plays both sides, and the user watches. */ spectate?: boolean; /** Left out: the rules the game was balanced with. */ physics?: 'pde2d'; /** Relaxation time of the ground-water flux, h; only with `pde2d`. */ lag?: number }
 
 export const FACTIONS = Object.keys(FACTION_NAME) as FactionId[];
 export const MAPS: Record<MapId, { name: string; text: string }> = {
@@ -13,6 +14,19 @@ export const MAPS: Record<MapId, { name: string; text: string }> = {
   river: { name: t('河川補注走廊'), text: t('兩座橋渡河，河水會定期回湧；近河井群補注 2.5 倍。') },
   fault: { name: t('高異質斷層帶'), text: t('中央走廊護盾上限降為 70%，兩側可繞行。') },
 };
+/** What the ground does where the flow equation is solved. */
+export const COMPUTED: Record<MapId, string> = {
+  standard: t('兩側相同；中央斷層核阻水，兩側水位各自升降。'),
+  river: t('河水經河床滲入，近河井不易抽乾。'),
+  fault: t('兩道斷層核把水位切成幾塊；護盾上限降為 70%。'),
+};
+export const PHYSICS: Record<PhysicsMode, { name: string; text: string }> = {
+  legacy: { name: t('標準模式'), text: t('原有規則，教學與戰役皆採用') },
+  pde2d: { name: t('真實 PDE 水文模式'), text: t('逐格求解二維地下水流，下陷不可逆') },
+};
+/** Hours: beyond this the flux would lag for half a match. */
+const LONGEST_LAG = 12;
+
 export const DIFFICULTIES: Record<Difficulty, { name: string; text: string }> = {
   easy: { name: t('簡單'), text: t('進攻晚、兵力少') },
   standard: { name: t('標準'), text: t('約四分鐘後進攻') },
@@ -66,6 +80,16 @@ export function parseSetup(search: string): UrlSetup {
   if (difficulty !== null) {
     if (!Object.hasOwn(DIFFICULTIES, difficulty)) notes.push(t('網址指定的難度不存在，改用{0}', DIFFICULTIES.standard.name));
     else setup = { ...setup, difficulty: difficulty as Difficulty };
+  }
+
+  const physics = q.get('physics');
+  if (physics === 'pde2d') setup = { ...setup, physics };
+  else if (physics !== null && physics !== 'legacy') notes.push(t('網址指定的水文模式不存在，改用{0}', PHYSICS.legacy.name));
+  const tau = q.get('tau');
+  if (tau !== null) {
+    const lag = /^\d+(\.\d+)?$/.test(tau) ? Number(tau) : NaN;
+    if (!setup.physics || !(lag <= LONGEST_LAG)) notes.push(t('網址的通量鬆弛時間無效（真實 PDE 水文模式，0 至 {0} 小時）', LONGEST_LAG));
+    else if (lag > 0) setup = { ...setup, lag };
   }
 
   const mode = q.get('mode');

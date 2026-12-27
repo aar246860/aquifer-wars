@@ -23,14 +23,14 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `npm run e2e` | Playwright 1280×800，截圖存於 `artifacts/screenshots/` |
 | `npm run build` | 型別檢查並輸出 `dist/` |
 | `npm run beta` | 封測版：單一 `dist-beta/index.html`，點兩下即可開啟 |
-| `node scripts/balance.mjs 101-108,201-208,301-308 balance` | 電腦對電腦的平衡統計，三批種子共 864 場：四派所有對陣、三張地圖、先後手互換 |
+| `node scripts/balance.mjs 101-108,201-208,301-308 balance` | 電腦對電腦的平衡統計，三批種子共 864 場：四派所有對陣、三張地圖、先後手互換；最後加 `pde2d` 則改用真實 PDE 水文模式 |
 | `node scripts/cover.mjs` | 產生舊版兩派構圖的 1200×630 圖 `artifacts/cover.png`（網頁分享圖改用 `public/og-cover.jpg`，來源見 `assets/shell/SOURCES.md`）。場景是 `scripts/cover.glsl`，由顯示卡即時繪製，不用外部圖片，也不放進遊戲 |
 | `python scripts/fonts.py <源樣明體> <思源黑體> <Oxanium>` | 重做 `assets/fonts/` 的字型子集與 `src/ui/fonts.css`；改了畫面文字而 `tests/fonts.test.ts` 報缺字時執行 |
 | `node scripts/cursors.mjs` | 重畫 `assets/cursors/` 的滑鼠指標（32 px 與 64 px）；熱點座標寫在 `src/ui/cursors.css` |
 | `node scripts/trailer.mjs` | 產生 43.2 秒宣傳片與封面圖：直式 `artifacts/trailer-reels-9x16.mp4`、橫式 `artifacts/trailer-landscape-16x9.mp4`。在真實遊戲中逐格錄製，分鏡、字幕與語音時刻在 `scripts/trailer.shots.mjs`。只重混聲音加 `--sound`，只看某幾秒加 `--stills 1.2,30`；需要 ffmpeg |
 | `node scripts/trailer.mjs --lang=en` | 英文版宣傳片，2.5D 畫面：`artifacts/trailer-en-reels-9x16.mp4`、`trailer-en-landscape-16x9.mp4` 與兩張封面。分鏡在 `scripts/trailer.shots.en.mjs`。`--from 9 --to 14` 只重錄其中幾個鏡頭，`--draft` 用顯示卡試剪。字幕一律整行淡入並由 96% 放大到 100%，錄製時逐格檢查，畫面上不會出現半個單字。先執行一次 `node scripts/stage2/bake.mjs "" "" artifacts/trailer/atlas 3` 可換成 3 倍圖集，畫面較銳利 |
-| `node scripts/shell.mjs stage\|<派系>-won\|<派系>-lost` | 重新算選角備用圖與四派結算圖，寫入 `assets/shell/`（檔名、尺寸與替換方式見該處的 SOURCES.md）；需要先開 `npm run dev` |
-| `node scripts/busts/bake.mjs hero-<派系>` | 重新雕塑選角舞台的大型角色，寫入 `assets/stage/`；每尊上限 720 KB，四尊合計 2.9 MB。造型在 `scripts/busts/figures/hero-<派系>.mjs` |
+| `node scripts/art/sculpt.mjs <人物>-stage 2300`，再 `python scripts/art/paint.py <人物>-stage --layers` | 重畫四派領袖立繪（`eos`、`korr`、`null`、`mist`；`-stage` 為選擇畫面的構圖，`-wide` 為網站橫幅）。前者用顯示卡算出人物每一點的朝向、深度、材質與受光，後者以程式筆觸上色；需要 numpy、OpenCV、numba。人物造型與燈光在 `scripts/art/figures/` |
+| `python scripts/art/pack.py` | 把畫好的立繪縮成遊戲用檔案，寫入 `assets/leaders/` 與單檔版的小圖 |
 | `node scripts/busts/bake.mjs [角色名…] [--fast]` | 重新雕塑 3D 頭像（共 16 尊），寫入 `assets/busts/`；每尊上限 384 KB |
 | `node scripts/busts/look.mjs <埠> <輸出.jpg> <角色,…> [狀態,…]` | 產生指定角色的檢視圖，需開發伺服器與顯示卡 |
 | `node scripts/busts/table.mjs [放 ref-<角色>.jpg 的資料夾]` | 產生 16 尊「角色 × 狀態」對照表 `artifacts/portraits-table-<派系>.jpg`，需開發伺服器與顯示卡 |
@@ -48,6 +48,8 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 | `map=standard\|river\|fault` | 標準對稱場、河川補注走廊、高異質斷層帶 |
 | `seed=N` | 固定亂數種子 |
 | `difficulty=easy\|standard` | 電腦難度，預設標準 |
+| `physics=legacy\|pde2d` | 地下水模式，預設 `legacy`；只影響自由對戰與電腦觀戰，教學與戰役一律 `legacy` |
+| `tau=2` | 只用於 `pde2d`：通量鬆弛時間（小時，0 至 12），預設 0 即達西定律 |
 | `stage2=off\|force` | `off` 強制使用舊的 2D 畫面；`force` 在沒有顯示卡時也用 2.5D（測試與錄影用，很慢） |
 | `debug&scenario=portraits-preview` | 16 尊 3D 頭像預覽，可切換四派主力或單一派系：七種狀態、警告原因、播錄音、新舊切換、量測耗時；加 `battle=agents` 等場景名稱可疊在實際戰場上 |
 | `scenario=stage2-slice` | 解析派對攻城車的光影試驗場，按 `U` 可放王牌 |
@@ -154,12 +156,14 @@ In English: a free browser RTS about a shared aquifer, made for groundwater outr
 
 ## 含水層
 
+自由對戰與電腦觀戰另有「真實 PDE 水文模式」，逐格求解二維瞬變地下水流；方程式、參數、驗證與限制見 `docs/aquifer-pde2d.md`。以下是預設的標準模式：
+
 - 每口數據井有水位 0–100，每 tick 補注並扣除 6 格內所有「正在抽水」工兵的疊加洩降，敵我都算。單趟載量在水位 50 以上為全額，往下線性減到一半。儲量與水位分開計算；算力節點不受影響。
 - `river` 近河 4 格內的井補注 2.5 倍。河道不可通行、不可建造，視線與射擊可越過；兩座橋可通行但不可建造。
 - 緊鄰黏土的井水位跌破 30，地面先裂開 3 秒（黃圈是範圍，裡面的淺色圈是剩下的時間），接著塌成一個坑：正在圈內的地面單位受 26 傷害、跌進坑裡 1.4 秒不能動，最後半秒爬上最近的坑緣。坑的範圍半徑 3 格、維持 8 秒，地面單位移速 ×0.6。水位回到 35 以上才會再次觸發。
 - 主基地有三口井跌破 30，基地門口的黏土就會變空（地面出現龜裂紋）。之後任何一方有 4 個以上單位擠在上面行進或交火，腳下就會裂開、塌陷；同一個基地每 14 秒最多一次。待命的單位會自己離開裂圈，倒灌預警時也會自己離開河邊；有命令的不會。
 - `river` 每 70 秒倒灌一次（第一次在 1 分 40 秒），方向隨機，提前 5 秒預警。浪頭把橋面和兩岸 0.9 格內的單位捲到較近的岸上並往下游帶，每次受 20 傷害；近河的井同時補水 45。
-- 戰役任務不會有門口塌陷與倒灌。
+- 戰役任務與「真實 PDE 水文模式」不會有門口塌陷與倒灌；後者的地面下陷由求解器計算，不會回復。
 - 視野外的井只顯示最後看到的水位。
 - 數值集中在 `src/data/aquifer.ts`，計算在 `src/engine/aquifer.ts`，三張地圖在 `src/map/layouts/`。
 

@@ -33,6 +33,7 @@ export function crack(sim: Sim, id: number, x: number, y: number): void {
 }
 
 export function stepGround(sim: Sim): void {
+  if (sim.sinks.length > 0 && sim.tick >= sim.sinks[0].until) sim.sinks = sim.sinks.filter((s) => sim.tick < s.until);
   if (sim.cracks.length > 0 && sim.cracks[0].due <= sim.tick) {
     const due = sim.cracks.filter((c) => c.due <= sim.tick);
     sim.cracks = sim.cracks.filter((c) => c.due > sim.tick);

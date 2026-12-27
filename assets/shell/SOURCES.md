@@ -8,8 +8,8 @@
 | `cover-far.webp` | 480×270 | 16 KB | 同一場景的主光線距離；越白越近，供視差使用 |
 | `beta/cover.webp` | 1024×576 | 60 KB | 由同一張母圖縮製；單檔版的靜態封面 |
 | `public/og-cover.jpg`（不在本資料夾） | 1200×630 | 300,000 B | 由同一張母圖縮製；分享連結時的縮圖，`index.html` 的 `og:image` 指向它 |
-| `stage-<派系>.webp` | 504×504，透明底 | 40 KB | `node scripts/shell.mjs stage`；沒有顯示卡時代替立體模型 |
-| `result-<派系>-<won\|lost>.webp` | 1920×1080 | 320 KB | `node scripts/shell.mjs <派系>-won <派系>-lost`（場景 `scripts/shell/<派系>.glsl`、姿勢與燈光 `scripts/shell/stills.mjs`） |
+| `beta/leader-<派系>.webp` | 480×600 | 40 KB | `python scripts/art/pack.py`；單檔版的領袖立繪 |
+| `result-<派系>-<won\|lost>.webp` | 1920×1080 | 320 KB | 由舊版 3D 選角舞台算圖；該程式已隨舞台移除，仍可在提交 `3a21926` 的 `scripts/shell.mjs` 找到 |
 
 派系代號：`analyticals`、`numerics`、`agents`、`stochastics`。
 

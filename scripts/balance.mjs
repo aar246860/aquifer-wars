@@ -1,5 +1,6 @@
 // Computer against computer, for balancing: every pairing of two different factions, both seats, every map.
-//   node scripts/balance.mjs [seeds] [folder]     e.g.  node scripts/balance.mjs 101-108,201-208,301-308 balance
+//   node scripts/balance.mjs [seeds] [folder] [pde2d]     e.g.  node scripts/balance.mjs 101-108,201-208,301-308 balance
+// With `pde2d` the same matches are played on the computed aquifer.
 // Writes matches.jsonl (one line per match) and summary.json. The simulation is only read, never changed.
 import { fork } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -30,8 +31,8 @@ async function work(jobs) {
   const vite = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), configFile: false, server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true }, appType: 'custom', logLevel: 'error' });
   const { Sim } = await vite.ssrLoadModule('/src/engine/sim.ts'), { createAi } = await vite.ssrLoadModule('/src/ai/index.ts');
   const { BUILDINGS } = await vite.ssrLoadModule('/src/data/index.ts');
-  for (const { map, factions, seed } of jobs) {
-    const sim = new Sim({ seed, factions, map }), bots = [createAi(factions[0], 0, seed), createAi(factions[1], 1, seed + SECOND_SEED)];
+  for (const { map, factions, seed, physics } of jobs) {
+    const sim = new Sim({ seed, factions, map, physics }), bots = [createAi(factions[0], 0, seed), createAi(factions[1], 1, seed + SECOND_SEED)];
     const at = () => Math.round(sim.tick / 24), built = [null, null], casts = [[], []];
     while (sim.winner === null && sim.tick < 24 * 60 * LIMIT_MIN) {
       for (const b of bots) b.update(sim);
@@ -71,8 +72,8 @@ function summarise(matches) {
 
 if (process.send) process.once('message', (jobs) => { void work(jobs).then(() => process.disconnect()); });
 else {
-  const [seeds = '101-108,201-208,301-308', out = 'balance'] = process.argv.slice(2), batches = seeds.split(',').map((r) => { const [from, to = from] = r.split('-').map(Number); return [from, to]; }), jobs = [];
-  for (const [from, to] of batches) for (let seed = from; seed <= to; seed++) for (const map of MAPS) for (const a of FACTIONS) for (const b of FACTIONS) if (a !== b) jobs.push({ map, factions: [a, b], seed });
+  const [seeds = '101-108,201-208,301-308', out = 'balance', physics] = process.argv.slice(2), batches = seeds.split(',').map((r) => { const [from, to = from] = r.split('-').map(Number); return [from, to]; }), jobs = [];
+  for (const [from, to] of batches) for (let seed = from; seed <= to; seed++) for (const map of MAPS) for (const a of FACTIONS) for (const b of FACTIONS) if (a !== b) jobs.push({ map, factions: [a, b], seed, physics });
   const n = Math.max(1, Math.min(jobs.length, cpus().length - 2)), matches = [];
   await Promise.all(Array.from({ length: n }, (_, i) => new Promise((done, fail) => {
     const child = fork(fileURLToPath(import.meta.url));
