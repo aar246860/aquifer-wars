@@ -91,12 +91,14 @@ export function numerical(scene: Scene, s: Site, cuts: readonly Cut[]): void {
   frame(false);
 
   // ---- the blocks ----
-  const settle = done < 0 ? 0 : done < 0.12 ? 6 * (1 - (done / 0.12) ** 2) : 1.6 * Math.abs(Math.sin((done - 0.12) * 20)) * Math.exp(-(done - 0.12) * 11), lift = 6 * smooth(0.9, 0.97, p), bare = 1 - 0.72 * smooth(0.83, 0.93, p), glowing = done < 0.12 ? 0.1 : 1 + 1.8 * Math.exp(-(done - 0.12) * 4);
+  const settle = done < 0 ? 0 : done < 0.12 ? 6 * (1 - (done / 0.12) ** 2) : 1.6 * Math.abs(Math.sin((done - 0.12) * 20)) * Math.exp(-(done - 0.12) * 11), lift = 6 * smooth(0.9, 0.97, p), glowing = done < 0.12 ? 0.1 : 1 + 1.8 * Math.exp(-(done - 0.12) * 4);
   let hot = false;
   if (done >= 0) scene.whole(s, cuts, { gain: glowing, crust: done < 0.12 ? 0.28 : 0, tint: GUN }, settle);
   else if (s.gone < 0) for (const [i, b] of blocks.entries()) if (s.since(1000 + i, b.at) >= FALL) scene.piece(s, cuts, b.shape, { ...HOME, dy: 4, z: lift }, { crust: 1, tint: DARK, facet: 0.1, gain: 0 });
   if (done < 0) for (const [i, b] of blocks.entries()) {
     const since = s.since(1000 + i, b.at); if (since < 0) continue;
+    // One cell after the other is blown clean, and the finished hull is under it.
+    const clean = s.since(1300 + i, 0.845 + (0.085 * i) / blocks.length), blown = clean < 0 ? 0 : outCubic(clean / 0.22), bare = 1 - 0.78 * blown;
     const q = b.shape, cx = q.x + q.w / 2, cy = q.y + q.h / 2;
     if (s.gone >= 0) {
       const f = Math.max(0, fell - 0.2 * roll(i, 4)), flat = 1 - smooth(0.35, 0.8, f); if (flat <= 0.03) continue;
@@ -104,7 +106,8 @@ export function numerical(scene: Scene, s: Site, cuts: readonly Cut[]): void {
       continue;
     }
     const k = clamp(since / FALL), z = 64 * (1 - k * k) + (k < 1 ? 0 : 3.5 * Math.abs(Math.sin((since - FALL) * 22)) * Math.exp(-(since - FALL) * 12)), burn = since > FALL ? Math.exp(-(since - FALL) * 0.5) : 0, wide = outBack(since / 0.16, 0.6);
-    scene.piece(s, cuts, q, k < 1 || z > 0.6 ? { m: [wide, 0, 0, wide], px: cx, py: cy, dx: 0, dy: 0, z: z + lift } : { ...HOME, z: lift }, { crust: bare, tint: GUN, facet: 0.36 + 0.28 * roll(i, 12), gain: glowing, seam: [1.9 * burn * burn, 0.62 * burn * burn, 0.1 * burn], tilt: k < 1 ? -0.25 : 0 });
+    scene.piece(s, cuts, q, k < 1 || z > 0.6 ? { m: [wide, 0, 0, wide], px: cx, py: cy, dx: 0, dy: 0, z: z + lift } : { ...HOME, z: lift }, { crust: bare, tint: GUN, facet: 0.36 + 0.28 * roll(i, 12), gain: glowing, seam: [1.9 * burn * burn, 0.62 * burn * burn, 0.1 * burn].map((v, n) => v + [1.5, 0.75, 0.25][n] * (clean < 0 ? 0 : Math.exp(-clean * 9))) as unknown as Color, tilt: k < 1 ? -0.25 : 0 });
+    if (s.once(1300 + i, clean)) { host.dust(x + cx, y + cy, 6, 2, 5, cx > 0 ? 45 : -45, 0, 0.34); host.flash(x + cx, y + cy, 20, 70, AMBER, 0.9, 0.12); }
     if (s.once(1000 + i, since, FALL)) { host.dust(x + cx, y + Math.min(box.y1, q.y + q.h), 2, b.foot ? 3 : 1, 6, 0, 0, 0.12); host.sparks(x + cx, y + q.y + q.h, 4, 0, Math.PI, 6, 120, ARC); host.flash(x + cx, y + q.y + q.h, 18, 90, AMBER, 1.9, 0.14); if (b.foot || w > 100) host.thud(0.35); }
     // The torch runs once around the block.
     if (since > FALL && since < FALL + WELD) {

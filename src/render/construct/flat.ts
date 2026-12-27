@@ -81,10 +81,10 @@ export class FlatSites {
         const path = new Path2D(), mask = n(19);
         if (mask < 0.5) path.rect(ox, oy, a, e); else if (mask < 1.5) { path.moveTo(ox, oy); path.lineTo(ox + a, oy + b); path.lineTo(ox + c, oy + e); path.closePath(); } else { const [r0, r1, mid, half] = [n(36), n(37), n(38), n(39)], cx = n(41), cy = n(42); path.arc(cx, cy, r1, mid - half, mid + half); path.arc(cx, cy, Math.max(0, r0), mid + half, mid - half, true); path.closePath(); }
         g.clip(path); g.drawImage(image, n(20), n(21), n(22), n(23));
+        // Raw plates and facets lie edge to edge; one of three tones keeps them apart.
+        const face = seed % 1, tone = face < 0.005 ? 1.4 : face < 0.33 ? 0.6 : face < 0.66 ? 1.3 : 2.3;
         const crust = n(40), swept = mask === 1 && n(41) > -9e3, light = n(32) + n(33) + n(34);
-        if (crust > 0.05 && !(swept && oy < n(41))) { g.globalAlpha = alpha * crust * 0.93; g.drawImage(silhouette(image, color(1.4)), n(20), n(21), n(22), n(23)); }
-        // Raw plates and facets lie edge to edge: a dark joint keeps them apart, and no two have quite the same tone.
-        if (crust > 0.5 && mask < 2 && !(swept && oy < n(41))) { g.globalAlpha = alpha * crust * 0.2 * roll(Math.round(ox * 3 + oy), 7); g.fillStyle = '#000000'; g.fill(path); g.globalAlpha = alpha * crust * 0.8; g.strokeStyle = '#0B0E12'; g.lineWidth = 2; g.stroke(path); }
+        if (crust > 0.05 && !(swept && oy < n(41))) { g.globalAlpha = alpha * crust * 0.93; g.drawImage(silhouette(image, color(tone)), n(20), n(21), n(22), n(23)); }
         // Its outline only where there is something of the picture.
         if (light > 0.12 && mask < 2) { g.globalAlpha = alpha * clamp(light * 0.5); g.strokeStyle = glow(); g.lineWidth = 2; g.stroke(path); }
         g.restore(); return;

@@ -5,17 +5,25 @@ import { HOME, TAU, bell, clamp, folded, mix, outBack, outCubic, roll, scaled, s
  * Monte Carlo: the ground splits, and several buildings that might be stand over it at once, none of them quite in place. Rock and crystal push up
  * between them while they come to agree. Then the posterior collapses: all of them fall into the one that is real.
  */
-const SLATE: Color = [0.05, 0.048, 0.085], UMBER: Color = [0.022, 0.021, 0.036], VIOLET: Color = [0.26, 0.05, 1], AMETHYST: Color = [0.36, 0.13, 0.78], PALE: Color = [0.42, 0.36, 0.95], DEEP: Color = [0.012, 0.006, 0.028], GHOST: Color = [0.075, 0.06, 0.19], GRIT: Color = [0.085, 0.072, 0.11];
+const SLATE: Color = [0.05, 0.048, 0.085], UMBER: Color = [0.022, 0.021, 0.036], VIOLET: Color = [0.26, 0.05, 1], AMETHYST: Color = [0.36, 0.13, 0.78], PALE: Color = [0.42, 0.36, 0.95], DEEP: Color = [0.008, 0.004, 0.02], SIDE: Color = [0.02, 0.018, 0.034], GHOST: Color = [0.075, 0.06, 0.19], GRIT: Color = [0.085, 0.072, 0.11];
 /** Seconds from the end of the work until all of them have become one. */
 const GHOSTS = 3, HIT = 0.13;
 
-interface Mass { foot: readonly [number, number]; tris: Shape[]; at: number; seed: number }
+interface Mass { foot: readonly [number, number]; faces: Face[]; at: number; seed: number; /** How far it stands above the ground until the end, px. */ high: number }
+/** One side of a broken rock: its tone and lean, and whether it is seen from its edge below. */
+interface Face { shape: Shape; facet: number; low: boolean }
 interface Prism { x: number; y: number; wide: number; high: number; lean: number; at: number; seed: number; key: number }
 interface Plan { masses: Mass[]; prisms: Prism[] }
 
+/** The number that gives a side of a rock its lean away from the middle, and with it one of three tones: towards the sun, across, away. */
+function lean(dx: number, dy: number): number {
+  const sun = -(dx + dy) / (Math.hypot(dx, dy) * Math.SQRT2 || 1), from = sun > 0.35 ? 0.67 : sun < -0.35 ? 0.01 : 0.34, a = Math.atan2(dy, dx);
+  return (a + Math.ceil((from * 41 - a) / TAU) * TAU) / 41;
+}
+
 function plan(s: Site): Plan {
   const { box, w, h, id } = s, W = box.x1 - box.x0, H = box.y1 - box.y0, { at } = beats(s.type);
-  const masses = shatter(box, cellOf(w), id * 7).map((c, i): Mass => ({ foot: c.foot, tris: c.tris, seed: i + 1, at: 0.4 * (Math.abs(c.x - (box.x0 + box.x1) / 2) / W) + 0.34 * ((box.y1 - c.y) / H) + 0.62 * roll(i + id, 4) }));
+  const masses = shatter(box, cellOf(w), id * 7).map((c, i): Mass => ({ foot: c.foot, high: (w < 80 ? 3 : 5) + (w < 80 ? 7 : 11) * roll(i + id, 19), seed: i + 1, faces: c.tris.map((shape): Face => { const [ax, ay, bx, by, qx, qy] = (shape as Extract<Shape, { k: 'tri' }>).p, dx = (bx + qx) / 2 - ax, dy = (by + qy) / 2 - ay; return { shape, facet: lean(dx, dy), low: dy > 0 }; }), at: 0.4 * (Math.abs(c.x - (box.x0 + box.x1) / 2) / W) + 0.34 * ((box.y1 - c.y) / H) + 0.62 * roll(i + id, 4) }));
   [...masses].sort((a, b) => a.at - b.at).forEach((m, i, l) => { m.at = at[Math.floor((i / l.length) * at.length)]; });
   const n = Math.round((w + h) / (w < 80 ? 14 : 11)), prisms = Array.from({ length: n }, (_, i): Prism => {
     const a = ((i + 0.6 * roll(i, id)) / n) * TAU, k = 0.86 + 0.26 * roll(i, id + 2), c = Math.cos(a), d = Math.sin(a), big = roll(i, id + 5);
@@ -39,11 +47,13 @@ export function stochastic(scene: Scene, s: Site, cuts: readonly Cut[]): void {
 
   // ---- what might be ----
   // The spread shrinks as samples come in; at the end it trembles, and then there is none.
-  const spread = w * mix(0.17, 0.06, smooth(0.1, 0.86, p)) * (1 + 0.5 * strain) * (1 - hit ** 3) + 18 * outCubic(lost), pale = (0.8 * smooth(0.03, 0.09, p) - 0.35 * smooth(0.25, 0.6, p) + 0.55 * strain) * (done < 0 ? 1 : 1 - clamp((done - HIT * 0.7) / 0.05)) * (1 - lost);
-  const ghost = (g: number): void => {
+  const wide = w * (mix(0.2, 0.1, smooth(0.1, 0.86, p)) + 0.08 * strain), pale = (0.8 * smooth(0.03, 0.09, p) - 0.3 * smooth(0.25, 0.6, p) + 0.5 * strain) * (done < 0 ? 1 : 1 - clamp((done - HIT) / 0.1)) * (1 - lost), fill = 0.22 * (1 - smooth(0.2, 0.4, p));
+  const ghost = (g: number, late = 0): void => {
+    // On their way in each of them draws a trail of itself.
+    if (late > 0 && (done < 0 || done > HIT + late)) return; const spread = wide * (1 - clamp((end - late) / HIT) ** 2.2) + 18 * outCubic(lost);
     if (pale < 0.02) return;
     const beat = t * (p > 0.86 ? 7 : 1.7) * (s.calm ? 0.3 : 1) + g * 0.37, n = Math.floor(beat), k = outCubic((beat - n) / 0.34), base = (g / GHOSTS) * TAU + id, draw = (row: number): number => mix(bell(g * 9 + n - 1, id + row), bell(g * 9 + n, id + row), k);
-    scene.ghost(s, cuts.slice(0, 1), (Math.cos(base) * 0.75 + draw(0) * 0.55) * spread, (Math.sin(base) * 0.42 + draw(40) * 0.3) * spread, 1 + draw(80) * 0.0035 * spread, GHOST, PALE, pale * (0.8 + 0.2 * roll(g, Math.floor(t * 14))), g + (n % 9));
+    scene.ghost(s, cuts.slice(0, 1), (Math.cos(base) * 0.75 + draw(0) * 0.55) * spread, (Math.sin(base) * 0.42 + draw(40) * 0.3) * spread, 1 + draw(80) * 0.0035 * spread, GHOST, scaled(PALE, 1 + 1.6 * hit), pale * (0.8 + 0.2 * roll(g, Math.floor(t * 14))) * (late > 0 ? 0.4 : 1), g + (n % 9), fill);
   };
   ghost(0);
 
@@ -58,22 +68,26 @@ export function stochastic(scene: Scene, s: Site, cuts: readonly Cut[]): void {
     }
   };
   prism(false);
-  const crust = done < 0 ? 1 - 0.3 * smooth(0.6, 0.86, p) : 0.7 * (1 - smooth(0, 0.22, after)), gain = done < 0 ? 0.08 : 0.08 + 0.92 * clamp(after / 0.1) + (hit >= 1 ? 1.7 * Math.exp(-after * 5) : 0), quake = done >= 0 || p < 0.86 || s.calm ? 0 : bell(Math.floor(t * 20), id) * 0.8 * strain;
+  const crust = done < 0 ? 1 - 0.42 * smooth(0.7, 0.88, p) : 0.7 * (1 - smooth(0, 0.22, after)), gain = done < 0 ? 0.08 : 0.08 + 0.92 * clamp(after / 0.1) + (hit >= 1 ? 1.7 * Math.exp(-after * 5) : 0), quake = done >= 0 || p < 0.86 || s.calm ? 0 : bell(Math.floor(t * 20), id) * 0.8 * strain;
   if (done >= 0) scene.whole(s, cuts, { crust, tint: SLATE, gain });
   else for (const m of masses) {
+    const high = m.high * (1 - smooth(0.68, 0.9, p)) * (1 - lost);
     const since = s.since(500 + m.seed, m.at); if (since < 0) continue;
     // Each one grows out of its own foot, askew at first, and grinds into place.
     const k = clamp(since / 1.05), grow = lost > 0 ? 1 - smooth(0.05 + 0.3 * roll(m.seed, 2), 0.95, lost) : outBack(k, 1.05); if (grow < 0.03) continue;
     const rest = k >= 1 && lost === 0, small = 1 - Math.min(1, grow);
-    const at = rest ? (quake === 0 ? HOME : { ...HOME, dx: quake * bell(m.seed, 6) }) : { m: folded(bell(m.seed, 3) * 0.42 * small, Math.PI / 2, grow, Math.min(1, 0.35 + 0.65 * grow)), px: m.foot[0], py: m.foot[1], dx: 0, dy: 10 * small, z: 0 };
-    for (const f of m.tris) scene.piece(s, cuts, f, at, { facet: roll(m.seed, 31), crust: mix(1, crust, smooth(0.6, 2.4, since)), tint: SLATE, gain, seam: scaled(AMETHYST, 0.7 * Math.exp(-Math.max(0, since - 0.5) * 1.6) + 0.02 + 0.2 * strain), tilt: bell(m.seed, 7) * 0.5 * (1 - k) });
+    const at = rest ? (quake === 0 && high < 0.3 ? HOME : { ...HOME, dx: quake * bell(m.seed, 6), dy: -high }) : { m: folded(bell(m.seed, 3) * 0.42 * small, Math.PI / 2, grow, Math.min(1, 0.35 + 0.65 * grow)), px: m.foot[0], py: m.foot[1], dx: 0, dy: 10 * small - high * Math.min(1, grow), z: 0 };
+    // It has a body: its dark side under it, down to the ground.
+    if (high > 1) for (const k of [1, 0.5]) for (const f of m.faces) if (f.low) scene.piece(s, cuts, f.shape, { ...at, dy: at.dy + high * k * Math.min(1, grow) }, { facet: 0.4, crust: 1, tint: SIDE, gain: 0 });
+    for (const f of m.faces) scene.piece(s, cuts, f.shape, at, { facet: f.facet, crust: mix(1, crust, smooth(0.6, 2.4, since)), tint: SLATE, gain, seam: scaled(AMETHYST, 0.7 * Math.exp(-Math.max(0, since - 0.5) * 1.6) + 0.02 + 0.2 * strain), tilt: bell(m.seed, 7) * 0.5 * (1 - k) });
     if (s.once(500 + m.seed, since, 0.1)) { const [fx, fy] = m.foot; host.dust(x + fx, y + fy, 0, 2, 6, 0, 0, 0.1); host.splinter(x + fx, y + fy, bell(m.seed, 1) * 40, bell(m.seed, 2) * 20, 90, GRIT, 0.7, false); host.flash(x + fx, y + fy, 8, 60, VIOLET, 1, 0.35); }
   }
-  prism(true); ghost(1); ghost(2);
+  prism(true); for (const late of [0.07, 0.035]) for (const g of [0, 1, 2]) ghost(g, late);
+  ghost(1); ghost(2);
 
   // ---- collapse ----
   host.lamp(x, y + h * 0.22, 14, 130 + w * 0.25, VIOLET, (0.45 + 0.1 * Math.sin(t * 2.1 + id) + 0.8 * strain) * open);
-  const wave = after / 0.36; if (hit >= 1 && wave < 1) scene.shock(x, y, mix(w * 0.4, w * 0.86 + 6, outCubic(wave)), 22, DEEP, scaled(VIOLET, 1.7 * (1 - wave)), 0.95 * (1 - wave) ** 0.6);
+  const wave = after / 0.36; if (hit >= 1 && wave < 1) scene.shock(x, y, mix(w * 0.4, w * 0.86 + 6, outCubic(wave)), 12, DEEP, scaled(VIOLET, 2.2 * (1 - wave)), 0.97 * (1 - wave) ** 0.45);
   if (s.once(900, done, HIT)) {
     host.thud(1.7); host.flash(x, y, 26, 190, VIOLET, 4.5, 0.26);
     for (let i = 0; i < 22; i++) { const a = (i / 22) * TAU, c = Math.cos(a), d = Math.sin(a), v = 60 + 110 * roll(i, id); host.splinter(x + c * w * 0.42, y + d * h * 0.42, c * v, d * v * 0.8, 60 + 130 * roll(i, 8), i % 3 ? GRIT : AMETHYST, 0.9, false); host.dust(x + c * w * 0.5, y + d * h * 0.5, 0, 1, 9, c * (60 + 60 * roll(i, 2)), d * 70, 0.075); }

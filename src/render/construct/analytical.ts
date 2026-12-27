@@ -11,7 +11,7 @@ const RINGS = 5, RATIO = 0.27, HIT = 0.13;
 /** Share of the work at which a hoop lies down again. */
 const LOCKS = [0.86, 0.905, 0.95] as const;
 
-interface Leaf { shape: Shape; mid: number; at: number; from: number; way: number }
+interface Leaf { /** Part of the innermost band. */ inner: boolean; shape: Shape; mid: number; at: number; from: number; way: number }
 
 function plan(s: Site): Leaf[] {
   const { box } = s, cy = (box.y0 + box.y1) / 2, reach = Math.hypot(box.x1, (box.y1 - box.y0) / 2) + 2, { at } = beats(s.type), out: Leaf[] = [];
@@ -20,7 +20,7 @@ function plan(s: Site): Leaf[] {
     // Those of the right half, in an order that jumps between below and above; the left half mirrors it.
     const half = Math.ceil(n / 4), right = Array.from({ length: n }, (_, i) => ((i + (n > 2 ? 0.5 : 0)) / n) * TAU).filter((m) => Math.cos(m) > 1e-6).sort((p, q) => Math.sin(q) - Math.sin(p)).map((_, i, l) => l[i % 2 ? half + (i >> 1) : i >> 1] ?? l[i]);
     for (const m of right) {
-      for (const side of [1, -1]) out.push({ shape: { k: 'arc', cx: 0, cy, r0: a * reach, r1: b * reach + (band ? 0 : 60), mid: side > 0 ? m : Math.PI - m, half: Math.PI / n }, mid: side > 0 ? m : Math.PI - m, at: at[g], from: side * (band % 2 ? -1 : 1) * (1.05 + 0.3 * band), way: ((a + b) / 2) * reach });
+      for (const side of [1, -1]) out.push({ inner: a === 0, shape: { k: 'arc', cx: 0, cy, r0: a * reach, r1: b * reach + (band ? 0 : 60), mid: side > 0 ? m : Math.PI - m, half: Math.PI / n }, mid: side > 0 ? m : Math.PI - m, at: at[g], from: side * (band % 2 ? -1 : 1) * (1.05 + 0.3 * band), way: ((a + b) / 2) * reach });
       g++;
     }
   });
@@ -34,11 +34,12 @@ export function analytical(scene: Scene, s: Site, cuts: readonly Cut[]): void {
 
   // ---- the ruled ground ----
   // It is all there is at first, and steps back once there is a building to look at.
-  const locks = LOCKS.map((at, i) => s.since(900 + i, at)), locked = locks.map((at) => outCubic(at / 0.4)), fade = 1 - smooth(0.1, 0.7, end), rest = 1 - smooth(0.24, 0.42, p), open = outCubic(s.since(1, 0) / 0.9) * left;
-  if (fade * open > 0.02) scene.dial(x, y, R * 0.98, open, (0.3 + 0.3 * smooth(0.02, 0.2, p)) * mix(0.4, 1, rest), STONE, mixed(CYAN, GOLD, 0.6), t * slow, mix(0.3, 0.84, rest) * fade);
+  const locks = LOCKS.map((at, i) => s.since(900 + i, at)), locked = locks.map((at) => outCubic(at / 0.4)), shut = done < 0 ? 0 : clamp(done / HIT) ** 2.2, fade = 1 - smooth(0.02, 0.26, after), rest = 1 - smooth(0.22, 0.34, p), open = outCubic(s.since(1, 0) / 0.9) * left;
+  if (fade * open > 0.02) scene.dial(x, y, R * 0.98, open, (0.3 + 0.3 * smooth(0.02, 0.2, p)) * mix(0.4, 1, rest), STONE, mixed(CYAN, GOLD, 0.6), t * slow, mix(0.1, 0.84, rest) * fade * (1 - shut));
   for (let k = 0; k < RINGS; k++) {
     const at = s.since(10 + k, k * 0.036), turn = outBack(at / 0.55, 1.2); if (at < 0) continue;
-    const r = R * Math.exp(-RATIO * k) * (1 - 0.2 * lost), wide = mix(4, 2, k / RINGS) * fade * left * (k < 2 ? 1 : rest);
+    // At the lock even the ruled ground draws in to the edge of the building.
+    const r = mix(R, size * 0.56, shut) * Math.exp(-RATIO * k) * (1 - 0.2 * lost), wide = mix(4, 2, k / RINGS) * fade * left * (k < 2 ? 1 : rest);
     if (wide < 0.4) continue;
     scene.ring(floor, [x, y, 0.4], [r, 0, 0], [0, r, 0], { wide, from: -Math.PI / 2 + (k % 2 ? 1 : -1) * (1 - turn) * 2.6, arc: clamp(turn), color: k % 2 ? OXIDE : BRASS, metal: 0.8, inlay: k % 2 ? 0 : 1, lit: k === 0 ? clamp(p) : 1, glow: scaled(k === 0 ? CYAN : GOLD, 0.5) });
     if (s.once(10 + k, at, 0.5) && k === 0) host.sparks(x, y - r, 2, 0, Math.PI, 4, 60, GOLD);
@@ -46,7 +47,7 @@ export function analytical(scene: Scene, s: Site, cuts: readonly Cut[]): void {
   // Ticks click in one after the other around the dial.
   const n = w > 100 ? 48 : small ? 24 : 36, clicks = Math.floor(clamp((p - 0.05) / 0.17) * n) / n;
   if (clicks > 0 && fade * left > 0.05) {
-    const r = R * 0.945;
+    const r = mix(R, size * 0.56, shut) * 0.945;
     scene.ring(floor, [x, y, 0.5], [r, 0, 0], [0, r, 0], { wide: 0.7, notches: n, long: 5.5, thick: 1.5, from: -Math.PI / 2 + 0.001, arc: clicks, color: BRASS, alpha: fade * left });
     scene.ring(floor, [x, y, 0.6], [r, 0, 0], [0, r, 0], { wide: 0.7, notches: small ? 4 : 8, long: 11, thick: 2.6, from: -Math.PI / 2 + 0.001, arc: clicks, color: [0.8, 0.52, 0.18], alpha: fade * left });
   }
@@ -62,25 +63,26 @@ export function analytical(scene: Scene, s: Site, cuts: readonly Cut[]): void {
     }
     if (done >= 0) for (let k = 0; k < 3; k++) {
       const go = clamp(done / HIT) ** 2.2, gone = smooth(0.12, 0.5, after - 0.05 * k), r = mix(R * (1.12 - 0.1 * k), size * (0.52 - 0.03 * k), go); if (gone >= 0.98) continue;
-      scene.ring(body, [x, y, go * high * (0.12 + 0.24 * k)], [r, 0, 0], [0, r * 0.82, 0], { wide: 3.4 * (1 - gone), side, color: BRASS, metal: 0.8, inlay: 1, glow: scaled(k === 1 ? CYAN : GOLD, 1 + (after >= 0 ? 4.5 * Math.exp(-after * 9) : 1.5 * go)) });
+      scene.ring(body, [x, y, go * high * (0.12 + 0.24 * k)], [r, 0, 0], [0, r * 0.82, 0], { wide: 3.4 * (1 - gone), side, color: BRASS, metal: 0.8, inlay: 1, glow: scaled(k === 1 ? CYAN : GOLD, 1 + (after >= 0 ? 3 * Math.exp(-after * 9) : 1.5 * go)) });
     }
   };
   hoop(-1);
 
   // ---- the plates ----
   let home = 0;
-  const lit = after < 0 ? 0.12 : 1 + 1.8 * Math.exp(-after * 5), echo = Math.max(...locks.map((at) => (at < 0 ? 0 : Math.exp(-at * 6)))), joint = done >= 0 ? 0 : 3 * (1 - smooth(0.88, 0.99, p));
+  const lit = after < 0 ? 0.12 : 1 + 1.15 * Math.exp(-after * 5), echo = Math.max(...locks.map((at) => (at < 0 ? 0 : Math.exp(-at * 6)))), joint = done >= 0 ? 0 : 3 * (1 - smooth(0.88, 0.99, p));
   if (after >= 0) scene.whole(s, cuts, { gain: lit, sheen: mix(box.y0 - 60, box.y1 + 90, clamp((after - 0.05) / 0.8)) });
   else leaves.forEach((l, i) => {
     const since = s.since(100 + i, l.at); if (since < 0) return;
     const k = clamp(since / flight), away = s.gone < 0 ? 0 : outCubic(lost * 1.3);
     if (k >= 1) home++;
     // A line of light runs out along the joint and goes dark; with every hoop that lies down it comes back once.
-    if (k >= 1 && away === 0) scene.piece(s, cuts, l.shape, HOME, { gain: lit, rim: joint, seam: scaled(GOLD, 0.8 * Math.exp(-(since - flight) * 3) + 0.5 * echo) });
+    if (k >= 1 && away === 0) scene.piece(s, cuts, l.shape, HOME, { gain: lit, rim: l.inner ? joint * (1 - smooth(0.15, 0.9, since - flight)) : joint, seam: scaled(GOLD, 0.8 * Math.exp(-(since - flight) * 3) + 0.5 * echo) });
     else {
       // It opens like a leaf while it swings around, slides in, and snaps. Its back is dark.
       const turn = 1 - inOut(k / 0.86), slide = (1 - outBack(clamp((k - 0.12) / 0.88), 1.15)) * 0.62 + away * 0.6, slim = mix(0.3, 1, smooth(0, 0.6, k)) * (1 - away), a = l.from * turn - away * l.from * 0.8, c = Math.cos(l.mid + a), d = Math.sin(l.mid + a), mx = Math.cos(l.mid) * l.way, my = cy + Math.sin(l.mid) * l.way, wide = mix(0.45, 1, outBack(k / 0.3, 1.2)) * (1 - 0.5 * away);
-      if (slim < 0.2) return;
+      // Edge on it is only a splinter: it is seen from where it has a face.
+      if (Math.min(slim, wide) < 0.52) return;
       const at: Place = { m: folded(a, l.mid, slim * Math.min(1, wide), wide), px: mx, py: my, dx: c * l.way * (1 + slide) - mx, dy: cy + d * l.way * (1 + slide) - my, z: 26 * (1 - inOut((k - 0.35) / 0.65)) + 20 * away };
       scene.piece(s, cuts, l.shape, { ...at, dy: at.dy + 3.5 }, { crust: 1, tint: UNDER, facet: 0.4, gain: 0 });
       scene.piece(s, cuts, l.shape, at, { gain: 0.1, rim: 4, crust: 0.7 * (1 - smooth(0.25, 0.7, k)), tint: UNDER, facet: 0.4, tilt: (1 - slim) * 0.8 });
@@ -93,7 +95,7 @@ export function analytical(scene: Scene, s: Site, cuts: readonly Cut[]): void {
   host.lamp(x, y + h * 0.3, 24, 120 + w * 0.3, mixed(CYAN, GOLD, 0.7), (0.3 + 0.015 * home) * left * (1 - end));
   locks.forEach((at, i) => { if ((i < 2 && !(small && i === 1)) && s.once(910 + i, at, 0.36)) { host.flash(x, y, 22, 110, GOLD, 1.3, 0.2); host.dust(x, y + h * 0.5, 0, 2, 6, 0, 10, 0.1); } });
   if (s.once(920, done, HIT)) {
-    host.flash(x, y + h * 0.3, 30, 170, GOLD, 4.6, 0.16); host.flash(x, y, 24, 140, CYAN, 2, 0.45); host.spot(x, y + cy, size * 0.55, GOLD, 1.1);
+    host.flash(x, y + h * 0.3, 30, 170, GOLD, 3.2, 0.16); host.flash(x, y, 24, 140, CYAN, 2, 0.45); host.spot(x, y + cy, size * 0.55, GOLD, 1.1);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; host.sparks(x + Math.cos(a) * w * 0.52, y + Math.sin(a) * h * 0.46, 8, a, 0.1, 2, 150, i % 2 ? GOLD : CYAN); }
     host.thud(0.8);
   }

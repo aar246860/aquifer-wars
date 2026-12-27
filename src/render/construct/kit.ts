@@ -188,9 +188,9 @@ export class Scene {
   /** The whole picture at once. */
   whole(s: Site, cuts: readonly Cut[], look: Partial<Skin> = {}, z = 0): void { for (const c of cuts) this.piece(s, [c], { k: 'rect', x: c.x - FAR, y: c.y - FAR, w: FAR * 3, h: FAR * 3 }, { ...HOME, z }, look); }
   /** A pale second picture that has not made up its mind. */
-  ghost(s: Site, cuts: readonly Cut[], dx: number, dy: number, size: number, color: Color, light: Color, alpha: number, seed: number): void {
+  ghost(s: Site, cuts: readonly Cut[], dx: number, dy: number, size: number, color: Color, light: Color, alpha: number, seed: number, fill = 0.1): void {
     const foot = s.box.y1;
-    for (const c of cuts) this.body.add(PART.ghost, [s.x + dx + c.x * size, s.y + dy + foot + (c.y - foot) * size, 0], [c.w * size, 0, 0], [0, c.h * size, 0], alpha, seed, [[c.x, c.y, c.w, 0], [0, c.h, c.page, 0], [c.x, c.y, c.w, c.h], [c.u0, c.v0, c.u1, c.v1], [...color, 0], [...light, 1]]);
+    for (const c of cuts) this.body.add(PART.ghost, [s.x + dx + c.x * size, s.y + dy + foot + (c.y - foot) * size, 0], [c.w * size, 0, 0], [0, c.h * size, 0], alpha, seed, [[c.x, c.y, c.w, 0], [0, c.h, c.page, 0], [c.x, c.y, c.w, c.h], [c.u0, c.v0, c.u1, c.v1], [...color, 0], [...light, 1], [], [fill]]);
   }
 
   // ---- made things ----

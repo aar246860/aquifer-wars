@@ -68,13 +68,13 @@ void picture() {
   float edge = rim * .82, all = max(body, edge) * a0 * how.y; if (all < .02) discard; float k = body / max(max(body, edge), .001);
   vec4 b = texture(Bn, u), s = texture(S, u); vec3 glow = texture(E, u).rgb; glow *= glow * (glow * .305 + .682) + .0125;
   vec2 n2 = (b.xy * 255. - 128.) / 127.; vec3 n = vec3(n2, sqrt(max(0., 1. - dot(n2, n2)))); n.xy = vec2(T.x * n.x - T.y * n.y, T.y * n.x + T.x * n.y); n = normalize(n + vec3(-.5, -.5, 0.) * c.w);
-  float raw = x.x; if (face > .001) { float q = face * 41.; n = normalize(mix(n, normalize(vec3(cos(q) * .62, sin(q) * .62, .78)), .8 * raw)); }
+  float raw = x.x; if (face > .001) { float q = face * 41.; n = normalize(mix(n, normalize(vec3(cos(q) * .62, sin(q) * .62, .78)), .95 * raw)); }
   float lum = dot(a.rgb, vec3(.3, .59, .11)), line = 0.;
   // Where the ring has passed, the skin is closed.
   if (p1.w > .5 && p1.w < 1.5 && x.y > -9e3) { float at = h.y - x.y - sqrt(max(0., 1. - h.x * h.x / (x.z * x.z))) * x.z * .30; raw *= smoothstep(-.5, .5, at); line = smoothstep(2.6, 1.6, abs(at)) + .22 * smoothstep(16., 0., -at) * step(at, 0.); }
   else if (p1.w < .5 && x.y > -9e3) glow *= mix(min(1., .1 / max(g.w, .01)), 1., smoothstep(-4., 4., h.y - x.y));
   // Raw matter: in three clearly different tones where it breaks along flat faces, with light on the edge that looks to the sun and a dark one below.
-  float tone = face > .001 ? (face < .33 ? .5 : face < .66 ? 1. : 1.65) * (.82 + .45 * lum) : .35 + 2.2 * lum;
+  float tone = face > .001 ? (face < .33 ? .5 : face < .66 ? 1. : 1.65) * (.95 + .14 * lum) : .35 + 2.2 * lum;
   vec3 stuff = c.rgb * tone * (.8 + .4 * noise(h * .5)); float hi = smoothstep(1.4, .7, e) * smoothstep(.1, .8, lit), lo = smoothstep(3.4, .8, e) * smoothstep(.1, .8, -lit);
   stuff = mix(stuff, stuff * 2.2 + vec3(.09, .105, .12), hi * .8) * (1. - .75 * lo);
   vec3 col = mix(min(a.rgb * 1.06, 1.), stuff, raw); float metal = mix(b.b, .93, raw);
@@ -90,12 +90,12 @@ void main() {
   if (k == 1) {
     // One of many possible buildings: hardly there, frayed, brighter along its outline.
     vec2 h = t.zw; float a = cover(h), d = 1.1, near = min(min(cover(h + vec2(d, 0.)), cover(h - vec2(d, 0.))), min(cover(h + vec2(0., d)), cover(h - vec2(0., d)))), line = a * (1. - near); if (a < .05) discard;
-    float l = dot(texture(A, cut(h)).rgb, vec3(.3, .59, .11)), grain = noise(h * .22 + how.z * 7. + vec2(0., time * .9)), all = a * how.y * mix(.13 + .16 * grain, .62, line);
-    put(c.rgb * (.5 + 1.6 * l), vec3(0., .2, 1.), g.rgb * line * .30, .1, .7, 12., all); return; }
+    float l = dot(texture(A, cut(h)).rgb, vec3(.3, .59, .11)), grain = noise(h * .22 + how.z * 7. + vec2(0., time * .9)), all = a * how.y * mix(x.x * (.6 + .8 * grain), .8, line);
+    put(c.rgb * (.5 + 1.6 * l), vec3(0., .2, 1.), g.rgb * line * .42, .1, .7, 12., all); return; }
   if (k == 2) {
     float all = form(at) * how.y; if (all < .02) discard; vec2 p = q * 2. - 1.; vec3 far = normalize(T * p.x * p2.x + B * p.y * p2.y + 1e-4); float in_ = clamp(at.x, -1.6, 1.2), wear = worn(vec2(at.y * 260., at.z * 40.));
     vec3 n = normalize(N + far * in_ * .85); float groove = p1.w * smoothstep(.42, .22, abs(at.x)), on = step(at.y, p2.z);
-    float flat_ = step(w.z, 2.); float low = mix(1., .62 + .38 * dot(far.xy, vec2(-.707)), step(.2, p0.w * p0.w)); put(c.rgb * wear * low * mix(1., .35, groove), n, g.rgb * (groove * on * 1.6 + (1. - p1.w) * .04), c.w, mix(1., shade, flat_), w.z, all); return; }
+    float flat_ = step(w.z, 2.); float low = mix(1., .74 + .26 * dot(far.xy, vec2(-.707)), step(.2, p0.w * p0.w)); put(c.rgb * wear * low * mix(1., .35, groove), n, g.rgb * (groove * on * 1.6 + (1. - p1.w) * .04), c.w, mix(1., shade, flat_), w.z, all); return; }
   if (k == 3) {
     float a = form(at); if (a < .5) discard; float y = q.y * 2. - 1., wear = worn(at.xy + how.z * 9.), l = at.x; vec3 n = normalize(N - B * y * .6), col = c.rgb * wear, e = vec3(0.);
     if (p0.z < .5) { col *= mix(1., .55, smoothstep(.25, .0, abs(y))); col = mix(col, col * 1.9, step(p0.y, 9.) * smoothstep(1.4, .4, length(vec2(mod(l, 14.) - 7., (q.y - .5) * p0.y)))); }
@@ -132,7 +132,7 @@ void main() {
     vec3 glow = g.rgb * gap * smoothstep(wide * .30, 0., edge) * p0.w * beat * inner; col = mix(col, vec3(.004, .003, .006), gap);
     put(col, normalize(vec3(lean * .55 * inner + (vec2(noise(w.xy * .4), noise(w.xy * .4 + 9.)) - .5) * .28, 1.)), glow, wet, shade * (1. - .8 * gap), 0., how.y * smoothstep(reach, reach - .16, r) * 1.); return; }
   if (k == 8) {
-    vec2 p = q * 2. - 1.; float a = atan(p.y, p.x), r = length(p) + (noise(vec2(cos(a), sin(a)) * 5. + 3.) - .5) * .07, s = (.93 - r) / p0.x, front = smoothstep(-.12, .02, s), tail = smoothstep(1., .0, s); float all = front * tail * how.y;
+    vec2 p = q * 2. - 1.; float a = atan(p.y, p.x), r = length(p) + (noise(vec2(cos(a), sin(a)) * 5. + 3.) - .5) * .07, s = (.93 - r) / p0.x, front = smoothstep(-.12, .02, s), tail = smoothstep(1., .55, s); float all = front * tail * how.y;
     put(c.rgb, normalize(vec3(p / max(r, .01) * (s < .25 ? .8 : -.4), 1.)), g.rgb * smoothstep(1.6, .7, abs(s * p0.x * p0.y - 1.5)), .1, shade, 0., all); return; }
   if (k == 9) {
     // Polished ground, and light on it as at the bottom of clear water.
