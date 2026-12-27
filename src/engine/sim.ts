@@ -13,13 +13,14 @@ import { applyCommand } from './commands';
 import { stepProjectiles } from './combat';
 import { DT, MAP_W, TILE, Terrain, secs, speedPerTick } from './constants';
 import { updateBuilding } from './economy';
+import { gatesOf, stepGround, type Gate } from './ground';
 import { stepMovement } from './movement';
 import { stepStrikes } from './skills';
 import { Prng } from './prng';
 import { stepDetection, swiftness } from './stochastics';
 import { compacted, stepUltimates } from './ultimates';
 import type {
-  Building, Command, Entity, Notice, PlayerId, PlayerState, Projectile, Resource, SimEvent, Sink, Strike, Ultimate, Unit, Wall,
+  Building, Command, Crack, Entity, Flood, Notice, PlayerId, PlayerState, Projectile, Resource, SimEvent, Sink, Strike, Ultimate, Unit, Wall,
 } from './types';
 import { rooted } from './types';
 
@@ -29,6 +30,8 @@ export interface SimOptions {
   map?: MapId;
   /** Leave out bases and workers; tests and scenarios place their own. */
   empty?: boolean;
+  /** Does the land live: clay that hollows out at the gates, and floods on the river? Otherwise only in a match with bases. */
+  restless?: boolean;
 }
 
 const freshStats = () => ({
@@ -48,6 +51,12 @@ export class Sim {
   readonly wells: readonly Resource[];
   readonly interference: ReadonlyMap<number, { well: Resource; weight: number }[]>;
   sinks: Sink[] = [];
+  cracks: Crack[] = [];
+  flood: Flood | null = null;
+  readonly restless: boolean;
+  /** Clay at the exits of the bases, and the tick from which each base can crack again. */
+  readonly gates: readonly Gate[];
+  readonly gateAt: [number, number] = [0, 0];
   readonly walls: Wall[] = [];
   projectiles: Projectile[] = [];
   ultimates: Ultimate[] = [];
@@ -84,6 +93,8 @@ export class Sim {
     }
     this.wells = [...this.resources.values()].filter((r) => r.res === 'data');
     this.interference = interference(this.wells);
+    this.restless = opts.restless ?? !opts.empty;
+    this.gates = gatesOf(this);
     if (!opts.empty) {
       for (const p of this.players) {
         const at = this.layout.starts[p.id];
@@ -113,7 +124,7 @@ export class Sim {
       orders: [], route: null, want: false, moving: false, stuck: 0, sampleX: x, sampleY: y, arrived: false,
       target: 0, anchorX: x, anchorY: y, cooldown: 0, lastCombat: -100000, lastShot: -100000,
       energy: d.wall?.startEnergy ?? 0, abilityCd: 0, heat: 0, stun: 0, ood: 0, runaway: 0, distillCd: 0, mode: 'normal', modeTimer: 0,
-      holdFire: false, delayed: 0, solving: false, recompile: 0, squad: null, push: null, noisyUntil: 0, resetUntil: 0, air: 0, mark: null, exposed: false, cargo: null, lastResource: 0, dead: false,
+      holdFire: false, delayed: 0, solving: false, recompile: 0, squad: null, push: null, noisyUntil: 0, resetUntil: 0, air: 0, mark: null, pit: 0, exposed: false, cargo: null, lastResource: 0, dead: false,
     };
     this.units.set(u.id, u);
     return u;
@@ -157,6 +168,7 @@ export class Sim {
     for (const b of this.buildings.values()) updateBuilding(this, b);
     for (const u of this.units.values()) if (!u.dead) updateUnit(this, u);
     stepAquifer(this);
+    stepGround(this);
     stepMovement(this);
     stepProjectiles(this);
     this.stepWalls();
@@ -191,7 +203,7 @@ export class Sim {
   /** px per tick, after terrain and stance. */
   speed(u: Unit): number {
     const d = UNITS[u.type];
-    if (rooted(u) || u.modeTimer > 0 || u.stun > 0 || u.runaway > 0 || u.air > 0 || u.push?.swept) return 0;
+    if (rooted(u) || u.modeTimer > 0 || u.stun > 0 || u.runaway > 0 || u.air > 0 || u.pit > 0 || u.push?.swept) return 0;
     let s = speedPerTick(u.squad?.core === u.id ? SQUAD.coreSpeed : d.speed);
     if (u.mode === 'implicit' && d.implicit) s *= d.implicit.speedFactor;
     if (d.armor === 'heavy' && this.nav.terrainAt(u.x, u.y) === Terrain.CLAY) s *= 0.7;
@@ -395,10 +407,10 @@ export class Sim {
     return JSON.stringify({
       tick: this.tick, rng: this.rng.state, winner: this.winner,
       players: this.players.map((p) => [p.data, p.compute, p.charge, p.ultimateAt, p.stats]),
-      units: [...this.units.values()].map((u) => [u.id, u.type, u.x, u.y, u.facing, u.turret, u.hp, u.shield, u.heat, u.energy, u.ood, u.runaway, u.distillCd, u.mode, u.modeTimer, u.cooldown, u.stun, u.holdFire, u.delayed, u.solving, u.recompile, u.squad, u.push, u.orders, u.noisyUntil, u.resetUntil, u.exposed, u.air, u.mark, u.abilityCd]),
+      units: [...this.units.values()].map((u) => [u.id, u.type, u.x, u.y, u.facing, u.turret, u.hp, u.shield, u.heat, u.energy, u.ood, u.runaway, u.distillCd, u.mode, u.modeTimer, u.cooldown, u.stun, u.holdFire, u.delayed, u.solving, u.recompile, u.squad, u.push, u.orders, u.noisyUntil, u.resetUntil, u.exposed, u.air, u.pit, u.mark, u.abilityCd]),
       buildings: [...this.buildings.values()].map((b) => [b.id, b.type, b.tx, b.ty, b.hp, b.shield, b.progress, b.queue]),
       resources: [...this.resources.values()].map((r) => [r.id, r.amount, r.head, r.settled]),
-      sinks: this.sinks, ultimates: this.ultimates, strikes: this.strikes,
+      sinks: this.sinks, cracks: this.cracks, flood: this.flood, gateAt: this.gateAt, ultimates: this.ultimates, strikes: this.strikes,
       walls: this.walls.map((w) => [w.id, w.x, w.y, w.hp, w.until]),
       projectiles: this.projectiles.map((p) => [p.id, p.x, p.y, p.age]),
     });

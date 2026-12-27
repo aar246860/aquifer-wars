@@ -1,5 +1,5 @@
 import type { Relief } from '../terrain';
-import { SUN } from './shaders';
+import { SHORE, SUN } from './shaders';
 
 /** What the compositor needs of the ground: colour with the reach of the sun in alpha, direction with height in alpha. */
 export interface TerrainMaps { width: number; height: number; color: Uint8Array; normal: Uint8Array }
@@ -32,7 +32,7 @@ export async function terrainMaps({ W, H, height, rgb }: Relief, rest = breather
     for (const r of [3, 8]) shut += Math.max(0, at(x - r, y) - h - 1) + Math.max(0, at(x + r, y) - h - 1) + Math.max(0, at(x, y - r) - h - 1) + Math.max(0, at(x, y + r) - h - 1);
     const r = rgb[o * 3], g = rgb[o * 3 + 1], b = rgb[o * 3 + 2], bright = (0.3 * r + 0.59 * g + 0.11 * b) / 255, k = (press(bright) / Math.max(0.02, bright)) / (1 + shut * 0.014);
     const warm = warmth(bright); color[o * 4] = Math.min(255, r * k * (1.03 + 0.03 * warm)); color[o * 4 + 1] = Math.min(255, g * k); color[o * 4 + 2] = Math.min(255, b * k * (0.97 - 0.15 * warm)); color[o * 4 + 3] = sun * 255;
-    normal[o * 4] = (-sx / l) * 127 + 128; normal[o * 4 + 1] = (-sy / l) * 127 + 128; normal[o * 4 + 2] = (1 / l) * 127 + 128; normal[o * 4 + 3] = Math.max(0, Math.min(255, h * 3));
+    normal[o * 4] = (-sx / l) * 127 + 128; normal[o * 4 + 1] = (-sy / l) * 127 + 128; normal[o * 4 + 2] = (1 / l) * 127 + 128; normal[o * 4 + 3] = Math.min(255, SHORE * Math.max(0, Math.min(1, (h + 13) / 6)) + Math.max(0, h * 3));
   }
   return { width: W, height: H, color, normal };
 }

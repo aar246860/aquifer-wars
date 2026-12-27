@@ -1,6 +1,7 @@
 import { AQUIFER, SUBSIDENCE } from '../data';
 import type { MapLayout, ResourceSpot } from '../map/mapData';
-import { DT, MAP_H, MAP_W, TILE, Terrain, secs } from './constants';
+import { DT, MAP_H, MAP_W, TILE, Terrain } from './constants';
+import { crack } from './ground';
 import type { Sim } from './sim';
 import type { Resource } from './types';
 
@@ -49,8 +50,7 @@ export function stepAquifer(sim: Sim): void {
     if (w.head >= SUBSIDENCE.rearm) w.settled = false;
     else if (w.head < SUBSIDENCE.below && w.clay && !w.settled) {
       w.settled = true;
-      sim.sinks.push({ id: w.id, x: w.x, y: w.y, until: sim.tick + secs(SUBSIDENCE.duration) });
-      sim.events.push({ e: 'subside', x: w.x, y: w.y });
+      crack(sim, w.id, w.x, w.y);
     }
   }
   if (sim.sinks.length > 0 && sim.tick >= sim.sinks[0].until) sim.sinks = sim.sinks.filter((s) => sim.tick < s.until);

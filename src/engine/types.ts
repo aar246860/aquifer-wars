@@ -73,6 +73,8 @@ export interface Unit {
   noisyUntil: number; resetUntil: number;
   /** Thrown up: ticks until it is back on the ground. */
   air: number;
+  /** Fallen into a hole: ticks until it has climbed out. */
+  pit: number;
   /** Marked by the other side: whoever stands near it when it falls is hit as well. `gen` counts how often the mark was handed on. */
   mark: Mark | null;
   /** Burrowed, but found by a detector of the other side. */
@@ -119,6 +121,11 @@ export interface Resource {
   /** The ground here has given way and the head has not recovered since. */
   settled: boolean;
 }
+
+/** Ground that has cracked and will give way at tick `due`. `id` is the one of the hole it becomes. */
+export interface Crack { id: number; x: number; y: number; at: number; due: number }
+/** High water on its way: from the northern edge down, or (`dir` -1) up from the southern one. `at` is the tick at which its crest enters the map. */
+export interface Flood { dir: 1 | -1; at: number; hit: number[]; wells: number[] }
 
 /** Ground that has given way around an overpumped well. */
 export interface Sink { id: number; x: number; y: number; until: number }
@@ -212,7 +219,13 @@ export type SimEvent =
   | { e: 'trained'; id: number; owner: PlayerId; x: number; y: number; unit: UnitType }
   | { e: 'deposit'; owner: PlayerId; x: number; y: number; res: ResKind; amount: number }
   | { e: 'weld'; x: number; y: number }
-  | { e: 'subside'; x: number; y: number }
+  | { e: 'crack'; x: number; y: number; id: number }
+  /** `ids`: those who fell in. */
+  | { e: 'subside'; x: number; y: number; ids?: number[]; /** Whose they were: the dead cannot be asked any more. */ owners?: PlayerId[] }
+  /** The river begins to shine; later its crest comes in, sweeps somebody away, and fills a well. */
+  | { e: 'flood'; phase: 'warn' | 'crest'; dir: 1 | -1 }
+  | { e: 'swept'; x: number; y: number; ids: number[]; owners: PlayerId[] }
+  | { e: 'refill'; x: number; y: number; id: number }
   | { e: 'mine'; owner: PlayerId; x: number; y: number }
   | { e: 'attacked'; owner: PlayerId; x: number; y: number; building: boolean }
   | { e: 'overheat'; id: number; x: number; y: number }

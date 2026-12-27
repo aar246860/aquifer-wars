@@ -36,6 +36,8 @@ export interface MapLayout {
   terrain: Uint8Array;
   resources: ResourceSpot[];
   bridges: Rect[];
+  /** Soft ground, both halves. */
+  clay: Ellipse[];
   /** Hall origin (top-left tile) per player. */
   starts: [Spot, Spot];
   /** Hall origins that suit an expansion. */
@@ -83,7 +85,7 @@ export function createLayout(id: MapId = 'standard'): MapLayout {
   const natural = { tx: 8, ty: 37 };
   const mirrorHall = (p: Spot): Spot => ({ tx: MAP_W - p.tx - 4, ty: MAP_H - p.ty - 3 });
   return {
-    id, terrain, resources, bridges: both(bridges),
+    id, terrain, resources, bridges: both(bridges), clay: clay.flatMap(([cx, cy, rx, ry]): Ellipse[] => [[cx, cy, rx, ry], [MAP_W - cx, MAP_H - cy, rx, ry]]),
     starts: [start, mirrorHall(start)], naturals: [natural, mirrorHall(natural)],
     sweep: sweep.map(([tx, ty]) => ({ tx, ty })),
   };

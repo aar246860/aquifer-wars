@@ -1,9 +1,10 @@
 import type { Blueprint } from '../mapData';
 import { HOME, LIP } from './standard';
 
-const HALF_WIDTH = 2.1;
+export const HALF_WIDTH = 2.1;
 /** Centre line of the channel, in tiles from the map centre. Odd, so the river is its own reflection. */
-export const channel = (dy: number): number => 3.4 * Math.sin(dy * 0.17);
+export const BENDS = { swing: 3.4, turn: 0.17 } as const;
+export const channel = (dy: number): number => BENDS.swing * Math.sin(dy * BENDS.turn);
 
 /** A river from the northern to the southern edge, crossed by two bridges. Its banks hold the wells worth fighting for. */
 export const RIVER: Blueprint = {

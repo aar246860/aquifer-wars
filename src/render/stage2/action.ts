@@ -1,4 +1,5 @@
-import { BUILDINGS, TIDE, UNITS, type FactionId } from '../../data';
+import { BUILDINGS, FISSURE, TIDE, UNITS, type FactionId } from '../../data';
+import { TILE } from '../../engine/constants';
 import type { Sim } from '../../engine/sim';
 import type { PlayerId, SimEvent } from '../../engine/types';
 import { LIFT } from './atlas';
@@ -153,7 +154,28 @@ export class Action {
       }
       // Solder: a few hot drops that fall, and the light of the seam.
       case 'weld': this.spray(ev.x, ev.y, 10, 0, Math.PI, 5, 110, HOT); this.flash(ev.x, ev.y, 12, 90, HOT, 3.6, 0.12); this.flares.push({ x: ev.x, y: ev.y - 8, size: 14, color: HOT, life: 0.1, max: 0.1 }); break;
-      case 'subside': for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU, r = rnd(40, 84); this.cloud(ev.x + Math.cos(a) * r, ev.y + Math.sin(a) * r, 1, 1, 9, Math.cos(a) * 20, Math.sin(a) * 20, 0.16); } break;
+      case 'crack': this.shake(2, rnd(0, TAU)); for (let i = 0; i < 10; i++) this.pebble(ev.x + rnd(-26, 26), ev.y + rnd(-20, 20), 130); this.cloud(ev.x, ev.y, 0, 4, 8, 0, 0, 0.15); break;
+      case 'subside': {
+        // The ground drops away: dust is pressed out along the edge, clods fly, and a second cloud rises out of the hole.
+        const r = FISSURE.radius * TILE;
+        for (let i = 0; i < 30; i++) { const a = (i / 30) * TAU + rnd(-0.1, 0.1), v = rnd(60, 150); this.cloud(ev.x + Math.cos(a) * r * 0.92, ev.y + Math.sin(a) * r * 0.92, 1, 1, rnd(9, 15), Math.cos(a) * v, Math.sin(a) * v * 0.85, 0.17); }
+        for (let i = 0; i < 34; i++) { const a = rnd(0, TAU), v = rnd(30, 150); this.chunk(ev.x + Math.cos(a) * r * 0.8, ev.y + Math.sin(a) * r * 0.8, Math.cos(a) * v, Math.sin(a) * v, rnd(90, 290)); }
+        this.later(0.16, () => { for (let i = 0; i < 7; i++) this.cloud(ev.x + rnd(-40, 40), ev.y + rnd(-26, 30), 0, 1, 13, 0, -8, 0.11); });
+        this.shake(ev.ids?.length ? 7 : 4.5, Math.PI / 2);
+        for (const id of ev.ids ?? []) this.struck.set(id, this.time);
+        break;
+      }
+      case 'swept':
+        for (const id of ev.ids) {
+          const u = sim.units.get(id);
+          if (!u || !seen(u.x, u.y)) continue;
+          this.struck.set(id, this.time);
+          this.jets.push({ x: u.x, y: u.y + 6, high: 46, life: 0.5, max: 0.5, seed: rnd(0, 9), slim: true });
+          for (let i = 0; i < 16; i++) { const a = rnd(0, TAU), v = rnd(40, 190); this.drop(u.x, u.y, 8, Math.cos(a) * v, Math.sin(a) * v, rnd(80, 260), [0.6, 1, 1.2]); }
+        }
+        this.shake(3.4, 0);
+        break;
+      case 'refill': this.jets.push({ x: ev.x, y: ev.y + 4, high: 74, life: 0.95, max: 0.95, seed: rnd(0, 9), slim: true }); this.ring(ev.x, ev.y, 10, 58, CYAN, 0.6); this.flash(ev.x, ev.y, 16, 150, CYAN, 3, 0.7); break;
       case 'complete': this.ring(ev.x, ev.y, 20, 84, [0.9, 0.95, 1], 0.5); this.flash(ev.x, ev.y, 40, 200, HOT, 4, 0.3); break;
       case 'compact': this.cloud(ev.x + rnd(-34, 34), ev.y + rnd(20, 40), 0, 1, 8, 0, 0, 0.1); this.spray(ev.x + rnd(-30, 30), ev.y + rnd(-10, 30), 4, 0, Math.PI, 5, 120, EMBER); this.flash(ev.x, ev.y, 20, 150, EMBER, 2.5, 0.2); break;
       case 'recompile': this.spray(ev.x, ev.y, 20, 0, Math.PI, 6, 80, EMBER); break;
@@ -345,6 +367,9 @@ export class Action {
   /** A square data point, or a drop. */
   private mote(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: Color, fall: number): void { this.sparks.push({ x, y, z, vx, vy, vz, life, max: life, size: rnd(1.5, 2.4), color, fall, point: true }); }
   drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, tone: Color = [0.35, 0.8, 1.15]): void { const life = rnd(0.55, 1.05), b = rnd(0.5, 1); this.sparks.push({ x, y, z, vx, vy, vz, life, max: life, size: rnd(1.6, 3.4), color: [tone[0] * b, tone[1] * b, tone[2] * b], fall: 620, point: false, wet: true }); }
+  /** Small stones that jump when the ground works, and a short shiver of the camera. */
+  pebble(x: number, y: number, high: number): void { const life = rnd(0.3, 0.6), dark = rnd(0.08, 0.2); this.sparks.push({ x, y, z: 1, vx: rnd(-26, 26), vy: rnd(-18, 18), vz: rnd(0.4, 1) * high, life, max: life, size: rnd(1.6, 3.4), color: [dark * 1.9, dark * 1.4, dark], fall: 520, point: true, rock: rnd(-14, 14) }); }
+  tremble(strength: number): void { this.shake(strength, rnd(0, TAU)); }
   /** A clod of earth. */
   private chunk(x: number, y: number, vx: number, vy: number, vz: number): void { const life = rnd(0.6, 1.1), dark = rnd(0.05, 0.13); this.sparks.push({ x, y, z: 4, vx, vy, vz, life, max: life, size: rnd(3, 8), color: [dark * 2.2, dark * 1.5, dark], fall: 560, point: true, rock: rnd(-14, 14) }); }
   private travel(x0: number, y0: number, x1: number, y1: number, n: number, a: Color, b: Color): void { for (let i = 0; i < n; i++) { const life = rnd(0.35, 0.6); this.mote(x0 + rnd(-6, 6), y0 + rnd(-6, 6), 8, (x1 - x0) / life, (y1 - y0) / life, 0, life, i % 3 ? a : b, 0); } }

@@ -1,6 +1,6 @@
 import { SIDE_BAR, SIDE_COLOR, STEP_BACK, pickedMarks, sideMarks, type Marked } from './sideMarks';
-import { AIRBORNE, AQUIFER, BUILDINGS, CFL, DARCY, OOD, SQUAD, THM, ULTIMATES, UNITS, type BuildingType, type FactionId } from '../data';
-import { TILE } from '../engine/constants';
+import { AIRBORNE, AQUIFER, BUILDINGS, CFL, DARCY, FISSURE, OOD, SQUAD, SUBSIDENCE, THM, ULTIMATES, UNITS, type BuildingType, type FactionId } from '../data';
+import { TICK_RATE, TILE } from '../engine/constants';
 import { wrapAngle } from '../engine/movement';
 import type { Sim } from '../engine/sim';
 import { rooted, type Building, type Entity, type Notice, type PlayerId, type Projectile, type Unit, type Wall } from '../engine/types';
@@ -20,7 +20,9 @@ import { buildingSprite, buildingParts, imageWellSprite, resourceSprite, rim, si
 import type { MapId } from '../map/mapData';
 import { drawCurrent } from './river';
 import { TAG, layoutTags, type Rect } from './statusTags';
-import { drawSink } from './subsidence';
+import type { Gate } from '../engine/ground';
+import { drawFlood } from './flood';
+import { drawCrack, drawHollow, drawSink, dryness } from './subsidence';
 import { renderTerrain } from './terrain';
 import { assimilating, hotspots } from '../engine/stochastics';
 import { solverRuns } from '../engine/ultimates';
@@ -98,6 +100,8 @@ export class WorldRenderer {
     this.terrain = terrainCache.get(id)!;
   }
 
+  private readonly clay = new WeakMap<Gate, number>();
+
   render(g: CanvasRenderingContext2D, sim: Sim, view: View, fx: Effects, alpha: number, dt: number): void {
     this.time += dt;
     this.alpha = alpha;
@@ -114,8 +118,18 @@ export class WorldRenderer {
     /** Everything that lies on the ground goes here. */
     const ground = stage?.begin(camX, camY, g.canvas.width / scale, g.canvas.height / scale, scale, g.canvas.width, g.canvas.height) ?? g;
     if (!stage) g.drawImage(this.terrain, 0, 0);
-    if (sim.layout.id === 'river') drawCurrent(ground, sim.layout, this.time, camY, h);
-    for (const s of sim.sinks) if (sim.fog[player].visibleAt(s.x, s.y)) drawSink(ground, s, sim.tick);
+    const now = sim.tick - 1 + alpha, still = view.feel?.calm ?? false;
+    if (sim.layout.id === 'river' && !stage) drawCurrent(ground, sim.layout, this.time, camY, h);
+    const dry = sim.restless ? sim.gates.map((gate) => {
+      // Whoever sees the clay sees how dry it is, and remembers it.
+      const [cx, cy] = gate.lens, seen = view.all || sim.fog[player].visibleAt(cx * TILE, cy * TILE), k = seen ? dryness(gate.wells.map((w) => w.head)) : this.clay.get(gate) ?? 0;
+      this.clay.set(gate, k);
+      return { lens: gate.lens, k };
+    }).filter((d) => d.k > 0) : [];
+    if (stage) stage.dry = dry; else for (const d of dry) drawHollow(ground, d.lens, d.k);
+    if (sim.flood) drawFlood(ground, sim.flood, sim.layout.bridges, now, this.time, camY, h, still, !stage);
+    for (const c of sim.cracks) if (sim.fog[player].visibleAt(c.x, c.y)) drawCrack(ground, c, now, still, !stage);
+    if (!stage) for (const s of sim.sinks) if (sim.fog[player].visibleAt(s.x, s.y)) drawSink(ground, s, now, sim.resources.has(s.id));
     if (this.showFields) this.correlation.draw(ground, sim, player, camX, camY, w, h, scale);
     if (!stage) fx.drawGround(g);
 
@@ -308,6 +322,8 @@ export class WorldRenderer {
     };
     const { feel } = view, marked: [Marked[], Marked[]] = [[], []], chosen: [Marked[], Marked[]] = [[], []], ghosts: Marked[] = [];
     for (const e of [...buildings, ...units]) {
+      // A ring lies on the ground, and there is none under somebody in a hole. The outline tells the side.
+      if (e.kind === 'unit' && !view.selection.has(e.id) && this.depth(sim, e, px(e), py(e)) > 5) continue;
       // Whoever is picked has the ring of the selection instead, which is thicker and brighter.
       (view.selection.has(e.id) || view.boxed?.has(e.id) ? chosen : marked)[sideOf(view, e.owner)].push({ e, x: e.kind === 'unit' ? px(e) : e.x, y: e.kind === 'unit' ? py(e) : e.y });
     }
@@ -433,6 +449,19 @@ export class WorldRenderer {
     return { z: 4 * k * (1 - k) * (UNITS[u.type].armor === 'heavy' ? 62 : 86), k };
   }
 
+  /** How deep somebody sits in a hole, px: down at once, up again slowly. */
+  /** How far below the ground it stands: whoever is in a hole is seen in it, however it got there. */
+  private depth(sim: Sim, u: Unit, x: number, y: number): number {
+    if (u.air > 0 || sim.sinks.length === 0) return 0;
+    let deep = 0;
+    for (const s of sim.sinks) {
+      if (sim.resources.has(s.id) && Math.hypot((x - s.x), (y - s.y) * 1.6) < 46) continue;
+      const left = (s.until - sim.tick + 1 - this.alpha) / TICK_RATE, open = Math.min(1, (SUBSIDENCE.duration - left) / FISSURE.fall) ** 2 * Math.min(1, Math.max(0, left / 1.6)), r = Math.hypot(x - s.x, y - s.y) / (FISSURE.radius * TILE), k = Math.max(0, Math.min(1, (1.04 - r) / 0.3));
+      deep = Math.max(deep, 18 * open * k * k * (3 - 2 * k));
+    }
+    return deep < 1 ? 0 : deep;
+  }
+
   private unit(g: CanvasRenderingContext2D, sim: Sim, u: Unit, x: number, y: number, alpha: number, fx: Effects, light: number, foe: boolean): void {
     // In the air it tumbles once around.
     const air = this.flight(u), spin = air.k * Math.PI * 2 * (u.id % 2 ? 1 : -1);
@@ -444,7 +473,7 @@ export class WorldRenderer {
       const d = UNITS[u.type], certain = d.faction === 'stochastics' && assimilating(sim, u.owner), shiver = u.runaway > 0 ? Math.sin(this.time * 47 + u.id) * 2 : 0;
       const float = u.type === 'theis' || u.type === 'blackbox' ? Math.sin(this.time * 2.6 + u.id) * 1.6 + 2.5 : u.type === 'upwind' && u.moving ? Math.abs(Math.sin((sim.tick + alpha) * 0.5 + u.id)) * 2 : 0;
       const tear = unsure ? 0.25 + 0.75 * (leaving < SQUAD.dissolve ? 1 - leaving / SQUAD.dissolve : 0.7) : lost ? (u.runaway > 0 ? 1 : Math.max(0.05, (u.ood - OOD.warn) / (OOD.max - OOD.warn))) : 0;
-      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, lift: air.z, body: frames.body, top: frames.turret, tear, certain, light, foe, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
+      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, lift: air.z, sunk: this.depth(sim, u, x, y), body: frames.body, top: frames.turret, tear, certain, light, foe, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
         if (sim.tick < u.noisyUntil) noiseFog(g, u, x, y, this.time);
         if (u.exposed) this.exposure(g, u, x, y);
         if (lost && !unsure) oodBox(g, u, x, y, this.time, u.runaway > 0);
@@ -621,7 +650,7 @@ export class WorldRenderer {
       const small = e.kind === 'unit' && UNITS[e.type].bandwidth < 1;
       const w = e.kind === 'unit' ? (small ? 18 : Math.max(24, e.r * 2 + 6)) : e.w * TILE - 16;
       const x = Math.round((e.kind === 'unit' ? px(e) : e.x) - w / 2);
-      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : ['karst', 'graph', 'tide', 'braid'].includes(e.type) ? 44 : e.r + 24) - this.flight(e).z * 0.7 : e.ty * TILE - 22);
+      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : ['karst', 'graph', 'tide', 'braid'].includes(e.type) ? 44 : e.r + 24) - this.flight(e).z * 0.7 + this.depth(sim, e, px(e), py(e)) : e.ty * TILE - 22);
       const top = y - 1;
       const bar = (k: number, color: string, height: number): void => {
         g.fillStyle = INK;

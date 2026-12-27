@@ -5,10 +5,11 @@ import { BUST_OF } from '../comms/bust/cast';
 import { LivePortrait } from '../comms/bust/live';
 import { shelf } from '../comms/bust/shelf';
 import { PortraitRenderer } from '../comms/portraitRenderer';
-import { AQUIFER, ECONOMY, orderBandwidth, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
+import { AQUIFER, ECONOMY, FISSURE, orderBandwidth, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
 import { BUILDINGS, FIELD_NAME, ULTIMATES, UNITS, buildingFor } from '../i18n/names';
 import { DT, MAP_H, MAP_W, TICK_RATE, TILE, WORLD_H, WORLD_W } from '../engine/constants';
 import { wallTiles } from '../engine/behavior';
+import { hollow } from '../engine/ground';
 import { Sim } from '../engine/sim';
 import { repairable } from '../engine/commands';
 import { skillReady } from '../engine/skills';
@@ -18,7 +19,9 @@ import { Fog } from '../map/fog';
 import { cased } from '../render/groundFx';
 import { Effects } from '../render/effects';
 import { Feel, type PingKind } from '../render/feel';
+import { crestRow, midOf } from '../render/flood';
 import { SIDE_COLOR } from '../render/sideMarks';
+import { DANGER } from '../render/subsidence';
 import { WorldRenderer, type Placement, type View } from '../render/worldRenderer';
 import type { Stage } from '../render/stage2/stage';
 import { matchReport, selfRazed } from './report';
@@ -173,6 +176,7 @@ export class Game {
   private lesson: Lesson | null = null;
   private heldAt = 0;
   private holdIn = 0;
+  private toldHollow: Sim | null = null;
   /** Open from its menu to the way back; its missions run in the same shell as a match. */
   campaign: Campaign | null = null;
   seed: number;
@@ -664,16 +668,19 @@ export class Game {
     this.sim.step();
     if (typeof this.sim.winner === 'number') { const loser = this.sim.winner === 0 ? 1 : 0; this.gaveUp ||= selfRazed(this.sim)[loser] > razed[loser]; }
     this.hydro.observe(this.sim);
+    this.warnOfHollow();
     // The story goes first: what it lets happen is seen and heard like everything else of this tick.
     this.campaign?.observe();
     for (const ev of this.sim.events) {
       if (this.sight && this.watch(ev)) continue;
       if (ev.e === 'notice' && ev.owner === ME) this.refuse(ev.code);
       else if (ev.e === 'attacked' && ev.owner === ME) this.raiseAlert(ev.x, ev.y, ev.building);
-      else if (ev.e === 'subside') this.warnOfSubsidence(ev.x, ev.y);
+      else if (ev.e === 'crack') this.warnOfCrack(ev.x, ev.y);
+      else if (ev.e === 'flood' && ev.phase === 'warn') this.showNotice(t('河水快要回湧，請離開橋面與河邊'), 3600);
       else if (ev.e === 'placed' && ev.owner === ME && present) this.audio.place();
       else if (ev.e === 'death' && ev.building && BUILDINGS[ev.building].role === 'hall' && present) this.freeze = HALL_HITSTOP;
       else if (((ev.e === 'erupt' && ev.hits > 1) || (ev.e === 'chain' && ev.to.length > 1) || (ev.e === 'tide' && ev.phase === 'clash' && ev.ids.length > 2)) && present) this.hold(ev.x, ev.y);
+      else if (((ev.e === 'subside' && (ev.ids?.length ?? 0) > 2) || (ev.e === 'swept' && ev.ids.length > 2)) && present) this.hold(ev.x, ev.y);
       else if (ev.e === 'stream' && ev.ids.length > 2 && ev.arms[0].tip && present) this.hold(ev.arms[0].x0, ev.arms[0].y0);
       else if (ev.e === 'ultimate') this.announce(ev.owner, ev.faction, ev.x, ev.y, present);
     }
@@ -698,7 +705,8 @@ export class Game {
     if (ev.e === 'hit') { this.scene = { x: ev.x, y: ev.y }; return true; }
     if (ev.e === 'attacked') { this.scene = { x: ev.x, y: ev.y }; this.raiseAlert(ev.x, ev.y, ev.building, `${SIDE[ev.owner]} `); return true; }
     if (ev.e === 'ultimate') { if (ULTIMATES[ev.faction].radius > 0) this.scene = { x: ev.x, y: ev.y }; return false; }
-    if (ev.e === 'subside') { this.scene = { x: ev.x, y: ev.y }; this.notice = { text: t('過度抽水，井區地層下陷'), until: performance.now() + 2200 }; return true; }
+    if (ev.e === 'flood') { if (ev.phase === 'warn') this.notice = { text: t('河水快要回湧'), until: performance.now() + 3600 }; return true; }
+    if (ev.e === 'subside') { this.scene = { x: ev.x, y: ev.y }; this.notice = { text: t('過度抽水，地層下陷'), until: performance.now() + 2200 }; return true; }
     return ev.e === 'notice' || ev.e === 'placed';
   }
 
@@ -851,10 +859,20 @@ export class Game {
   }
 
   /** Tells the player only when own workers pump in that field. */
-  private warnOfSubsidence(x: number, y: number): void {
+  /** Told once a match: the clay at the own gate has lost its water. */
+  private warnOfHollow(): void {
+    if (this.sight || this.lesson || this.toldHollow === this.sim || this.sim.tick % TICK_RATE !== 0 || !this.sim.restless) return;
+    if (!this.sim.gates.some((g) => g.base === ME && hollow(g))) return;
+    this.toldHollow = this.sim;
+    this.showNotice(t('抽水過多，基地門口的黏土變空：部隊擠在上面，地面會崩落'), 5200);
+  }
+
+  /** Whoever has somebody on the cracks is told to leave them, unless the ground is out of sight. */
+  private warnOfCrack(x: number, y: number): void {
+    if (!this.sim.fog[ME].visibleAt(x, y)) return;
     for (const u of this.sim.units.values()) {
-      if (u.owner !== ME || u.orders[0]?.t !== 'gather' || Math.hypot(u.x - x, u.y - y) > AQUIFER.influence * TILE) continue;
-      this.showNotice(t('過度抽水，井區地層下陷'));
+      if (u.owner !== ME || Math.hypot(u.x - x, u.y - y) > FISSURE.radius * TILE + 24) continue;
+      this.showNotice(t('地面快崩落了，請帶部隊離開'), 2600);
       return;
     }
   }
@@ -1512,6 +1530,14 @@ export class Game {
       g.fillStyle = this.selection.has(u.id) ? '#FFFFFF' : u.owner === ME ? own : foe;
       g.fillRect(Math.round(u.x * sx) - 1, Math.round(u.y * sy) - 1, 3, 3);
     }
+    // The whole river blinks before the flood, and its crest is seen on its way.
+    if (sim.flood) {
+      const row = crestRow(sim.flood, sim.tick);
+      g.lineWidth = 6; g.strokeStyle = '#6FF0FF'; g.globalAlpha = row === null ? 0.35 + 0.4 * Math.abs(Math.sin(now / 180)) : 0.55;
+      g.beginPath(); for (let y = 0; y <= WORLD_H; y += TILE) g.lineTo(midOf(y) * sx, y * sy); g.stroke(); g.globalAlpha = 1;
+      if (row !== null) { g.fillStyle = '#FFFFFF'; g.fillRect(midOf(row) * sx - 6, row * sy - 2, 12, 4); }
+    }
+    for (const c of sim.cracks) if (fog.visibleAt(c.x, c.y)) { g.strokeStyle = DANGER; g.lineWidth = 2; g.beginPath(); g.arc(c.x * sx, c.y * sy, 5 + Math.floor((now / 160) % 2) * 2, 0, Math.PI * 2); g.stroke(); }
     for (const f of sim.ultimates) {
       if (f.k === 'enkf' || (f.owner !== ME && !fog.visibleAt(f.x, f.y))) continue;
       g.strokeStyle = { darcy: '#2EC4B6', wave: '#FFC93C', thm: '#FF5A2A', drop: '#C6F26A' }[f.k];

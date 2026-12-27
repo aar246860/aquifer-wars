@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AQUIFER, SUBSIDENCE, yieldAt } from '../src/data';
+import { AQUIFER, FISSURE, SUBSIDENCE, yieldAt } from '../src/data';
 import { DT, TILE, secs } from '../src/engine/constants';
 import { Sim } from '../src/engine/sim';
 import type { Resource, Unit } from '../src/engine/types';
@@ -133,13 +133,18 @@ describe('subsidence', () => {
   /** Empties the clay-side wells of the lower-left natural. */
   const drain = (sim: Sim): Resource => { const w = well(sim, 3, 42); w.head = 30.01; for (const [x, y] of [[3, 42], [2, 40], [6, 43]]) pump(sim, 0, well(sim, x, y)); return w; };
 
-  it('starts below 30 beside clay, lasts eight seconds, and slows both sides to 0.6', () => {
+  it('cracks below 30 beside clay, gives way three seconds later, lasts eight seconds, and slows both sides to 0.6', () => {
     const sim = field();
     const w = drain(sim);
-    const u = sim.spawnUnit(0, 'theis', w.x + 70, w.y - 60), foe = sim.spawnUnit(1, 'upwind', w.x + 40, w.y - 70), out = sim.spawnUnit(0, 'theis', w.x + 3.2 * TILE, w.y);
+    // Inside of the area that slows, outside of the hole itself.
+    const u = sim.spawnUnit(0, 'theis', w.x + 62, w.y - 62), foe = sim.spawnUnit(1, 'upwind', w.x + 40, w.y - 74), out = sim.spawnUnit(0, 'theis', w.x + 3.2 * TILE, w.y);
     const before = [u, foe, out].map((k) => sim.speed(k));
-    runUntil(sim, () => sim.events.some((e) => e.e === 'subside'), 24, 'subsidence');
+    runUntil(sim, () => sim.events.some((e) => e.e === 'crack'), 24, 'cracks');
     expect(w.head).toBeLessThan(SUBSIDENCE.below);
+    expect(sim.speed(u)).toBeCloseTo(before[0], 9);
+    const cracked = sim.tick;
+    runUntil(sim, () => sim.events.some((e) => e.e === 'subside'), secs(FISSURE.warn) + 1, 'subsidence');
+    expect(sim.tick - cracked).toBe(secs(FISSURE.warn));
     const start = sim.tick;
     expect(sim.speed(u)).toBeCloseTo(before[0] * 0.6, 9);
     expect(sim.speed(foe)).toBeCloseTo(before[1] * 0.6, 9);
@@ -172,7 +177,7 @@ describe('subsidence', () => {
     const sim = field();
     const w = well(sim, 3, 42);
     let n = 0;
-    const set = (h: number): void => { w.head = h; sim.step(); n += sim.events.filter((e) => e.e === 'subside').length; };
+    const set = (h: number): void => { w.head = h; sim.step(); n += sim.events.filter((e) => e.e === 'crack').length; };
     set(29); expect(n).toBe(1);
     set(31); set(29); set(34); set(29); expect(n).toBe(1);
     set(35); set(29); expect(n).toBe(2);

@@ -1,5 +1,5 @@
 import { CHANNELS, LIFT, PAGE, type Atlas } from './atlas';
-import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, FLY_FS, MAX_LIGHTS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, UP_FS } from './shaders';
+import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, FLY_FS, MAX_LIGHTS, MAX_PITS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, UP_FS } from './shaders';
 import { SLICE, type TerrainMaps } from './terrainMaps';
 
 type GL = WebGL2RenderingContext;
@@ -19,6 +19,15 @@ export interface Frame {
   wave: readonly [x: number, y: number, radius: number, strength: number];
   /** Bending of the picture along the wave; 0 for players who want less motion. */
   bend: number;
+  /** Whether there is a river, how far its high water has come in tiles, which way, and how near the next is, 0-1. */
+  river: readonly [on: number, crest: number, way: number, soon: number];
+  /** Four numbers for each hole in the ground: middle, radius (below zero with a well in the middle), depth 0-1. */
+  pits: number[];
+  /** Four numbers for each place that is about to give way: middle, radius, share of the time that is over. */
+  cracks: number[];
+  /** Four numbers for each stretch of clay at a gate: middle and half axes. How dry it is comes first of the four in `dry`, 0-1. */
+  lens: number[];
+  dry: number[];
   sheet: HTMLCanvasElement;
   time: number;
 }
@@ -120,6 +129,10 @@ export class Compositor {
     gl.flush();
     for (let i = 0; i < 600 && !(gl.getSyncParameter(fence!, gl.SYNC_STATUS) === gl.SIGNALED && (!ready || Object.values(this.programs).every(({ p }) => gl.getProgramParameter(p, ready.COMPLETION_STATUS_KHR)))); i++) await step();
     for (const { p } of Object.values(this.programs)) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'program');
+    // The card only finishes a program when it draws with it, which can take a second: a first picture that nobody sees, still behind the curtain.
+    await step();
+    this.render({ view: [0, 0, 64, 64], sprites: [], flying: [], puffs: [], decals: [], lights: [], wave: [0, 0, 0, 0], bend: 0, river: [1, 1, 1, 0], pits: [32, 32, 20, 1], cracks: [32, 32, 20, 1], lens: [32, 32, 30, 30], dry: [1, 0, 0, 0], sheet: Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), time: 0 }, 64, 64);
+    this.finish();
     if (gl.getError() !== gl.NO_ERROR) throw new Error('setup');
   }
 
@@ -201,7 +214,8 @@ export class Compositor {
 
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.sheet);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, f.sheet); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    this.use('ground', g, { A: this.ground[0], B: this.ground[1], S: shadow.tex[0], D: this.marks.tex[0], F: this.sheet }, { view, world, wave, time: f.time });
+    this.use('ground', g, { A: this.ground[0], B: this.ground[1], S: shadow.tex[0], D: this.marks.tex[0], F: this.sheet }, { view, world, wave, river: f.river, busy: f.pits.length + f.cracks.length + f.dry.length > 0 ? 1 : 0, time: f.time });
+    for (const k of ['pits', 'cracks', 'lens', 'dry'] as const) gl.uniform4fv(gl.getUniformLocation(this.programs.ground.p, k), Array.from({ length: MAX_PITS * 4 }, (_, i) => f[k][i] ?? 0));
     this.full();
     this.use('sprite', g, { A: albedo, B: normal, E: emissive, S: shade }, { view, lift: LIFT, onGround: 0, time: f.time });
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(n, this.army); gl.disable(gl.BLEND);

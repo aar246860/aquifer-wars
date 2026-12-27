@@ -3,6 +3,7 @@ import { stepAgent } from './agents';
 import { acquire, engage, stepHeat } from './combat';
 import { DT, TILE } from './constants';
 import { doBuild, doConstruct, doGather, doRepair } from './economy';
+import { stepAside, stepPit } from './ground';
 import { clearRoute, hasArrived, steer, turnTo } from './movement';
 import type { Sim } from './sim';
 import { castSkill, stepAir } from './skills';
@@ -30,7 +31,7 @@ export function updateUnit(sim: Sim, u: Unit): void {
   if (u.recompile > 0) u.recompile--;
   if (u.mark && sim.tick >= u.mark.until) u.mark = null;
   if (d.wall) u.energy = Math.min(d.wall.maxEnergy, u.energy + d.wall.regen * DT);
-  if (stepAir(sim, u) || stepHeat(sim, u)) return;
+  if (stepAir(sim, u) || stepPit(sim, u) || stepHeat(sim, u)) return;
   if (d.faction === 'agents' && stepAgent(sim, u)) return;
   if (u.modeTimer > 0) {
     u.modeTimer--;
@@ -115,6 +116,15 @@ function validTarget(sim: Sim, u: Unit, limit: number): Entity | undefined {
 function idle(sim: Sim, u: Unit): void {
   if (UNITS[u.type].role === 'worker') return;
   const mobile = !rooted(u);
+  // Nobody without orders waits until the ground gives way. Whoever follows an order does not look down.
+  const off = mobile ? stepAside(sim, u) : null;
+  if (off) {
+    u.anchorX = off.x; u.anchorY = off.y;
+    steer(sim, u, off.x, off.y);
+    fight(sim, u, false);
+    u.want = true;
+    return;
+  }
   const strayed = (u.x - u.anchorX) ** 2 + (u.y - u.anchorY) ** 2;
   const leashed = strayed < (8 * TILE) ** 2;
   if (fight(sim, u, mobile && leashed)) return;

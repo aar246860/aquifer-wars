@@ -78,6 +78,7 @@ const ORDER_TEXT: Record<string, string> = {
 
 function unitStatus(u: Unit, tick: number): string {
   if (u.air > 0) return t('升空，無法行動');
+  if (u.pit > 0) return t('陷在地下，{0} 秒後爬出', (u.pit / 24).toFixed(1));
   if (u.mode === 'burrowing') return t('潛地中');
   if (u.mode === 'surfacing') return t('鑽出中');
   if (u.mode === 'burrowed') return u.exposed ? t('潛地，已被敵方偵測') : u.target ? t('潛地隱形，攻擊中') : t('潛地隱形');

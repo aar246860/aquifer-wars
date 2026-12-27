@@ -1,11 +1,14 @@
-import { AQUIFER, BUILDINGS, DARCY, UNITS, type BuildingType, type FactionId, type UnitType } from '../../data';
+import { AQUIFER, BUILDINGS, DARCY, FISSURE, FLOOD, SUBSIDENCE, UNITS, type BuildingType, type FactionId, type UnitType } from '../../data';
 import { TICK_RATE, TILE } from '../../engine/constants';
 import type { Sim } from '../../engine/sim';
-import type { Building, PlayerId, Resource, Unit } from '../../engine/types';
+import { FLOOD_HALF, crestAt } from '../../engine/ground';
+import type { Building, Flood, PlayerId, Resource, Unit } from '../../engine/types';
 import type { MapId } from '../../map/mapData';
 import { AUGER_DOWN, WALL_LEVELS, WELL_LEVELS } from '../models';
-import { forgetRelief, terrainRelief } from '../terrain';
+import { layDecks } from '../river';
+import { forgetRelief, terrainRelief, type Relief } from '../terrain';
 import { crackAt } from '../../engine/skills';
+import { crestRow, midOf } from '../flood';
 import { drawPool, headOf, swellOf } from '../strikeFx';
 import { TIDE_FAR, armAt, filled, stepOf } from '../streamFx';
 import { isLocal, reachOf } from '../ultimateFx';
@@ -13,7 +16,7 @@ import { Action, EMBER, HOT, TINT, WET, rnd, type Color } from './action';
 import { LIFT, fetchAhead, loadAtlas, type Atlas } from './atlas';
 import { Compositor, type Light } from './compositor';
 import { FLASH, charge, recoil } from './feel';
-import { PUFF, STYLE } from './shaders';
+import { MAX_PITS, PUFF, STYLE } from './shaders';
 import { breather, terrainMaps, type TerrainMaps } from './terrainMaps';
 
 const TURNS = 32, TAU = Math.PI * 2, FACTIONS: readonly FactionId[] = ['analyticals', 'numerics', 'agents', 'stochastics'], REFUSED = 4;
@@ -38,7 +41,7 @@ const FOE = { edge: 2, sure: 3 } as const;
 /** Edge that glows in the colour of a faction, white while `light` (0-1) is high. The shader reads both from one number. */
 const lit = (faction: FactionId, light: number): number => -(2 + FACTIONS.indexOf(faction) + Math.min(0.99, light));
 /** What the renderer knows about a unit in this picture. `tear` breaks it up, 0-1; `double` is how far a loose second image stands off; `light` runs along the edge. */
-export interface Pose { facing: number; turret: number; alt: boolean; float: number; /** Thrown up: height above its shadow. */ lift: number; body: number; top: number; tear: number; double: number; certain: boolean; light: number; foe: boolean }
+export interface Pose { facing: number; turret: number; alt: boolean; float: number; /** Thrown up: height above its shadow. */ lift: number; /** Fallen into a hole: px below the ground. */ sunk: number; body: number; top: number; tear: number; double: number; certain: boolean; light: number; foe: boolean }
 
 const turn = (a: number): number => ((Math.round((a / TAU) * TURNS) % TURNS) + TURNS) % TURNS;
 /** The ground of the last map: working it out takes a moment, and most matches are followed by one on the same map. */
@@ -47,6 +50,21 @@ const grounds = new Map<MapId, TerrainMaps>();
 /** Everybody who may turn up: the two sides, and whoever a scenario has put on the map. */
 export function factionsIn(sim: Sim): FactionId[] {
   return [...new Set([...sim.players.map((p) => p.faction), ...[...sim.units.values()].map((u) => UNITS[u.type].faction), ...[...sim.buildings.values()].map((b) => BUILDINGS[b.type].faction)])];
+}
+
+/** The ground with its bridges on. */
+function reliefOf(layout: Sim['layout']): Relief { const r = terrainRelief(layout); layDecks(r, layout.bridges); return r; }
+/** The holes in sight: they break in at once and fill up slowly at the end. */
+function pitsOf(sim: Sim, viewer: PlayerId, now: number): number[] {
+  return sim.sinks.filter((s) => sim.fog[viewer].visibleAt(s.x, s.y)).slice(-MAX_PITS).flatMap((s) => {
+    const left = (s.until - now) / TICK_RATE, k = Math.max(0, Math.min(1, (SUBSIDENCE.duration - left) / 0.26)), size = 0.4 + 0.6 * (1 - (1 - k) ** 3);
+    return [s.x, s.y, FISSURE.radius * TILE * size * (sim.resources.has(s.id) ? -1 : 1), Math.min(k, Math.max(0, left / 1.6))];
+  });
+}
+/** What the water does: whether there is any, how far the crest has come in tiles, which way it runs, and how near the next one is, 0-1. */
+function riverOf({ layout, flood: f }: Sim, now: number): [number, number, number, number] {
+  if (layout.id !== 'river') return [0, 0, 0, 0];
+  return f ? [1, now < f.at ? -9 : crestAt(f, now), f.dir, now < f.at ? 1 - (f.at - now) / TICK_RATE / FLOOD.warn : 0] : [1, -9, 1, 0];
 }
 
 /** The lit picture under the usual canvas: takes what the renderer would draw and hands it to the compositor. */
@@ -64,6 +82,8 @@ export class Stage {
   private readonly rams = new Map<number, number>();
   private readonly action: Action;
   lost = false;
+  /** Clay at the gates that has lost water, as far as the viewer knows, 0-1. */
+  dry: { lens: readonly [number, number, number, number]; k: number }[] = [];
   /** Tick up to which the crack of a strike has been scored into the ground, by its id. */
   private readonly scored = new Map<number, number>();
 
@@ -73,7 +93,7 @@ export class Stage {
   /** Null wherever the lit picture cannot be had; the drawn one stays then. `behind`: the field is out of sight, so that nothing need be done in small steps. */
   static async open(sim: Sim, calm: () => boolean, force: boolean, behind: () => boolean = () => false): Promise<Stage | null> {
     if (!Compositor.possible(force)) return null;
-    const { id } = sim.layout, [atlas, maps] = await Promise.all([loadAtlas(factionsIn(sim)), grounds.get(id) ?? terrainMaps(terrainRelief(sim.layout), breather(behind))]);
+    const { id } = sim.layout, [atlas, maps] = await Promise.all([loadAtlas(factionsIn(sim)), grounds.get(id) ?? terrainMaps(reliefOf(sim.layout), breather(behind))]);
     if (!atlas) return null;
     grounds.set(id, maps); forgetRelief();
     const made = await Compositor.create(atlas, maps, force, behind);
@@ -133,10 +153,16 @@ export class Stage {
     // Nor in the light of a chain, and least of all whoever carries its mark.
     const { time, chained } = this.action, from = this.sprites.length;
     this.aloft = p.lift > 3 || this.action.hides(x, y) || !!u.mark || time - (chained.get(u.id) ?? -9) < 0.35;
+    if (p.sunk > 0) { p = { ...p, lift: -p.sunk / LIFT }; this.soil(x, y + u.r * 0.9, u.r, u.id, p.sunk / 16); }
     const known = this.figure(sim, u, x, y, p);
     this.aloft = false;
     if (known) this.looks.set(u.id, { at: time, sprites: this.sprites.slice(from) });
     return known;
+  }
+
+  /** Loose ground around whoever sits in a hole: it hides where the figure is cut off. */
+  private soil(x: number, y: number, r: number, id: number, k: number): void {
+    for (let i = 0; i < 6; i++) { const at = (i / 5 - 0.5) * 2, size = r * (0.62 - 0.12 * Math.abs(at)), tone = 0.07 + 0.045 * ((id + i * 3) % 4); this.puffs.push(x + at * r * 1.25, y + 3 - Math.abs(at) * 5, size * 1.25, 0, size * 0.8, PUFF.smoke, 0.1, ((id * 7 + i * 13) % 17) / 17, tone * 1.45, tone, tone * 0.66, 0.95 * Math.min(1, k * 1.5)); }
   }
 
   /** Threads of light from the bearer of a mark to everybody it would hit, with pulses that run outwards. */
@@ -156,7 +182,7 @@ export class Stage {
   private figure(sim: Sim, u: Unit, x: number, y: number, p: Pose): boolean {
     const { type } = u, { action } = this, since = action.time - (action.fired.get(u.id) ?? -9), kick = recoil(since), flash = this.hit(u.id) ? 0.6 : 0, mouth = MOUTH[type], color = TINT[UNITS[type].faction][0];
     const armed = UNITS[type].role !== 'worker', ready = armed && u.target && sim.tick - u.lastCombat < TICK_RATE * 4 ? charge(u.cooldown / TICK_RATE) : 0, cos = Math.cos(p.turret), sin = Math.sin(p.turret);
-    const calm: Look = p.tear > 0 ? { fade: 1, edge: p.foe ? FOE.edge : 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: p.foe ? FOE.sure : -1 } : p.foe ? { ...PLAIN, edge: FOE.edge } : PLAIN, look = p.light > 0 ? { ...calm, edge: lit(UNITS[type].faction, p.light) } : calm, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
+    const calm: Look = p.sunk > 0 ? { fade: 1, edge: p.foe ? FOE.edge : -0.6, style: STYLE.sunk, amount: y + u.r * 1.3 - p.sunk } : p.tear > 0 ? { fade: 1, edge: p.foe ? FOE.edge : 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: p.foe ? FOE.sure : -1 } : p.foe ? { ...PLAIN, edge: FOE.edge } : PLAIN, look = p.light > 0 ? { ...calm, edge: lit(UNITS[type].faction, p.light) } : calm, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
     if (!this.atlas.cuts.has(['pinn', 'swarm', 'graph', 'tide', 'braid'].includes(type) ? `${type}/body/0` : `${type}/body/0/0`)) return false;
     if (type === 'mesh') { this.mesh(u, x, y, p, kick, ready, flash, look); return true; }
     const back = mouth.kick * (kick - 0.3 * ready), tx = x - cos * back, ty = y - sin * back, sway = type === 'theis' ? p.float : 0, up = sin < -0.3;
@@ -275,6 +301,25 @@ export class Stage {
     }
   }
 
+  /** The crest of the flood: a wall of white water across the channel, and spray along the banks behind it. */
+  private surge(f: Flood, now: number): void {
+    const { y: top, h } = this.view, { action } = this, row = crestRow(f, now), t = action.time;
+    if (row === null) {
+      if (now < f.at) for (let i = 0; i < 4; i++) { const y = top + ((i + 0.5) / 4) * h; this.lamp(midOf(y), y, 26, 260, [0.12, 0.8, 1], 1.1 + 0.4 * Math.sin(t * 8 + i)); }
+      return;
+    }
+    for (let i = 0; i < 4; i++) { const y = top + ((i + 0.5) / 4) * h, behind = (row - y) * f.dir; if (behind > 0 && behind < FLOOD.length * TILE) this.lamp(midOf(y), y, 40, 250, [0.2, 0.55, 0.7], 0.9); }
+    if (row < top - 160 || row > top + h + 160) return;
+    const mid = midOf(row), half = FLOOD_HALF * TILE;
+    this.lamp(mid, row + 30 * f.dir, 30, 300, [0.35, 0.9, 1.1], 3);
+    // The ground draws the wave; here is what flies off its crest. The middle runs ahead of the sides.
+    for (let i = 0; i < 26; i++) {
+      const life = (t * 2.6 + i * 0.381) % 1, born = Math.floor(t * 2.6 + i * 0.381), r = Math.abs(Math.sin((i + born * 31) * 12.9898) * 43758.5453) % 1, u = r * 2 - 1, up = 34 * life - 26 * life * life, size = 5 + 11 * life;
+      this.puffs.push(mid + u * half + u * 14 * life, row + ((1 - u * u) * 36 - 24 + 14 * life) * f.dir - up, size, 0, size * 0.85, PUFF.smoke, 0.15 + 0.75 * life, (i * 0.137 + born * 0.31) % 1, 0.5, 0.68, 0.74, 0.62 * (1 - life));
+    }
+    for (let n = action.dt * 150; Math.random() < n; n--) { const u = rnd(-1, 1); action.drop(mid + u * half, row + (1 - u * u) * 30 * f.dir, rnd(8, 26), rnd(-60, 60) + u * 70, f.dir * rnd(120, 330), rnd(60, 230), [0.6, 1, 1.2]); }
+  }
+
   /** Lays everything together. `extra` are lights of a test. */
   end(sim: Sim, viewer: PlayerId, alpha: number, extra: readonly Light[] = []): void {
     this.projectiles(sim, viewer, alpha);
@@ -313,6 +358,17 @@ export class Stage {
       }
       if (there && swell > 0) { this.lamp(s.x, s.y, 14, 170, WET, 6 * swell); if (Math.random() < action.dt * 70 * swell) { const a = rnd(0, TAU), r = rnd(4, 44); action.spray(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, 2, -Math.PI / 2, 0.8, 1, 90, WET); } }
     }
+    for (const c of sim.cracks) {
+      // The edge shows through a crowd, the more so the nearer the end is.
+      if (sim.fog[viewer].visibleAt(c.x, c.y)) { const k = Math.max(0, Math.min(1, (sim.tick - 1 + alpha - c.at) / (c.due - c.at))), r = FISSURE.radius * TILE + 3; this.puffs.push(c.x, c.y, r, 0, r, PUFF.ring, 0.07, 0, 1, 0.6, 0.12, (0.12 + 0.75 * k * k) * (this.calm() ? 0.8 : 0.8 + 0.2 * Math.sin(k * k * 46))); }
+      if (!sim.fog[viewer].visibleAt(c.x, c.y)) continue;
+      // Dust spurts out of the cracks, more and more of it, and pebbles jump.
+      const k = Math.max(0, Math.min(1, (sim.tick - 1 + alpha - c.at) / (c.due - c.at))), a = rnd(0, TAU), r = FISSURE.radius * TILE * Math.sqrt(Math.random()) * Math.min(1, 0.3 + k * 1.4);
+      if (Math.random() < action.dt * (6 + 26 * k)) action.cloud(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, 0, 1, 5 + 5 * k, 0, 0, 0.16);
+      if (Math.random() < action.dt * (5 + 40 * k)) action.pebble(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, 60 + 90 * k);
+      if (Math.random() < action.dt * 9 * k) action.tremble(0.6 + 1.2 * k);
+    }
+    if (sim.flood) this.surge(sim.flood, sim.tick - 1 + alpha);
     // Whoever has just fallen is still there for a moment, as a dark shape against the flash.
     for (const f of action.fallen) {
       const look = this.looks.get(f.id);
@@ -325,7 +381,7 @@ export class Stage {
     // The card takes only so many lights: what flashes comes before what always shines.
     const near = [...extra, ...action.lights(), ...this.steady].filter((l) => l.x > x - l.reach && l.x < x + w + l.reach && l.y > y - l.reach && l.y < y + h + l.reach);
     action.draw(this.puffs, near);
-    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, flying: this.flying, puffs: this.puffs, decals: action.decals, lights: near, wave, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, time: action.time }, width, height);
+    this.compositor.render({ view: [x, y, w, h], sprites: this.sprites, flying: this.flying, puffs: this.puffs, decals: action.decals, lights: near, wave, bend: this.calm() ? 0 : 1, sheet: this.sheet.canvas, time: action.time, river: riverOf(sim, sim.tick - 1 + alpha), lens: this.dry.flatMap((d) => d.lens.map((v) => v * TILE)), dry: this.dry.flatMap((d) => [d.k, 0, 0, 0]), pits: pitsOf(sim, viewer, sim.tick - 1 + alpha), cracks: sim.cracks.filter((c) => sim.fog[viewer].visibleAt(c.x, c.y)).slice(-MAX_PITS).flatMap((c) => [c.x, c.y, FISSURE.radius * TILE, Math.max(0, Math.min(1, (sim.tick - 1 + alpha - c.at) / (c.due - c.at)))]) }, width, height);
     action.decals = [];
   }
 }

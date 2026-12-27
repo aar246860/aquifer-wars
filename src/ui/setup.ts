@@ -10,7 +10,7 @@ export interface MatchSetup { faction: FactionId; opponent: FactionId; map: MapI
 export const FACTIONS = Object.keys(FACTION_NAME) as FactionId[];
 export const MAPS: Record<MapId, { name: string; text: string }> = {
   standard: { name: t('標準對稱場'), text: t('兩側相同，高出水量井群在中央斷層帶。') },
-  river: { name: t('河川補注走廊'), text: t('兩座橋渡河；近河井群補注 2.5 倍。') },
+  river: { name: t('河川補注走廊'), text: t('兩座橋渡河，河水會定期回湧；近河井群補注 2.5 倍。') },
   fault: { name: t('高異質斷層帶'), text: t('中央走廊護盾上限降為 70%，兩側可繞行。') },
 };
 export const DIFFICULTIES: Record<Difficulty, { name: string; text: string }> = {

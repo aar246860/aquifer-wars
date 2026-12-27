@@ -1,10 +1,10 @@
-import { BUILDINGS } from '../data';
-import type { PlayerId } from '../engine/types';
+import { BUILDINGS, FLOOD } from '../data';
+import type { Flood, PlayerId } from '../engine/types';
 import type { Sim } from '../engine/sim';
 import { drawSpike, type Spike } from './stochasticFx';
 import { clearSpot, freeSpot, type Rect } from './statusTags';
 import { NUMBERS } from './lettering';
-import { t } from '../i18n';
+import { t, type Key } from '../i18n';
 
 interface Particle {
   x: number; y: number; z: number; vx: number; vy: number; vz: number;
@@ -161,10 +161,29 @@ export class Effects {
           break;
         case 'subside':
           if (!seen(ev.x, ev.y)) break;
+          this.shake = Math.max(this.shake, 5);
+          this.caught(viewer, ev.owners ?? [], ev.x, ev.y - 96, '陷落 {0} 名', '陷落：敵 {0}，我 {1}');
           for (let i = 0; i < 16; i++) {
             const a = (i / 16) * Math.PI * 2, r = 40 + rnd(0, 44);
             this.particles.push({ x: ev.x + Math.cos(a) * r, y: ev.y + Math.sin(a) * r, z: 2, vx: Math.cos(a) * 14, vy: Math.sin(a) * 14, vz: rnd(14, 30), life: 0.9, max: 0.9, size: 4, color: '#8E7F6B', gravity: 40, drag: 2 });
           }
+          break;
+        case 'crack':
+          if (seen(ev.x, ev.y)) this.mud(ev.x, ev.y, 12);
+          break;
+        case 'swept':
+          if (!seen(ev.x, ev.y)) break;
+          this.sparks(ev.x, ev.y, '#BFEFFF', 18, 170);
+          // The crest takes them one after the other: one label counts them all, and jumps with each.
+          if (this.wash?.flood !== sim.flood) this.wash = { flood: sim.flood, owners: [], label: null };
+          this.wash.owners.push(...ev.owners);
+          if (this.wash.label) this.labels = this.labels.filter((l) => l !== this.wash?.label);
+          this.wash.label = this.caught(viewer, this.wash.owners, ev.x, ev.y - 84, '捲走 {0} 名', '捲走：敵 {0}，我 {1}');
+          break;
+        case 'refill':
+          if (!seen(ev.x, ev.y)) break;
+          this.rings.push({ x: ev.x, y: ev.y, life: 0.5, max: 0.5, r0: 8, r1: 54, color: '#7DEBFF', width: 3 });
+          this.labels.push({ x: ev.x, y: ev.y - 52, life: 1.2, text: t('水位 +{0}', FLOOD.refill), color: '#9FEFFF', size: 17 });
           break;
         case 'complete':
           if (seen(ev.x, ev.y)) this.rings.push({ x: ev.x, y: ev.y, life: 0.5, max: 0.5, r0: 20, r1: 72, color: '#F2EFE9', width: 2 });
@@ -297,6 +316,18 @@ export class Effects {
   }
 
   /** Square blobs of drilling mud and water, thrown up and falling back. */
+  /** How many the land has caught, in the colour of the side that is better off for it. */
+  /** Everybody the present flood has taken in sight of the player. */
+  private wash: { flood: Flood | null; owners: PlayerId[]; label: Label | null } | null = null;
+
+  private caught(viewer: PlayerId, owners: readonly PlayerId[], x: number, y: number, text: Key, both: Key): Label | null {
+    const all = owners.length, mine = owners.filter((o) => o === viewer).length, good = mine * 2 <= all;
+    if (all < 2) return null;
+    const label = { x, y, life: 1.2, text: mine > 0 && mine < all ? t(both, all - mine, mine) : t(text, all), color: good ? '#FFE27A' : '#FF8A7D', size: Math.min(28, 16 + all) };
+    this.labels.push(label);
+    return label;
+  }
+
   private mud(x: number, y: number, n: number): void {
     for (let i = 0; i < n; i++) {
       const a = rnd(0, Math.PI * 2), v = rnd(10, 60);

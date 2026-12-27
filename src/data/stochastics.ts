@@ -54,9 +54,9 @@ export const STOCHASTIC_UNITS: readonly UnitDef[] = [
   {
     id: 'swarm', faction: 'stochastics', name: '蒙地卡羅湧群', role: 'line',
     data: 70, compute: 0, bandwidth: 0.5, batch: 2, buildTime: 16, hp: 43, shield: 0, armor: 'light', splashTaken: 0.5,
-    weapon: { damage: 8, type: 'normal', range: 1.2, cooldown: 0.75, delivery: 'tool', shieldBonus: { faction: 'analyticals', factor: 0.65 } },
+    weapon: { damage: 8, type: 'normal', range: 1.2, cooldown: 0.75, delivery: 'tool', shieldBonus: { faction: 'analyticals', factor: 0.55 } },
     speed: 3.3, sight: 7, radius: 8, turretRate: 0.9, mechanical: false, hotkey: 'T', requires: [],
-    blurb: '一次孵化 2 隻的高速近戰蜂群。命中附帶雜訊霧：目標攻速 -15%，2 秒。受濺射傷害 -50%；對解析派護盾傷害 -35%。', counter: '以數量包圍；怕濺射與堵口',
+    blurb: '一次孵化 2 隻的高速近戰蜂群。命中附帶雜訊霧：目標攻速 -15%，2 秒。受濺射傷害 -50%；對解析派護盾傷害 -45%。', counter: '以數量包圍；怕濺射與堵口',
     variance: true, noise: true,
   },
   {

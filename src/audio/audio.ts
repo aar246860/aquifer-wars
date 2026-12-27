@@ -604,12 +604,36 @@ export class GameAudio {
           this.tone(d, { type: 'triangle', from: 880, to: 880, dur: 0.14, gain: 0.35, delay: 0.08 });
         }
         break;
-      case 'subside':
-        play('subside', 300, ev.x, ev.y, 0.8, (d, p) => {
-          this.noise(d, { filter: 'lowpass', from: 420, to: 50, dur: 0.9, gain: 1 }, p);
-          this.tone(d, { type: 'triangle', from: 70, to: 26, dur: 0.8, gain: 0.8 }, p);
-          [0.05, 0.16, 0.31].forEach((delay) => this.tone(d, { type: 'square', from: 240, to: 60, dur: 0.05, gain: 0.25, delay }, p));
+      case 'crack':
+        // Dry snaps, further and further apart, over a growl that rises.
+        play('crack', 300, ev.x, ev.y, 0.9, (d, p) => {
+          this.tone(d, { type: 'triangle', from: 34, to: 62, dur: 1.5, gain: 0.55 }, p);
+          this.noise(d, { filter: 'lowpass', from: 120, to: 340, dur: 1.5, gain: 0.5 }, p);
+          [0, 0.07, 0.19, 0.24, 0.46, 0.83].forEach((delay, i) => { this.noise(d, { filter: 'bandpass', from: 2600 - i * 240, to: 900, dur: 0.05, gain: 0.8, q: 2.2, delay }, p); this.tone(d, { type: 'square', from: 310 - i * 24, to: 80, dur: 0.045, gain: 0.2, delay }, p); });
         });
+        break;
+      case 'subside':
+        play('subside', 300, ev.x, ev.y, 1, (d, p) => {
+          this.tone(d, { type: 'sine', from: 96, to: 22, dur: 0.95, gain: 1 }, p);
+          this.noise(d, { filter: 'lowpass', from: 900, to: 50, dur: 1.1, gain: 1 }, p);
+          this.tone(d, { type: 'triangle', from: 70, to: 26, dur: 0.8, gain: 0.7 }, p);
+          [0.05, 0.13, 0.22, 0.36, 0.55, 0.78].forEach((delay, i) => this.noise(d, { filter: 'bandpass', from: 900 - i * 110, to: 240, dur: 0.08, gain: 0.55 - i * 0.06, q: 1.4, delay }, p));
+          // The more fall in, the lower the drum that follows.
+          if (ev.ids && ev.ids.length > 1) this.tone(d, { type: 'sine', from: 180 - Math.min(80, ev.ids.length * 9), to: 40, dur: 0.4, gain: 0.8, delay: 0.09 }, p);
+        });
+        break;
+      case 'flood':
+        // It concerns the whole map, so it is heard wherever one looks: a horn that swells, then the roar.
+        play(`flood-${ev.phase}`, 1000, this.listenerX, this.listenerY, ev.phase === 'warn' ? 0.55 : 0.75, (d, p) => {
+          if (ev.phase === 'warn') { for (const [f, delay] of [[196, 0], [196, 0.42], [294, 0.84]] as const) { this.tone(d, { type: 'triangle', from: f * 0.98, to: f, dur: 0.36, gain: 0.5, delay }, p); this.tone(d, { type: 'sine', from: f / 2, to: f / 2, dur: 0.38, gain: 0.5, delay }, p); } this.noise(d, { filter: 'bandpass', from: 260, to: 900, dur: 1.6, gain: 0.3, q: 0.7 }, p); }
+          else { this.noise(d, { filter: 'bandpass', from: 240, to: 1500, dur: 2.6, gain: 0.8, q: 0.5 }, p); this.noise(d, { filter: 'lowpass', from: 520, to: 90, dur: 3.4, gain: 0.8 }, p); this.tone(d, { type: 'sine', from: 44, to: 70, dur: 2.4, gain: 0.7 }, p); }
+        });
+        break;
+      case 'swept':
+        play('swept', 140, ev.x, ev.y, 0.95, (d, p) => { this.noise(d, { filter: 'highpass', from: 700, to: 2400, dur: 0.4, gain: 0.7 }, p); this.tone(d, { type: 'sine', from: 210, to: 60, dur: 0.3, gain: 0.8 }, p); });
+        break;
+      case 'refill':
+        play('refill', 160, ev.x, ev.y, 0.6, (d, p) => { [392, 523, 659].forEach((f, i) => this.tone(d, { type: 'sine', from: f * 0.94, to: f, dur: 0.16, gain: 0.35, delay: i * 0.07 }, p)); this.noise(d, { filter: 'bandpass', from: 500, to: 1900, dur: 0.4, gain: 0.3, q: 1.2 }, p); });
         break;
       case 'wave':
         play('wave', 100, ev.x, ev.y, 1, (d) => { this.tone(d, { type: 'sine', from: 60, to: 320, dur: 0.5, gain: 0.8 }); this.tone(d, { type: 'triangle', from: 1200, to: 300, dur: 0.6, gain: 0.35 }); this.noise(d, { filter: 'bandpass', from: 400, to: 2600, dur: 0.55, gain: 0.7 }); });

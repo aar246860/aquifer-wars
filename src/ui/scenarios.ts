@@ -1,5 +1,5 @@
-import { BUILDINGS, ULTIMATES, type BuildingType, type FactionId } from '../data';
-import { TILE } from '../engine/constants';
+import { BUILDINGS, FLOOD, ULTIMATES, unitFor, type BuildingType, type FactionId } from '../data';
+import { MAP_H, MAP_W, TILE, secs } from '../engine/constants';
 import { Sim } from '../engine/sim';
 import type { Unit } from '../engine/types';
 
@@ -244,5 +244,39 @@ function staged(sim: Sim, mine: Unit[], foes: Unit[], at: (t: number) => number)
   return sim;
 }
 
-export const SCENARIOS: Record<'tide' | 'braid' | 'karst' | 'graph' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { tide: buildTide, braid: buildBraid, karst: buildKarst, graph: buildGraph, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
+/** An attack through the eastern gate of a base that has drawn too much, opened with `?scenario=fissure`; as the numerics one leads it. */
+function buildFissure(faction: FactionId): Sim {
+  const foe = faction === 'numerics', base = foe ? 1 : 0, sim = new Sim({ seed: 76, factions: foe ? ['numerics', 'analyticals'] : ['analyticals', 'numerics'] });
+  // The same place for both: the gate of the lower right base is the mirror image.
+  const x = (t: number): number => (base ? MAP_W - t : t) * TILE, y = (t: number): number => (base ? MAP_H - t : t) * TILE;
+  const line = (owner: 0 | 1, type: Unit['type'], n: number, tx: number, ty: number, dx: number, dy: number): Unit[] => Array.from({ length: n }, (_, i) => sim.spawnUnit(owner, type, x(tx + Math.floor(i / 4) * dx), y(ty + (i % 4) * dy)));
+  for (const w of sim.gates.find((g) => g.base === base)!.wells) w.head = 12;
+  // A moment to look around before it cracks.
+  sim.gateAt[base] = secs(1.2);
+  const home = base as 0 | 1, away = foe ? 0 : 1;
+  const guards = [...line(home, 'theis', 6, 16.4, 9.8, -1.1, 1), ...line(home, 'tide', 1, 15, 11.4, 0, 0)], raid = [...line(away, 'upwind', 14, 21.9, 9.7, 1, 0.95), ...line(away, 'karst', 1, 26, 11, 0, 0)];
+  sim.issue({ c: 'hold', player: home, units: guards.map((u) => u.id) });
+  sim.issue({ c: 'amove', player: away, units: raid.map((u) => u.id), x: x(10), y: y(11) });
+  Object.assign(sim.players[0], { data: 400, compute: 300 });
+  sim.fog[0].reveal(x(22), y(11), 16);
+  for (let i = 0; i < 6; i++) sim.step();
+  return sim;
+}
+
+/** Two armies at the northern bridge a moment before the river surges, opened with `?scenario=flood`. */
+function buildFlood(faction: FactionId): Sim {
+  const sim = new Sim({ seed: 77, map: 'river', factions: [faction, faction === 'numerics' ? 'agents' : 'numerics'] });
+  const { at, line } = lines(sim), foes = sim.players[1].faction === 'agents' ? 'blackbox' : 'upwind', own = unitFor(faction, 'line').id;
+  const mine = line(0, own, 7, 23.6, 10.4, -30, 17), raid = [...line(1, foes, 8, 34.4, 10.7, 30, 12), ...line(1, foes, 6, 30.6, 10.8, 32, 15)];
+  sim.issue({ c: 'hold', player: 0, units: mine.map((u) => u.id) });
+  sim.issue({ c: 'amove', player: 1, units: raid.map((u) => u.id), x: at(20), y: at(12) });
+  for (const w of sim.wells) if (w.rich) w.head = 30;
+  sim.tick = secs(FLOOD.first) - 30;
+  Object.assign(sim.players[0], { data: 400, compute: 300 });
+  sim.fog[0].reveal(at(29), at(13), 18);
+  for (let i = 0; i < 6; i++) sim.step();
+  return sim;
+}
+
+export const SCENARIOS: Record<'fissure' | 'flood' | 'tide' | 'braid' | 'karst' | 'graph' | 'skirmish' | 'agents' | 'stochastics' | 'ultimates' | 'stage2-slice', (faction: FactionId) => Sim> = { fissure: buildFissure, flood: buildFlood, tide: buildTide, braid: buildBraid, karst: buildKarst, graph: buildGraph, skirmish: buildSkirmish, agents: buildAgents, stochastics: buildStochastics, ultimates: buildUltimates, 'stage2-slice': buildSlice };
 export type ScenarioId = keyof typeof SCENARIOS;

@@ -285,7 +285,7 @@ describe('batches', () => {
     expect(plain.length).toBeGreaterThan(100);
     expect(hull).toEqual(plain);
     expect(shield).toHaveLength(plain.length);
-    shield.forEach((d, i) => expect(d / plain[i]).toBeCloseTo(0.65, 9));
+    shield.forEach((d, i) => expect(d / plain[i]).toBeCloseTo(0.55, 9));
   });
 
   it('takes half of a shell, other units of its faction all of it', () => {

@@ -171,6 +171,7 @@ export function fling(sim: Sim, u: Unit, x: number, y: number): void {
     sim.events.push({ e: 'mode', id: u.id, x: u.x, y: u.y, mode: 'normal' });
   }
   u.air = secs(AIRBORNE.time);
+  u.pit = 0;
   u.want = false;
   // Whoever stands right on top flies off somewhere, but always the same way.
   const d = Math.sqrt((u.x - x) ** 2 + (u.y - y) ** 2), a = d > 3 ? Math.atan2(u.y - y, u.x - x) : u.id * 2.4, step = (AIRBORNE.reach[UNITS[u.type].armor === 'heavy' ? 1 : 0] * TILE) / u.air;
@@ -187,6 +188,6 @@ export function stepAir(sim: Sim, u: Unit): boolean {
 }
 
 /** Ready to be used now. */
-export const skillReady = (u: Unit): boolean => !!UNITS[u.type].skill && u.abilityCd === 0 && u.air === 0 && u.stun === 0;
+export const skillReady = (u: Unit): boolean => !!UNITS[u.type].skill && u.abilityCd === 0 && u.air === 0 && u.pit === 0 && u.stun === 0;
 /** Share of the way that the crack has come, 0-1. */
 export const crackAt = (s: Strike, tick: number): number => Math.max(0, Math.min(1, (tick - s.at) * DT / Math.max(DT, (s.due - s.at) * DT - KARST.swell)));
