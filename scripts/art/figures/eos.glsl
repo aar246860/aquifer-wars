@@ -1,8 +1,8 @@
 // Eos, speaker of the council of the analyticals. An old man of brass and ink-green cloth, who measures a harmonic prism.
 // 1 skin 2 eye 3 hair 4 brass 5 cloth 6 leather 7 prism 8 lips 9 enamel plate 10 lit gem
-Face who() { return Face(.98, 1.0, 1.0, 1.2, .35, 1.0, vec3(-1, 1.2, 0)); }
+Face who() { return Face(.98, 1.0, 1.0, 1.2, .16, 1.0, vec3(-1, 1.2, 0), vec3(0)); }
 const vec3 PRISM = vec3(.50, -1.62, 1.95);
-const vec3 LOOK = vec3(-1.3, -1.0, 6.);
+const vec3 LOOK = vec3(2.1, -2.5, 6.);
 /** The head sits turned and lowered on the neck. */
 vec3 toHead(vec3 p) { p.y += .02; p.xz *= rot(.04); p.yz *= rot(.03); p.xy *= rot(-.08); return p; }
 float strand(float u) { return abs(fract(u) - .5) * 2.; }
@@ -13,10 +13,10 @@ vec2 hair(vec3 p) {
   // Under everything a cap, so that no skin shows between the ribbons.
   float up = tiara(p), d = smax(ell(p - vec3(0, .37, -.20), vec3(.835, .965, 1.09)), max(-up, -p.y - .35 + max(p.z + .12, 0.)), .05);
   d = max(d, -up);
-  // Mane: three ribbons a side, one large, one half of it, one a quarter, and a lock that got loose.
+  // Mane: three ribbons a side, one large, one half of it, one a quarter.
   vec3 q = vec3(abs(p.x), p.yz); float o = p.x > 0. ? .12 : 0.;
-  d = min(d, ribbon(q, vec3(.66, .30, -.10), vec3(1.04, -.55, -.42), vec3(.80 + o, -1.75, -.20), vec3(.45, 0, 1), .30, .15)); d = min(d, ribbon(q, vec3(.72, .22, .10), vec3(.95, -.42, .02), vec3(.74, -1.22 - o, .12), vec3(.2, 0, 1), .15, .10)); d = min(d, ribbon(q, vec3(.45, .4, -.85), vec3(1.05, -.45, -1.05), vec3(1.15 - o, -1.7, -.75), vec3(.8, 0, .8), .30, .15));
-  d = min(d, ribbon(p, vec3(-.70, .26, .02), vec3(-1.22, -.50, .10), vec3(-1.08, -1.38, .24), vec3(.6, 0, 1), .060, .055)); return vec2(d, 3.);
+  d = min(d, ribbon(q, vec3(.66, .30, -.10), vec3(1.04, -.55, -.42), vec3(.80 + o, -1.75, -.20), vec3(.45, 0, 1), .44, .15)); d = min(d, ribbon(q, vec3(.72, .22, .10), vec3(.95, -.42, .02), vec3(.74, -1.22 - o, .12), vec3(.2, 0, 1), .27, .11)); d = min(d, ribbon(q, vec3(.45, .4, -.85), vec3(1.05, -.45, -1.05), vec3(1.15 - o, -1.7, -.75), vec3(.8, 0, .8), .44, .15));
+  return vec2(d, 3.);
 }
 /** The circlet of the speaker: a band of brass that rises to a point over the brow, with enamel let in and one stone.  */
 vec2 circlet(vec3 p) {
@@ -71,11 +71,11 @@ vec2 hand(vec3 p) {
   vec3 q = p - PRISM; if (length(q - PALM) > 1.6) return vec2(length(q - PALM) - 1.3, 6.);
   // A surveyor's glove. Thumb and forefinger close on the hinge; the others fold away behind, each further than the last.
   vec3 F = normalize(REACH), N = normalize(vec3(-.80, -.42, .35)); N = normalize(N - F * dot(F, N)); vec3 X = cross(F, N), l = vec3(dot(q - PALM, X), dot(q - PALM, F), dot(q - PALM, N)) / 1.12, a, f = vec3(1e9, 0., 1e9); vec2 r;
-  a = digit(l, vec3(.165, .22, .0), vec3(.05, 1, .10), vec3(0, 0, 1), vec3(.16, .72, .50), vec3(.32, .23, .17), .078, .62); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
-  a = digit(l, vec3(.050, .25, -.02), vec3(.0, 1, .0), vec3(0, 0, 1), vec3(.34, .90, .60), vec3(.35, .25, .18), .080, .62); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
-  a = digit(l, vec3(-.065, .235, -.02), vec3(-.04, 1, .0), vec3(0, 0, 1), vec3(.05, .62, .55), vec3(.33, .24, .17), .075, .62); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
-  a = digit(l, vec3(-.170, .19, -.02), vec3(-.16, 1, -.08), vec3(0, 0, 1), vec3(-.12, .42, .45), vec3(.27, .19, .15), .064, .62); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
-  a = digit(l, vec3(.17, -.08, .08), vec3(.42, .80, .72), vec3(-.4, .5, .6), vec3(.0, .22, .30), vec3(.27, .24, .18), .092, .64); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(.165, .22, .0), vec3(.05, 1, .10), vec3(0, 0, 1), vec3(.16, .72, .50), vec3(.32, .23, .17), .082, .30); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(.050, .25, -.02), vec3(.0, 1, .0), vec3(0, 0, 1), vec3(.34, .90, .60), vec3(.35, .25, .18), .084, .30); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(-.065, .235, -.02), vec3(-.04, 1, .0), vec3(0, 0, 1), vec3(.05, .62, .55), vec3(.33, .24, .17), .079, .30); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(-.170, .19, -.02), vec3(-.16, 1, -.08), vec3(0, 0, 1), vec3(-.12, .42, .45), vec3(.27, .19, .15), .068, .30); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
+  a = digit(l, vec3(.17, -.08, .08), vec3(.42, .80, .72), vec3(-.4, .5, .6), vec3(.0, .22, .30), vec3(.27, .24, .18), .096, .32); f.z = min(f.z, a.z); if (a.x < f.x) f.xy = a.xy;
   float palm = slab(l, vec3(0, -.26, 0), vec3(0, .26, 0), vec3(0, 0, -1), vec2(.165, .100), vec2(.225, .085), .06); r = vec2(smin(palm, f.x, .03), 6.);
   // Brass over the knuckles, an enamel plate on the back of the hand, a stitched cuff.
   r = nearer(r, vec2(max(f.z - .002, -l.z - .10 + .0), 4.)); r = nearer(r, vec2(slab(l, vec3(0, -.16, -.075), vec3(0, .17, -.070), vec3(0, 0, -1), vec2(.120, .045), vec2(.170, .040), .03), 9.)); r.x *= 1.12; return r;
@@ -87,8 +87,8 @@ vec2 robe(vec3 p) {
   d = smin(d, ell(p - vec3(0, -2.05, -.35), vec3(1.55, .52, .62)), .3);
   vec2 r = vec2(d, 5.);
   // Mantle: falls from the shoulders in deep folds.
-  float a = atan(p.x, p.z + .3), w0 = a * 6.5 + 1.1 * sin(p.y * 1.1 + a) + .5 * p.y, fold = .24 * (pow(abs(sin(w0)), .75) - .55);
-  vec3 q = p - vec3(0, -3.3, -.45); float m = ell(q, vec3(2.05, 2.15, 1.20)) + fold * smoothstep(-1.62, -2.5, p.y);
+  float a = atan(p.x, p.z + .3), w0 = a * 6.5 + 1.1 * sin(p.y * 1.1 + a) + .5 * p.y, fold = .32 * (pow(abs(sin(w0)), .75) - .55);
+  vec3 q = p - vec3(0, -3.3, -.45); float m = ell(q, vec3(2.05, 2.15, 1.20)) + fold * smoothstep(-1.50, -1.95, p.y);
   float hole = cut(vec3(ax, p.yz), vec3(.42, -2.2, .55), vec3(-1., -.16, .42));
   m = smax(m, hole, .05); m = smax(m, p.y + 1.62 + .20 * ax, .08); r = nearer(r, vec2(m * .62, 5.));
   float hem = max(abs(m) - .035, abs(hole + .02) - .055); r = nearer(r, vec2(hem * .5, 4.));
@@ -155,6 +155,6 @@ void stuff(float m, vec3 p, vec3 n, inout vec3 c, inout float gloss, inout float
   else if (k == 6) { c = vec3(.10, .075, .065) * (.8 + .5 * s); gloss = .4; }
   else if (k == 7) { c = vec3(.05, .16, .18); vec3 m = n; m.xy *= rot(.05); m.yz *= rot(.12); float f = m.y * .8 + m.z * .35 - m.x * .35; gloss = .5; glow = f > .66 ? vec3(.92, 1.05, 1.0) : f > .25 ? vec3(.35, .95, 1.0) : f > -.15 ? vec3(.06, .42, .50) : f > -.55 ? vec3(1.15, .66, .14) : vec3(.02, .16, .22); }
   else if (k == 8) { c = vec3(.50, .26, .22); gloss = .5; }
-  else if (k == 9) { c = mix(vec3(.018, .100, .180), vec3(.026, .150, .250), w); c = mix(c, vec3(.30, .24, .15), smoothstep(.70, .74, s) * .35); gloss = .65; metal = 0.; }
+  else if (k == 9) { c = mix(vec3(.018, .100, .180), vec3(.026, .150, .250), w); c = mix(c, vec3(.30, .24, .15), smoothstep(.70, .74, s) * .35); gloss = .25; metal = 0.; }
   else { c = vec3(.3, .9, .9); glow = vec3(.12, .72, .95) * (.5 + .5 * n.y); gloss = 1.; }
 }

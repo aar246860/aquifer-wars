@@ -1,6 +1,7 @@
 // A head in planes, as it is taught to painters: forehead, temple, cheekbone, hollow, jaw. Eyes at y = 0, chin at -1.15.
 vec3 EYE = vec3(.305, -.015, .60);
-struct Face { float jaw, brow, cheek, age, lid, frown; vec3 gaze; };
+/** last: how far the nose comes down, how far the mouth lies back, how low the brows sit. */
+struct Face { float jaw, brow, cheek, age, lid, frown; vec3 gaze, last; };
 /** Each figure says who it is. */
 Face who();
 float skull(vec3 q, Face f) {
@@ -29,7 +30,7 @@ vec2 face(vec3 q, Face f) {
   float d = skull(q, f), side = sign(q.x); vec3 p = vec3(abs(q.x), q.yz);
   // Cheekbone: a planed beam from beside the nose to the ear. Under it one flat falls to the corner of the mouth, another to the jaw.
   d = smin(d, slab(p, vec3(.30, -.235, .735), vec3(.665, -.075, .12), vec3(.5, .6, .6), vec2(.085, .070 * f.cheek), vec2(.07, .06), .03), .05);
-  d = smin(d, ell(p - vec3(0, -.68, .575), vec3(.34, .30, .31)), .06);
+  d = smin(d, ell(p - vec3(0, -.68, .575 - f.last.y), vec3(.34, .30, .31)), .06);
   d = smax(d, cut(p, vec3(.645, -.20, .36), vec3(.80, -.14 - .06 * f.age, .36)), .025);
   d = smax(d, cut(p, vec3(.33, -.52, .70), vec3(.62, .10, .78)), .025);
   vec3 b = p; b.y -= -.035 * f.frown + .14 * smoothstep(.0, .45, p.x) * f.frown * .6 - .16 * sq(max(p.x - .4, 0.) * 2.);
@@ -39,26 +40,26 @@ vec2 face(vec3 q, Face f) {
   // Sockets, then the shelf of the brow over them, drawn down to the middle.
   vec3 k = p - vec3(.325, -.030, .87); k.xz *= rot(-.35); d = smax(d, -cham(k, vec3(.215, .118, .20), .07), .03);
   // The temple closes the outer end of the brow.
-  d = smin(d, ell(p - vec3(.490, .11, .545), vec3(.12, .15, .11)), .10);
+  d = smin(d, ell(p - vec3(.490, .11, .545), vec3(.12, .15, .11)), .14);
   d = smin(d, ell(p - vec3(0, .17, .79), vec3(.10, .12, .09)), .06);
   // Nose: a wedge of four planes with small wings.
-  float n = cut(p, vec3(0, -.10, 1.0), vec3(0, .50, .86));
+  float dn = f.last.x, n = cut(p, vec3(0, -.10, 1.0), vec3(0, .50, .86));
   n = smax(n, cut(p, vec3(0, -.35, 1.155), vec3(0, -.25, 1)), .03);
   n = smax(n, cut(p, vec3(.052, -.02, .92), vec3(.88, .20, .40)), .02);
-  n = smax(n, cut(p, vec3(0, -.425, .98), vec3(0, -1, .30)), .03);
+  n = smax(n, cut(p, vec3(0, -.425 - dn, .98), vec3(0, -1, .30)), .03);
   n = smax(n, -(p.z - .5), .02); n = smax(n, p.y - .22, .05);
   float hump = ell(p - vec3(0, .02, .915), vec3(.055, .12, .06));
   n = smin(n, hump, .05);
-  n = smin(n, ell(p - vec3(.108, -.365, .90), vec3(.052, .062, .10)), .035);
+  n = smin(n, ell(p - vec3(.108 - .4 * dn, -.365 - dn, .90), vec3(.052, .062, .10)), .035);
   d = smin(d, n, .045);
-  d = smax(d, -ell(p - vec3(.062, -.437, .97), vec3(.030, .024, .055)), .015);
+  d = smax(d, -ell(p - vec3(.062, -.437 - dn, .97), vec3(.030, .024, .055) * (dn > .02 ? .5 : 1.)), .015);
   // Fold from the wing of the nose to the corner of the mouth.
   float fold = cone(p, vec3(.17, -.36, .86), vec3(.285, -.66, .76), .012, .02);
   d = smax(d, -(fold - .008 * f.age), .05);
   // Mouth: closed, firm, corners a little down.
   // Two flats that meet in one line: the upper looks down, the lower up.
   float line = p.y + .662 + .10 * max(p.x - .04, 0.), reach = p.x - .165;
-  float up = max(max(cut(p, vec3(0, -.655, .914 - .38 * p.x), vec3(0, -.30, 1)), -line), max(line - .052 + .22 * max(p.x - .035, 0.) + .10 * max(.035 - p.x, 0.), reach)), low = max(max(cut(p, vec3(0, -.668, .904 - .38 * p.x), vec3(0, .12, 1)), line), max(-line - .066 + .30 * max(p.x - .06, 0.), reach));
+  float up = max(max(cut(p, vec3(0, -.655, .914 - f.last.y - .38 * p.x), vec3(0, -.30, 1)), -line), max(line - .052 + .22 * max(p.x - .035, 0.) + .10 * max(.035 - p.x, 0.), reach)), low = max(max(cut(p, vec3(0, -.668, .904 - f.last.y - .38 * p.x), vec3(0, .12, 1)), line), max(-line - .066 + .30 * max(p.x - .06, 0.), reach));
   up = max(up, .7 - p.z); low = max(low, .7 - p.z); float lips = min(up, low);
   d = smax(d, -(length(vec2(line, max(p.x - .15, 0.))) - .009) , .012);
   d = smax(d, -ell(p - vec3(0, -.835, .905), vec3(.13, .035, .055)), .06);
@@ -108,7 +109,7 @@ float hollow(vec3 h) {
 float mouthline(vec3 h) { float x = abs(h.x), y = h.y + .662 + .10 * max(x - .04, 0.); return smoothstep(.004, -.003, max(abs(y) - .0075 - .012 * smoothstep(.12, .18, x), x - .20)) * step(.4, h.z); }
 /** An eyebrow set down in one stroke: a wedge, broad at the nose, that rises and breaks. */
 float browstroke(vec3 h, float thick) {
-  float x = abs(h.x), low = x < .42 ? .118 + .26 * (x - .10) : .201 - .30 * (x - .42), w = thick * min(1., (x - .055) * 14.) * (1. - smoothstep(.30, .62, x) * .85);
+  float x = abs(h.x), low = (x < .42 ? .118 + .26 * (x - .10) : .201 - .30 * (x - .42)) - who().last.z, w = thick * min(1., (x - .055) * 14.) * (1. - smoothstep(.30, .62, x) * .85);
   return smoothstep(.006, -.006, max(max(low - h.y, h.y - low - w), max(.06 - x, x - .60))) * step(.2, h.z);
 }
 float throat(vec3 q) {

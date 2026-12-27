@@ -37,7 +37,12 @@ def place(q, x, y, out, low, mid, high):
             lay(step(np.abs(r - R), wide, wide * 0.8), low * 0.6 + mid * 0.25, 0.9)
             lay(step(np.abs(r - R + wide), 0.0022, 0.0014), high * 1.5, 0.7)
         eye = step(r, 0.075, 0.066)
-        lay(eye, high * 1.6 + colour(u['lines']) * 0.10)
+        lay(eye, high * 1.05 + colour(u['lines']) * 0.05)
+        # The eye is an iris of eight leaves, half shut.
+        leaf = np.abs(((a + 9.0 * r / 0.075 * 0.12) / np.pi * 4) % 1 - 0.5)
+        lay(eye * step(leaf, 0.455, 0.475), low + mid * 0.6, 0.85)
+        lay(eye * step(((a + 9.0 * r / 0.075 * 0.12) / np.pi * 4) % 1, 0.52, 0.50), high * 0.7, 0.55)
+        lay(step(r, 0.030, 0.027), high * 1.7 + colour(u['lines']) * 0.25)
     if kind == 'foundry':
         # Girders overhead, a stream of iron into the pit, two mouths of furnaces.
         for a, b, t, c in ((-0.30, 0.02, 0.030, 0.55), (0.62, -0.06, 0.022, 0.8)):
@@ -79,6 +84,7 @@ def place(q, x, y, out, low, mid, high):
         # Teeth of a cave, hanging and standing, in two depths.
         for depth, (n, long, pale) in enumerate(((17, 0.22, 0.62), (9, 0.40, 0.16))):
             c = low * (1 - pale) + high * pale
+            lay(shape([(-3, -2), (4, -2), (4, 0.0), *[(1.9 - 0.045 * i, rng.uniform(-0.012, 0.045) * (1 if i % 2 else 0.2)) for i in range(60)], (-3, -0.012)]), c, 0.92)
             for k in range(n):
                 a = -0.55 + 2.1 * (k + rng.uniform(0.2, 0.8)) / n
                 far = abs(a - 0.36)
