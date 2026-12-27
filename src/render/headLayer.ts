@@ -1,5 +1,5 @@
 import { HYDRO } from '../data/hydrogeology';
-import { MAP_H, MAP_W, TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import { MAP_H, MAP_W, TILE, Terrain, WORLD_H, WORLD_W } from '../engine/constants';
 import type { AquiferField } from '../engine/physics';
 import { Prng } from '../engine/prng';
 import type { Sim } from '../engine/sim';
@@ -96,6 +96,7 @@ export class HeadLayer {
   private scars: G | null = null;
   private lines: { thin: Path2D; heavy: Path2D; figures: { x: number; y: number; text: string }[] } | null = null;
   private at = -1;
+  private terrain: Uint8Array | null = null;
 
   private look(field: AquiferField, fog: FogMap | null): void {
     const { known, gone } = this;
@@ -123,6 +124,8 @@ export class HeadLayer {
 
   private drawLines(): void {
     const { known } = this, thin = new Path2D(), heavy = new Path2D(), figures: { x: number; y: number; text: string }[] = [];
+    // No figure on a rock: it would seem to float in front of the face.
+    const rock = (x: number, y: number): boolean => [-1, 0, 1].some((dx) => [0, 1].some((dy) => this.terrain?.[Math.floor(y + dy) * MAP_W + Math.floor(x + dx)] === Terrain.ROCK));
     let deepest = 0;
     for (const v of known) if (v > deepest) deepest = v;
     for (let level = INTERVAL; level < deepest; level += INTERVAL) {
@@ -131,9 +134,9 @@ export class HeadLayer {
         if (c.pts.length < 8) continue;
         trace(index ? heavy : thin, c);
         if (c.pts.length < (index ? 20 : level === INTERVAL ? 40 : Infinity)) continue;
-        // The figure stands where its line comes furthest north, but not on the edge of the map.
+        // The figure stands where its line comes furthest north, but neither on the edge of the map nor on a rock.
         let i = -1;
-        for (let j = 0; j < c.pts.length; j += 2) if (c.pts[j] > 2 && c.pts[j] < MAP_W - 2 && c.pts[j + 1] > 1.5 && (i < 0 || c.pts[j + 1] < c.pts[i + 1])) i = j;
+        for (let j = 0; j < c.pts.length; j += 2) if (c.pts[j] > 2 && c.pts[j] < MAP_W - 2 && c.pts[j + 1] > 1.5 && !rock(c.pts[j], c.pts[j + 1]) && (i < 0 || c.pts[j + 1] < c.pts[i + 1])) i = j;
         if (i >= 0) figures.push({ x: c.pts[i] * TILE, y: c.pts[i + 1] * TILE, text: `${HYDRO.rest - level} m` });
       }
     }
@@ -166,6 +169,7 @@ export class HeadLayer {
   read(sim: Sim, player: PlayerId, all: boolean, fall: Float32Array, broken: Float32Array): boolean {
     const { field } = sim.physics;
     if (!field) return false;
+    this.terrain = sim.layout.terrain;
     if (this.at < 0 || sim.tick >= this.at + EVERY) { this.at = sim.tick; this.look(field, all ? null : sim.fog[player]); }
     for (let k = 0; k < fall.length; k++) { fall[k] = Math.max(0, this.known[k]); broken[k] = this.gone[k]; }
     // Two tiles further than what is known, so that the stain fades below the veil and is not cut off beside it.
