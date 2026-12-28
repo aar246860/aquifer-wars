@@ -1,4 +1,5 @@
 import { useCallback, useState, type ReactElement } from 'react';
+import { NEXT, t } from '../../i18n';
 import type { Game } from '../../ui/game';
 import { clock } from '../../ui/report';
 import { DIFFICULTIES, type Difficulty } from '../../ui/setup';
@@ -13,10 +14,10 @@ interface Props { game: Game; view: CampaignView }
 function remembered(c: Choices): string[] {
   const { report, losses, relay, station, wells, anvil, dry, spared, signed } = c;
   return [
-    report === 'honest' ? '向議長如實上報' : report ? '只向議長報了水位' : '',
-    losses === undefined ? '' : losses === 0 ? '老周的工班一個沒少' : `老周的工班少了 ${losses} 人`, relay ? '用觀測車的天線喊停了車隊' : '',
-    station === 'saved' ? '四號站撤出來了' : station ? '四號站失聯' : '', wells === undefined ? '' : `點亮 ${wells} 口老井`, anvil === undefined ? '' : anvil ? '鐵砧號還了' : '鐵砧號沒有回來',
-    dry === undefined ? '' : dry ? '石橋鎮停水超過一分鐘' : '石橋鎮沒有斷水太久', spared === undefined ? '' : spared ? '放過了舊同僚的觀測車' : '擊毀了舊同僚的觀測車', signed ? '公告圖已重新簽署' : '',
+    report === 'honest' ? t('向議長如實上報') : report ? t('只向議長報了水位') : '',
+    losses === undefined ? '' : losses === 0 ? t('老周的工班一個沒少') : t('老周的工班少了 {0} 人', losses), relay ? t('用觀測車的天線喊停了車隊') : '',
+    station === 'saved' ? t('四號站撤出來了') : station ? t('四號站失聯') : '', wells === undefined ? '' : t('點亮 {0} 口老井', wells), anvil === undefined ? '' : anvil ? t('鐵砧號還了') : t('鐵砧號沒有回來'),
+    dry === undefined ? '' : dry ? t('石橋鎮停水超過一分鐘') : t('石橋鎮沒有斷水太久'), spared === undefined ? '' : spared ? t('放過了舊同僚的觀測車') : t('擊毀了舊同僚的觀測車'), signed ? t('公告圖已重新簽署') : '',
   ].filter(Boolean);
 }
 
@@ -26,7 +27,7 @@ function Select({ game, view }: Props): ReactElement {
   return (
     <div className="overlay menu">
       <div className="sheet wide" data-testid="campaign-menu">
-        <header className="setup-head"><h1>戰役</h1><p className="lead">{over ? '六關都已完成。每一關都可以重玩，從任何一關改寫紀錄。' : '你是林澈，解析議會的前線觀測官。'}</p></header>
+        <header className="setup-head"><h1>{t('戰役')}</h1><p className="lead">{over ? t('六關都已完成。每一關都可以重玩，從任何一關改寫紀錄。') : t('你是林澈，解析議會的前線觀測官。')}</p></header>
         <ol className="route">
           {MISSIONS.map(({ id, title, place, mission }, i) => {
             const won = progress.won.includes(id), open = !!mission && (i === 0 || progress.won.includes(MISSIONS[i - 1].id));
@@ -36,44 +37,44 @@ function Select({ game, view }: Props): ReactElement {
                 <div><b>{title}</b><span>{place}</span></div>
                 {open ? (
                   <div className="route-buttons">
-                    <button className={won ? 'secondary' : 'primary'} data-testid={`play-${id}`} onClick={() => game.openMission(id)}>{won ? '重玩' : '開始'}</button>
-                    {progress.turned.includes(id) && <button className="secondary" data-testid={`turn-${id}`} onClick={() => game.openMission(id, true)}>從反轉處開始</button>}
+                    <button className={won ? 'secondary' : 'primary'} data-testid={`play-${id}`} onClick={() => game.openMission(id)}>{won ? t('重玩') : t('開始')}</button>
+                    {progress.turned.includes(id) && <button className="secondary" data-testid={`turn-${id}`} onClick={() => game.openMission(id, true)}>{t('從反轉處開始')}</button>}
                   </div>
-                ) : <span className="route-shut">{mission ? '先完成前一關' : '尚未開放'}</span>}
+                ) : <span className="route-shut">{mission ? t('先完成前一關') : t('尚未開放')}</span>}
               </li>
             );
           })}
         </ol>
-        {facts.length > 0 && <p className="route-facts" data-testid="choices">紀錄：{facts.join('；')}。</p>}
+        {facts.length > 0 && <p className="route-facts" data-testid="choices">{t('紀錄：{0}。', facts.join(NEXT))}</p>}
         <fieldset className="choice">
-          <legend>戰役難度</legend>
+          <legend>{t('戰役難度')}</legend>
           <div className="options levels">
             {(Object.keys(DIFFICULTIES) as Difficulty[]).map((l) => (
               <label key={l} className="option" data-testid={`level-${l}`}>
                 <input type="radio" name="level" checked={progress.level === l} onChange={() => game.setCampaignLevel(l)} />
-                <span className="option-text"><b>{DIFFICULTIES[l].name}</b><span>{l === 'easy' ? '敵方人數較少，時限較寬' : '敵方滿編'}</span></span>
+                <span className="option-text"><b>{DIFFICULTIES[l].name}</b><span>{l === 'easy' ? t('敵方人數較少，時限較寬') : t('敵方滿編')}</span></span>
               </label>
             ))}
           </div>
         </fieldset>
-        <div className="actions"><button className="secondary" data-testid="campaign-back" onClick={() => game.leaveCampaign()}>回主選單</button></div>
+        <div className="actions"><button className="secondary" data-testid="campaign-back" onClick={() => game.leaveCampaign()}>{t('回主選單')}</button></div>
       </div>
     </div>
   );
 }
 
 function Briefing({ game, view }: Props): ReactElement {
-  const mission = view.mission!, { choices } = view.progress, [frames] = useState(() => mission.briefing(choices)), [ready, setReady] = useState(false), done = useCallback(() => setReady(true), []), title = `${mission.subtitle}　${mission.title}`;
-  if (!ready) return <div className="overlay room-overlay"><Talk game={game} title={title} frames={frames} end="看任務目標" onDone={done} /></div>;
+  const mission = view.mission!, { choices } = view.progress, [frames] = useState(() => mission.briefing(choices)), [ready, setReady] = useState(false), done = useCallback(() => setReady(true), []), title = t('{0}　{1}', mission.subtitle, mission.title);
+  if (!ready) return <div className="overlay room-overlay"><Talk game={game} title={title} frames={frames} end={t('看任務目標')} onDone={done} /></div>;
   return (
     <div className="overlay">
       <div className="sheet" data-testid="orders">
         <h2>{title}</h2>
-        <ul className="orders">{mission.orders(choices).map((o) => <li key={o.text}>{o.side && <em>次要</em>}{o.text}</li>)}</ul>
+        <ul className="orders">{mission.orders(choices).map((o) => <li key={o.text}>{o.side && <em>{t('次要')}</em>}{o.text}</li>)}</ul>
         <div className="actions">
-          <button className="primary" data-testid="launch" autoFocus onClick={() => game.launchMission()}>開始任務</button>
-          <button className="secondary" onClick={() => setReady(false)}>重看簡報</button>
-          <button className="secondary" onClick={() => game.openCampaign()}>回戰役選單</button>
+          <button className="primary" data-testid="launch" autoFocus onClick={() => game.launchMission()}>{t('開始任務')}</button>
+          <button className="secondary" onClick={() => setReady(false)}>{t('重看簡報')}</button>
+          <button className="secondary" onClick={() => game.openCampaign()}>{t('回戰役選單')}</button>
         </div>
       </div>
     </div>
@@ -85,12 +86,12 @@ function Lost({ game, view }: Props): ReactElement {
   return (
     <div className="overlay">
       <div className="sheet result lost" data-testid="mission-lost">
-        <h1>任務失敗</h1>
+        <h1>{t('任務失敗')}</h1>
         <p className="lead">{view.reason}</p>
         <div className="actions">
-          {view.turned && <button className="primary" data-testid="retry-turn" autoFocus onClick={() => game.openMission(id, true)}>從反轉處重來</button>}
-          <button className={view.turned ? 'secondary' : 'primary'} data-testid="retry" autoFocus={!view.turned} onClick={() => { game.openMission(id); game.launchMission(); }}>重來《{title}》</button>
-          <button className="secondary" onClick={() => game.openCampaign()}>回戰役選單</button>
+          {view.turned && <button className="primary" data-testid="retry-turn" autoFocus onClick={() => game.openMission(id, true)}>{t('從反轉處重來')}</button>}
+          <button className={view.turned ? 'secondary' : 'primary'} data-testid="retry" autoFocus={!view.turned} onClick={() => { game.openMission(id); game.launchMission(); }}>{t('重來《{0}》', title)}</button>
+          <button className="secondary" onClick={() => game.openCampaign()}>{t('回戰役選單')}</button>
         </div>
       </div>
     </div>
@@ -101,27 +102,27 @@ function Lost({ game, view }: Props): ReactElement {
 function Evening({ game, view }: Props): ReactElement {
   const { debrief, mission, goals } = view, [picked, setPicked] = useState<number | null>(null), [over, setOver] = useState(false), end = useCallback(() => setOver(true), []);
   if (!debrief || !mission) return <></>;
-  const title = `${mission.title}　戰後`;
+  const title = t('{0}　戰後', mission.title);
   if (picked === null && !over) {
     const answers = debrief.choices.length === 0 ? undefined : debrief.choices.map((c, i) => (
       <button key={c.id} className="secondary answer" data-testid={`answer-${c.id}`} onClick={() => { game.answerSpeaker(c.id); setPicked(i); }}>{c.label}</button>
     ));
-    return <div className="overlay room-overlay"><Talk key="evening" game={game} title={title} frames={debrief.frames} end="看結算" onDone={end} foot={answers} /></div>;
+    return <div className="overlay room-overlay"><Talk key="evening" game={game} title={title} frames={debrief.frames} end={t('看結算')} onDone={end} foot={answers} /></div>;
   }
   const choice = picked === null ? null : debrief.choices[picked], place = debrief.frames[debrief.frames.length - 1];
-  if (!over && choice) return <div className="overlay room-overlay"><Talk key="answer" game={game} title={title} frames={[{ ...place, lines: choice.lines }]} end="結束通話" onDone={end} /></div>;
+  if (!over && choice) return <div className="overlay room-overlay"><Talk key="answer" game={game} title={title} frames={[{ ...place, lines: choice.lines }]} end={t('結束通話')} onDone={end} /></div>;
   return (
     <div className="overlay">
       <div className="sheet result won" data-testid="mission-won">
         <h1>{mission.victory}</h1>
-        <p className="lead">歷時 {clock(Math.floor(game.sim.tick / 24))}。{remembered({ ...debrief.outcome, ...choice?.outcome }).join('；')}。</p>
+        <p className="lead">{t('歷時 {0}。{1}。', clock(Math.floor(game.sim.tick / 24)), remembered({ ...debrief.outcome, ...choice?.outcome }).join(NEXT))}</p>
         <ul className="orders tally">
-          {goals.filter((o) => !o.past).map((o) => <li key={o.id} className={o.state}><span>{o.side && <em>次要</em>}{o.text}</span><b>{o.state === 'done' ? '達成' : '未達成'}</b></li>)}
+          {goals.filter((o) => !o.past).map((o) => <li key={o.id} className={o.state}><span>{o.side && <em>{t('次要')}</em>}{o.text}</span><b>{o.state === 'done' ? t('達成') : t('未達成')}</b></li>)}
         </ul>
-        {debrief.debts.length > 0 && <section className="debts"><h2>未結事項</h2><ul data-testid="debts">{debrief.debts.map((t) => <li key={t}>{t}</li>)}</ul></section>}
+        {debrief.debts.length > 0 && <section className="debts"><h2>{t('未結事項')}</h2><ul data-testid="debts">{debrief.debts.map((d) => <li key={d}>{d}</li>)}</ul></section>}
         <div className="actions">
-          <button className="primary" data-testid="campaign-on" autoFocus onClick={() => game.openCampaign()}>回戰役選單</button>
-          <button className="secondary" onClick={() => game.openMission(mission.id)}>重玩本關</button>
+          <button className="primary" data-testid="campaign-on" autoFocus onClick={() => game.openCampaign()}>{t('回戰役選單')}</button>
+          <button className="secondary" onClick={() => game.openMission(mission.id)}>{t('重玩本關')}</button>
         </div>
       </div>
     </div>
@@ -141,10 +142,10 @@ export function CampaignPaused({ game }: { game: Game }): ReactElement {
   return (
     <div className="overlay">
       <div className="sheet small">
-        <h2>已暫停</h2>
-        <button className="primary" autoFocus onClick={() => game.togglePause()}>繼續任務</button>
-        <button className="secondary" data-testid="mission-again" onClick={() => game.restart()}>重來本關</button>
-        <button className="secondary danger" data-testid="mission-leave" onClick={() => game.openCampaign()}>離開任務</button>
+        <h2>{t('已暫停')}</h2>
+        <button className="primary" autoFocus onClick={() => game.togglePause()}>{t('繼續任務')}</button>
+        <button className="secondary" data-testid="mission-again" onClick={() => game.restart()}>{t('重來本關')}</button>
+        <button className="secondary danger" data-testid="mission-leave" onClick={() => game.openCampaign()}>{t('離開任務')}</button>
       </div>
     </div>
   );

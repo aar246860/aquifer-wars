@@ -2,14 +2,15 @@ import type { Act } from '../director';
 import { scene } from '../director';
 import { atLeast, atMost, type Storylet } from '../storylets';
 import { eos, lin, mist, zhou } from './voices';
+import { t } from '../../i18n';
 
 /** Every word of mission 2; printed in docs/NARRATIVE_BIBLE.md. */
-export const CACHES = [{ x: 24, y: 19, label: '校正站 1' }, { x: 33, y: 26, label: '校正站 2' }, { x: 44, y: 33, label: '校正站 3' }] as const;
-const STATION = { x: 9, y: 37, label: '四號站' };
+export const CACHES = [{ x: 24, y: 19, label: t('校正站 1') }, { x: 33, y: 26, label: t('校正站 2') }, { x: 44, y: 33, label: t('校正站 3') }] as const;
+const STATION = { x: 9, y: 37, label: t('四號站') };
 
 export const BRIEFING: readonly Act[] = [
   {
-    place: '議長席　07:20', only: { label: '第 1 關如實上報', when: (c) => c.report !== 'partial' },
+    place: t('議長席　07:20'), only: { label: '第 1 關如實上報', when: (c) => c.report !== 'partial' },
     lines: [
       eos('您的報告，我讀了兩遍。您願意用同樣的誠實，替我看一條走廊嗎？', undefined, 'command-ready-2'),
       lin('哪一條？'),
@@ -17,7 +18,7 @@ export const BRIEFING: readonly Act[] = [
     ],
   },
   {
-    place: '議長席　07:20', only: { label: '第 1 關只報水位', when: (c) => c.report === 'partial' },
+    place: t('議長席　07:20'), only: { label: '第 1 關只報水位', when: (c) => c.report === 'partial' },
     lines: [
       eos('北緣的數字很漂亮。你有沒有漏寫什麼？', undefined, 'command-ready-2'),
       lin('沒有。'),
@@ -25,7 +26,7 @@ export const BRIEFING: readonly Act[] = [
     ],
   },
   {
-    place: '斷層走廊', note: '公告圖：均質', marks: CACHES,
+    place: t('斷層走廊'), note: t('公告圖：均質'), marks: CACHES,
     lines: [
       lin('三座校正站堵在走廊上。守軍是代理機。誰派的？'),
       eos('沒有主人的機器，也需要一個名字嗎？'),
@@ -36,16 +37,16 @@ export const BRIEFING: readonly Act[] = [
     ],
   },
   {
-    place: '四號觀測站', note: '西緣，觀測員三名', marks: [STATION],
+    place: t('四號觀測站'), note: t('西緣，觀測員三名'), marks: [STATION],
     lines: [
       lin('四號站還在傳讀數。三年沒斷過。'),
       eos('三個人守一座沒人看的站，值得嗎？'),
       lin('我看。'),
     ],
   },
-  { place: '146.5　老周來訊', only: { label: '工班沒有人傷亡', when: (c) => !c.losses }, lines: [zhou('我的人沒少，所以多講一句。走廊中段，別抽水。')] },
+  { place: t('146.5　老周來訊'), only: { label: '工班沒有人傷亡', when: (c) => !c.losses }, lines: [zhou('我的人沒少，所以多講一句。走廊中段，別抽水。')] },
   {
-    place: '146.5　老周來訊', only: { label: '工班有人傷亡', when: (c) => !!c.losses },
+    place: t('146.5　老周來訊'), only: { label: '工班有人傷亡', when: (c) => !!c.losses },
     lines: [zhou('名單看了沒？'), lin('看了。{losses} 個。'), zhou('那我多講一句。走廊中段，別抽水。')],
   },
 ];
@@ -83,22 +84,22 @@ export const STORYLETS: readonly Storylet[] = [
 const saved = { label: '四號站撤出', when: (c: { station?: string }): boolean => c.station === 'saved' }, lost = { label: '四號站失聯', when: (c: { station?: string }): boolean => c.station !== 'saved' };
 export const EVENING: readonly Act[] = [
   {
-    place: '四號站的讀數　22:10', only: saved, marks: [STATION],
+    place: t('四號站的讀數　22:10'), only: saved, marks: [STATION],
     lines: [lin('三年的讀數，和公告圖沒有一處對得上。'), lin('還有，井號從六跳到八。'), zhou('我說過。這一帶沒人提七號。')],
   },
   {
-    place: '議長席來訊　22:30', only: saved,
+    place: t('議長席來訊　22:30'), only: saved,
     lines: [eos('撤站是抗命。你希望紀錄怎麼寫？'), lin('照實寫。那道命令早於敵軍出現。'), eos('時鐘不準，也要怪我嗎？')],
   },
   {
-    place: '授勳　22:10', only: lost,
+    place: t('授勳　22:10'), only: lost,
     lines: [eos('走廊提早打通。這枚勳章，你不喜歡嗎？'), lin('四號站的清單呢？'), eos('一頁還不夠嗎？'), lin('井號從六跳到八。少一個。')],
   },
-  { place: '146.5　老周來訊', only: lost, lines: [zhou('戴著勳章睡得著？四號站的備份，我有半份。'), lin('多少？'), zhou('先欠著，以後有你還的。')] },
+  { place: t('146.5　老周來訊'), only: lost, lines: [zhou('戴著勳章睡得著？四號站的備份，我有半份。'), lin('多少？'), zhou('先欠著，以後有你還的。')] },
 ];
 export const DEBTS = {
-  clock: '放棄四號站的命令，簽在敵軍出現之前。',
-  seven: '井號清單從六跳到八。',
-  town: '石橋鎮：老周九年前照一張均質的圖施工。',
-  signal: '無署名訊號報對了下陷時間，你沒有轉達。',
+  clock: t('放棄四號站的命令，簽在敵軍出現之前。'),
+  seven: t('井號清單從六跳到八。'),
+  town: t('石橋鎮：老周九年前照一張均質的圖施工。'),
+  signal: t('無署名訊號報對了下陷時間，你沒有轉達。'),
 } as const;

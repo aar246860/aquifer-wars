@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { MAP_H, MAP_W } from '../../engine/constants';
+import { english, t } from '../../i18n';
 import type { Game } from '../../ui/game';
 import { personOf, type Who } from '../cast';
 import type { Frame } from '../director';
@@ -30,10 +31,10 @@ function MapScreen({ game, frame }: { game: Game; frame: Frame }): ReactElement 
 function Record({ points, line }: NonNullable<Frame['record']>): ReactElement {
   const x = (i: number): number => 70 + (i * 340) / (points.length - 1), y = (v: number): number => 246 - v * 2.1;
   return (
-    <svg className="room-record" viewBox="0 0 512 300" role="img" aria-label={points.map((p) => `${p.label} ${p.value}`).join('，')}>
+    <svg className="room-record" viewBox="0 0 512 300" role="img" aria-label={points.map((p) => `${p.label} ${p.value}`).join(english ? ', ' : '，')}>
       <line x1="40" x2="472" y1={y(0)} y2={y(0)} className="axis" />
       <line x1="40" x2="472" y1={y(line)} y2={y(line)} className="limit" />
-      <text x="472" y={y(line) - 8} textAnchor="end" className="limit-text">紅線 {line}</text>
+      <text x="472" y={y(line) - 8} textAnchor="end" className="limit-text">{t('紅線 {0}', line)}</text>
       <polyline points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')} />
       {points.map((p, i) => <g key={p.label}><circle cx={x(i)} cy={y(p.value)} r="5" /><text x={x(i)} y={y(p.value) - 14} textAnchor="middle">{p.value}</text><text x={x(i)} y={y(0) + 20} textAnchor="middle" className="season">{p.label}</text></g>)}
     </svg>
@@ -92,7 +93,7 @@ export function Talk({ game, title, frames, end, onDone, foot }: TalkProps): Rea
   const air = (): { line: typeof line; age: number } => ({ line, age: (performance.now() - began.current) / 1000 });
   return (
     <div className="room" data-testid="talk" data-frame={at.frame} data-line={at.line}>
-      <header className="room-head"><h1>{title}</h1><span>{at.frame + 1}／{frames.length}</span></header>
+      <header className="room-head"><h1>{title}</h1><span>{t('{0}／{1}', at.frame + 1, frames.length)}</span></header>
       <MapScreen game={game} frame={frame} />
       <div className={screens.length > 4 ? 'room-screens many' : 'room-screens'}>
         {screens.map((who) => {
@@ -100,7 +101,7 @@ export function Talk({ game, title, frames, end, onDone, foot }: TalkProps): Rea
           return (
             <section key={who} className={`room-screen${on ? '' : ' dead'}`} style={{ borderColor: speaking ? c.light : undefined }} data-testid={`screen-${who}`} data-on={on}>
               <Face who={on ? who : null} known={known} air={air} hear={() => game.audio.hear()} />
-              <p>{on ? <><b>{c.callsign}</b><span>{c.title}</span></> : <span>{who === 'mist' ? '146.5 背景雜訊' : '未連線'}</span>}</p>
+              <p>{on ? <><b>{c.callsign}</b><span>{c.title}</span></> : <span>{who === 'mist' ? t('146.5 背景雜訊') : t('未連線')}</span>}</p>
             </section>
           );
         })}
@@ -112,8 +113,8 @@ export function Talk({ game, title, frames, end, onDone, foot }: TalkProps): Rea
       <div className="room-buttons">
         {ended ? foot : (
           <>
-            <button className="primary" data-testid="talk-next" autoFocus onClick={next}>{!typed ? '顯示整句' : last ? end : '下一句'}<kbd>空白鍵</kbd></button>
-            {!last && <button className="secondary" data-testid="talk-skip" onClick={skip}>跳過</button>}
+            <button className="primary" data-testid="talk-next" autoFocus onClick={next}>{!typed ? t('顯示整句') : last ? end : t('下一句')}<kbd>{t('空白鍵')}</kbd></button>
+            {!last && <button className="secondary" data-testid="talk-skip" onClick={skip}>{t('跳過')}</button>}
           </>
         )}
       </div>

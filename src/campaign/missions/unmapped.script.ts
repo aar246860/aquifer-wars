@@ -1,17 +1,18 @@
 import { scene, type Act } from '../director';
 import { atLeast, atMost, type Storylet } from '../storylets';
 import { lin, mist, zhou } from './voices';
+import { t } from '../../i18n';
 
 /** Every word of mission 3; printed in docs/NARRATIVE_BIBLE.md. */
 /** Four old wells, in the order in which the survivors of the drawing name them. */
 export const OLD_WELLS = [
-  { tx: 27, ty: 30, label: '老井 甲' }, { tx: 35, ty: 17, label: '老井 乙' }, { tx: 24, ty: 18, label: '老井 丙' }, { tx: 38, ty: 29, label: '老井 丁' },
+  { tx: 27, ty: 30, label: t('老井 甲') }, { tx: 35, ty: 17, label: t('老井 乙') }, { tx: 24, ty: 18, label: t('老井 丙') }, { tx: 38, ty: 29, label: t('老井 丁') },
 ] as const;
 const marks = (n: number) => OLD_WELLS.slice(0, n).map((w) => ({ x: w.tx + 1, y: w.ty, label: w.label }));
 
 export const BRIEFING: readonly Act[] = [
   {
-    place: '老周的營地　04:40',
+    place: t('老周的營地　04:40'),
     lines: [
       lin('井號從六跳到八。七號在哪裡？'),
       zhou('東岸。封井那年我還是學徒，只記得過了北橋。'),
@@ -19,11 +20,11 @@ export const BRIEFING: readonly Act[] = [
       zhou('看得出來。你沒穿制服。'),
     ],
   },
-  { place: '四號站的讀數', only: { label: '第 2 關四號站撤出', when: (c) => c.station !== 'lost' }, marks: marks(4), lines: [lin('四號站的紀錄標出四口老井。水頭全都比公告圖低。'), zhou('井口還埋著我們的燈。點得亮。')] },
-  { place: '半份備份', only: { label: '第 2 關四號站失聯', when: (c) => c.station === 'lost' }, marks: marks(2), lines: [zhou('半份備份，兩口老井。另外兩口，自己找。'), lin('當時如果分兵，圖就是完整的。'), zhou('說給自己聽就好。')] },
-  { place: '鐵砧號', only: { label: '工班沒有人傷亡', when: (c) => !c.losses }, lines: [zhou('鐵砧號借你。'), lin('多久？'), zhou('借的。要還。')] },
-  { place: '鐵砧號', only: { label: '工班有人傷亡', when: (c) => !!c.losses }, lines: [zhou('鐵砧號借你。以前是小陳開的。'), lin('我開慢一點。'), zhou('借的。要還。')] },
-  { place: '146.5　無署名', note: '背景雜訊', lines: [mist('過橋以後照座標走，八成不會錯。'), zhou('誰？'), lin('報對下陷時間的那個。這次我會轉達。')] },
+  { place: t('四號站的讀數'), only: { label: '第 2 關四號站撤出', when: (c) => c.station !== 'lost' }, marks: marks(4), lines: [lin('四號站的紀錄標出四口老井。水頭全都比公告圖低。'), zhou('井口還埋著我們的燈。點得亮。')] },
+  { place: t('半份備份'), only: { label: '第 2 關四號站失聯', when: (c) => c.station === 'lost' }, marks: marks(2), lines: [zhou('半份備份，兩口老井。另外兩口，自己找。'), lin('當時如果分兵，圖就是完整的。'), zhou('說給自己聽就好。')] },
+  { place: t('鐵砧號'), only: { label: '工班沒有人傷亡', when: (c) => !c.losses }, lines: [zhou('鐵砧號借你。'), lin('多久？'), zhou('借的。要還。')] },
+  { place: t('鐵砧號'), only: { label: '工班有人傷亡', when: (c) => !!c.losses }, lines: [zhou('鐵砧號借你。以前是小陳開的。'), lin('我開慢一點。'), zhou('借的。要還。')] },
+  { place: t('146.5　無署名'), note: t('背景雜訊'), lines: [mist('過橋以後照座標走，八成不會錯。'), zhou('誰？'), lin('報對下陷時間的那個。這次我會轉達。')] },
 ];
 
 export const SCENES = {
@@ -61,18 +62,18 @@ export const STORYLETS: readonly Storylet[] = [
 
 export const EVENING: readonly Act[] = [
   {
-    place: '行進中的車隊　02:15', note: '七號井封井文件',
+    place: t('行進中的車隊　02:15'), note: t('七號井封井文件'),
     lines: [zhou('井口壓著封井文件。簽名兩個。'), lin('艾歐斯。'), zhou('另一個被塗掉了。'), mist('塗掉的墨水比簽名晚 2 到 3 年。')],
   },
   {
-    place: '林澈的筆記　02:40', note: '延遲理論，Lagging Theory',
+    place: t('林澈的筆記　02:40'), note: t('延遲理論，Lagging Theory'),
     lines: [lin('抽水時，水頭晚一步才降；停抽了，它晚一步才止跌。'), lin('公告圖的公式沒有這一步。'), zhou('所以我們九年前量到的穩定，只是還沒到？'), lin('對。')],
   },
-  { place: '146.5　無署名', only: { label: '工班有人傷亡', when: (c) => !!c.losses }, lines: [mist('七號井封死那年，也少了 4 個人。沒有名單。'), zhou('我的有。')] },
-  { place: '東岸　03:10', lines: [lin('全線水頭都在晃。'), mist('接下來的水位，0 到 100。沒有更窄的了。')] },
+  { place: t('146.5　無署名'), only: { label: '工班有人傷亡', when: (c) => !!c.losses }, lines: [mist('七號井封死那年，也少了 4 個人。沒有名單。'), zhou('我的有。')] },
+  { place: t('東岸　03:10'), lines: [lin('全線水頭都在晃。'), mist('接下來的水位，0 到 100。沒有更窄的了。')] },
 ];
 export const DEBTS = {
-  eraser: '封井文件有兩個簽名，其中一個被塗掉。',
-  town: '石橋鎮的「穩定」，可能只是還沒反應完。',
-  surge: '七號井打開之後，整片含水層開始震盪。',
+  eraser: t('封井文件有兩個簽名，其中一個被塗掉。'),
+  town: t('石橋鎮的「穩定」，可能只是還沒反應完。'),
+  surge: t('七號井打開之後，整片含水層開始震盪。'),
 } as const;

@@ -3,6 +3,7 @@ import { Director, alive, within, type Mission } from '../src/campaign/director'
 import type { Choices } from '../src/campaign/progress';
 import type { Sim } from '../src/engine/sim';
 import type { Unit } from '../src/engine/types';
+import { t } from '../src/i18n';
 
 /** Players for missions 2 to 6: they give commands only, once a second, as a careful but slow human would. */
 export interface Course { d: Director; seconds: number; turnedAt: number; trace: string[]; spoken: string[] }
@@ -48,7 +49,7 @@ export function run(mission: Mission, level: Difficulty, plan: Plan, { choices =
     if (sim.tick % 240 === 0) trace.push(`${d.now.toFixed(0)}s ${d.phase} ours ${alive(sim, 0).map((u) => u.type[0]).join('')} foes ${alive(sim, 1).length} gauge ${d.play.gauge()?.value.toFixed(0) ?? '-'} left ${d.play.countdown()?.seconds ?? '-'} goals ${d.play.goals().map((g) => `${g.id}:${g.state[0]}${g.live ? `(${g.live})` : ''}`).join(' ')}`);
     sim.step();
     d.observe();
-    if (sim.winner !== null) d.lose('我方建築全數失守。');
+    if (sim.winner !== null) d.lose(t('我方建築全數失守。'));
     if (d.shot) d.skipShots();
     d.update(1 / 24);
     const now = d.radio.onAir;

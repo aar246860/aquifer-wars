@@ -1,9 +1,10 @@
+import { english } from '../i18n';
 import type { Line } from './cast';
 
-/** Seconds a line stays: time to read it. */
-export const secondsFor = (text: string): number => Math.max(2, Math.min(6, 1.1 + 0.14 * [...text].length));
+/** Seconds a line stays: time to read it. An English sentence takes about three letters for one Chinese character. */
+export const secondsFor = (text: string): number => Math.max(2, Math.min(6, 1.1 + (english ? 0.05 : 0.14) * [...text].length));
 /** Characters that appear per second, and thereby how long a mouth moves. */
-export const TYPING = 18;
+export const TYPING = english ? 48 : 18;
 
 /** Puts the figures of the moment into a line: `{lowest}` and the like. */
 export const filled = (text: string, facts: Readonly<Record<string, unknown>>): string => text.replace(/\{(\w+)\}/g, (all, k: string) => (k in facts ? String(facts[k]) : all));

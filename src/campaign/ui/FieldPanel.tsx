@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
+import { GAP, t } from '../../i18n';
 import type { Game } from '../../ui/game';
 import { CAST } from '../cast';
 import type { OnAir } from '../radio';
@@ -23,7 +24,7 @@ function RadioPanel({ game, shot }: { game: Game; shot: boolean }): ReactElement
         <h3 style={{ color: c.light }}>{c.name}<small>{c.callsign}</small></h3>
         <p data-testid="radio-text">{line.text}</p>
       </div>
-      {shot && <p className="radio-keys"><kbd>空白鍵</kbd>　下一句　<kbd>Esc</kbd>　跳過</p>}
+      {shot && <p className="radio-keys"><kbd>{t('空白鍵')}</kbd>{GAP}{t('下一句')}{GAP}<kbd>Esc</kbd>{GAP}{t('跳過')}</p>}
     </aside>
   );
 }
@@ -34,22 +35,22 @@ export function FieldPanel({ game, view }: { game: Game; view: CampaignView }): 
   return (
     <>
       {shot && <div className="letterbox" data-testid="shot" />}
-      <aside className={shot ? 'mission shot' : 'mission'} aria-label="任務目標" data-testid="mission">
+      <aside className={shot ? 'mission shot' : 'mission'} aria-label={t('任務目標')} data-testid="mission">
         <header>
           <h2>{mission?.title}</h2>
-          {countdown && !shot && <b className="mission-clock" data-testid="countdown">{countdown.label}　{Math.floor(countdown.seconds / 60)}:{String(countdown.seconds % 60).padStart(2, '0')}</b>}
+          {countdown && !shot && <b className="mission-clock" data-testid="countdown">{countdown.label}{GAP}{Math.floor(countdown.seconds / 60)}:{String(countdown.seconds % 60).padStart(2, '0')}</b>}
         </header>
         {gauge && (
           <div className={`gauge${gauge.grace !== null ? ' under' : ''}${gauge.reach ? ' reach' : ''}`} data-testid="gauge">
             <span>{gauge.label}</span><b>{Math.floor(gauge.value)}</b>
             <div className="gauge-track"><span style={{ width: `${(gauge.value / gauge.max) * 100}%` }} /><i style={{ left: `${(gauge.line / gauge.max) * 100}%` }} /></div>
-            <small>{gauge.grace !== null ? `低於紅線，再 ${Math.ceil(gauge.grace)} 秒就會壓密` : gauge.note ?? `紅線 ${gauge.line}`}</small>
+            <small>{gauge.grace !== null ? t('低於紅線，再 {0} 秒就會壓密', Math.ceil(gauge.grace)) : gauge.note ?? t('紅線 {0}', gauge.line)}</small>
           </div>
         )}
         {!shot && <ul>
           {goals.map((o) => (
             <li key={o.id} className={`${o.state}${o.side ? ' side' : ''}`} data-testid={`goal-${o.id}`} data-state={o.state}>
-              <span>{o.side && <em>次要</em>}{o.text}</span>{o.live && <b>{o.live}</b>}
+              <span>{o.side && <em>{t('次要')}</em>}{o.text}</span>{o.live && <b>{o.live}</b>}
             </li>
           ))}
         </ul>}

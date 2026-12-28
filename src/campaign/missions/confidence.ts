@@ -8,6 +8,7 @@ import { acts, alive, at, hunt, raise, squad, truce, within, type Beacon, type D
 import type { Choices } from '../progress';
 import { army, base, many, share, surveyCar, type Names } from './parts';
 import { BRIEFING, DEBTS, EVENING, SCENES, STORYLETS } from './confidence.script';
+import { t } from '../../i18n';
 
 /**
  * Mission 4. The core repairs itself as long as its model is sure of itself. The player's pump is the only thing it can be
@@ -36,11 +37,11 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
   const car = surveyCar(sim, names, 14, 12);
   probes.slice(0, 2).forEach((u) => sim.issue({ c: 'gather', player: 0, units: [u.id], target: [...sim.resources.values()].find((r) => r.extractor)!.id }));
   const town = raise(sim, 0, 'server', TOWN.tx, TOWN.ty);
-  names.set(town.id, { name: '石橋鎮', text: '九年前下陷過一次。' });
+  names.set(town.id, { name: t('石橋鎮'), text: t('九年前下陷過一次。') });
 
   const core = raise(sim, 1, 'orchestrator', CORE.tx, CORE.ty);
   Object.assign(core, { hp: force.hp, maxHp: force.hp });
-  names.set(core.id, { name: '權重核心', text: '模型信心高的時候會自我修復。' });
+  names.set(core.id, { name: t('權重核心'), text: t('模型信心高的時候會自我修復。') });
   const watch = squad(sim, 1, [...many(force.watch, 'blackbox'), ...many(force.guards, 'pinn')], core.tx - 3, core.ty - 1, Math.PI);
   sim.issue({ c: 'hold', player: 1, units: watch.map((u) => u.id) });
   sim.fog[0].reveal(core.x, core.y, 4);
@@ -64,7 +65,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
   const sendConvoy = (): void => {
     if (d.outcome !== 'running') return;
     convoy = squad(sim, 1, many(level === 'easy' ? 3 : 4, 'mesh'), BRIDGE.tx, BRIDGE.ty, Math.PI);
-    for (const u of convoy) names.set(u.id, { name: '老周的無人車', text: '觀測車靠近才喊得停。' });
+    for (const u of convoy) names.set(u.id, { name: t('老周的無人車'), text: t('觀測車靠近才喊得停。') });
     d.say(SCENES.convoy.lines, true);
   };
 
@@ -106,7 +107,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
     truce(sim, 1, left);
     if (choices.relay) {
       d.say(SCENES.joined.lines, true);
-      for (const u of left) { u.owner = 0; u.holdFire = false; u.orders = []; names.set(u.id, { name: '老周的無人車', text: '認得林澈的聲音。' }); }
+      for (const u of left) { u.owner = 0; u.holdFire = false; u.orders = []; names.set(u.id, { name: t('老周的無人車'), text: t('認得林澈的聲音。') }); }
     } else {
       d.say(SCENES.halted.lines, true);
       d.after(6, () => { for (const u of left) { sim.units.delete(u.id); names.delete(u.id); } });
@@ -120,8 +121,8 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
       d.enter('defence');
       if (fromTurn) { told = 2; switches = 1; } else d.say(SCENES.opening.lines);
     }
-    if (car.dead) { d.lose('基準觀測車損毀，讀數中斷。', SCENES.lostCar.lines); return; }
-    if (hall.dead) { d.lose('基地失守，抽水機也停了。', SCENES.lostBase.lines); return; }
+    if (car.dead) { d.lose(t('基準觀測車損毀，讀數中斷。'), SCENES.lostCar.lines); return; }
+    if (hall.dead) { d.lose(t('基地失守，抽水機也停了。'), SCENES.lostBase.lines); return; }
     if (core.dead) { d.say(SCENES.won.lines, true); d.win(); return; }
     model();
     stopConvoy();
@@ -137,25 +138,25 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
   return {
     sim, view: { x: at(14), y: at(11) }, storylets: STORYLETS, names, tick,
     goals(): Goal[] {
-      const won = d.outcome === 'won', main: Goal = { id: 'core', text: cut ? '核心停止修復，現在進攻' : '擊破權重核心', state: won ? 'done' : 'open', live: `${share(core)}%` };
-      const doubt: Goal = { id: 'doubt', text: `把模型信心壓到 ${LINE} 以下`, state: d.turned ? 'done' : 'open', live: `${Math.floor(confidence)}` };
-      if (!d.turned) return [doubt, main, { id: 'car', text: '基準觀測車不得損毀', state: 'open', live: `${share(car)}%` }];
-      const goals: Goal[] = [doubt, main, { id: 'town', side: true, text: `石橋鎮停水不超過 ${DRY} 秒`, state: dry > DRY ? 'failed' : won ? 'done' : 'open', live: `${Math.floor(dry)} 秒` }];
-      if (convoy.length > 0) goals.push({ id: 'convoy', side: true, text: '觀測車靠近無人車隊，喊停它們', state: convoyOver ? 'done' : won || convoy.every((u) => u.dead) ? 'failed' : 'open' });
+      const won = d.outcome === 'won', main: Goal = { id: 'core', text: cut ? t('核心停止修復，現在進攻') : t('擊破權重核心'), state: won ? 'done' : 'open', live: `${share(core)}%` };
+      const doubt: Goal = { id: 'doubt', text: t('把模型信心壓到 {0} 以下', LINE), state: d.turned ? 'done' : 'open', live: `${Math.floor(confidence)}` };
+      if (!d.turned) return [doubt, main, { id: 'car', text: t('基準觀測車不得損毀'), state: 'open', live: `${share(car)}%` }];
+      const goals: Goal[] = [doubt, main, { id: 'town', side: true, text: t('石橋鎮停水不超過 {0} 秒', DRY), state: dry > DRY ? 'failed' : won ? 'done' : 'open', live: t('{0} 秒', Math.floor(dry)) }];
+      if (convoy.length > 0) goals.push({ id: 'convoy', side: true, text: t('觀測車靠近無人車隊，喊停它們'), state: convoyOver ? 'done' : won || convoy.every((u) => u.dead) ? 'failed' : 'open' });
       return goals;
     },
     beacons(): Beacon[] {
-      const marks: Beacon[] = [{ x: core.x, y: core.y, r: 62, kind: 'strike', label: cut ? '權重核心　失準' : '權重核心　修復中' }];
-      if (d.turned) marks.push({ x: town.x, y: town.y, r: 60, kind: 'hold', label: cut ? '石橋鎮　停水' : '石橋鎮' });
+      const marks: Beacon[] = [{ x: core.x, y: core.y, r: 62, kind: 'strike', label: cut ? t('權重核心　失準') : t('權重核心　修復中') }];
+      if (d.turned) marks.push({ x: town.x, y: town.y, r: 60, kind: 'hold', label: cut ? t('石橋鎮　停水') : t('石橋鎮') });
       const lead = convoyOver ? undefined : convoy.find((u) => !u.dead);
-      if (lead) marks.push({ x: lead.x, y: lead.y, r: 60, kind: 'go', label: '無人車隊' });
+      if (lead) marks.push({ x: lead.x, y: lead.y, r: 60, kind: 'go', label: t('無人車隊') });
       return marks;
     },
     levers: () => [{
-      id: 'pump', label: on ? '抽水機：急停' : '抽水機：急抽', ready: true, run: toggle,
-      hint: switches === 0 ? '切換間隔忽長忽短，模型才猜不到' : since < RHYTHM.filter ? '太快會被當成雜訊' : `已 ${since.toFixed(0)} 秒，${familiar(since, met) ? '這個間隔它見過' : '它沒見過這個間隔'}`,
+      id: 'pump', label: on ? t('抽水機：急停') : t('抽水機：急抽'), ready: true, run: toggle,
+      hint: switches === 0 ? t('切換間隔忽長忽短，模型才猜不到') : since < RHYTHM.filter ? t('太快會被當成雜訊') : t('已 {0} 秒，{1}', since.toFixed(0), familiar(since, met) ? t('這個間隔它見過') : t('它沒見過這個間隔')),
     }],
-    gauge: () => ({ label: '模型信心', value: confidence, max: 100, line: LINE, reach: true, grace: null, note: cut ? '失準中，核心停止修復' : `低於 ${LINE} 才會失準` }),
+    gauge: () => ({ label: t('模型信心'), value: confidence, max: 100, line: LINE, reach: true, grace: null, note: cut ? t('失準中，核心停止修復') : t('低於 {0} 才會失準', LINE) }),
     countdown: () => null,
     facts: () => ({ confidence: Math.floor(confidence), repeats, sinceSwitch: since, coming, dry: Math.floor(dry), car: share(car), coreLeft: share(core) }),
     debrief(): Debrief {
@@ -166,7 +167,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
 }
 
 export const CONFIDENCE: Mission = {
-  id: 'confidence', title: '九成信心', subtitle: '第 4 關', map: 'river', victory: '核心停機了', briefing: (c) => acts(BRIEFING, c),
-  orders: () => [{ text: `用不規則的抽水，讓模型信心跌破 ${LINE}` }, { text: '趁失準擊破權重核心' }, { text: `石橋鎮停水不超過 ${DRY} 秒`, side: true }],
+  id: 'confidence', title: t('九成信心'), subtitle: t('第 4 關'), map: 'river', victory: t('核心停機了'), briefing: (c) => acts(BRIEFING, c),
+  orders: () => [{ text: t('用不規則的抽水，讓模型信心跌破 {0}', LINE) }, { text: t('趁失準擊破權重核心') }, { text: t('石橋鎮停水不超過 {0} 秒', DRY), side: true }],
   without: ['sanctum', 'axiom'], build,
 };

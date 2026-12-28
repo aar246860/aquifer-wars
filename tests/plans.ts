@@ -1,13 +1,14 @@
 import { alive, within } from '../src/campaign/director';
+import { t } from '../src/i18n';
 import type { Plan } from './campaignPlay';
 
 const fighters = (sim: Parameters<Plan>[1]) => alive(sim, 0).filter((u) => u.type !== 'probe' && u.type !== 'mirror' && u.type !== 'rover');
 
 /** Mission 2: straight on, or back for the post. */
 export const shield = (rescue: boolean, gather = 7): Plan => (d, sim, h) => {
-  const troops = fighters(sim), marks = d.play.beacons(), car = h.named(d, '基準觀測車'), hold = marks.find((b) => b.kind === 'hold'), go = marks.find((b) => b.kind === 'go'), next = [...sim.buildings.values()].find((b) => b.type === 'tokenCache');
+  const troops = fighters(sim), marks = d.play.beacons(), car = h.named(d, t('基準觀測車')), hold = marks.find((b) => b.kind === 'hold'), go = marks.find((b) => b.kind === 'go'), next = [...sim.buildings.values()].find((b) => b.type === 'tokenCache');
   h.pump(4); h.train(16);
-  const data = h.named(d, '資料車'), people = h.named(d, /^觀測員/);
+  const data = h.named(d, t('資料車')), people = h.named(d, new RegExp(`^${t('觀測員')} `));
   if (rescue && hold) { h.attack(troops, { x: hold.x + 90, y: hold.y + 60 }, 4); h.move(car, { x: 9 * 32, y: 14 * 32 }, 3); return; }
   if (rescue && go) { h.move([...data, ...people], go, 4); h.attack(troops, { x: go.x, y: go.y + 200 }, 6); return; }
   if (next && troops.length >= (d.turned ? gather + 2 : gather)) h.raze(troops, next.id); else if (d.turned) h.attack(troops, { x: 12 * 32, y: 14 * 32 }, 4);
@@ -16,7 +17,7 @@ export const shield = (rescue: boolean, gather = 7): Plan => (d, sim, h) => {
 
 /** Mission 3: the troops clear the way, the cars follow. `lamps`: how many old wells to light. */
 export const unmapped = (lamps: number, slow = false): Plan => (d, sim, h) => {
-  const troops = fighters(sim).filter((u) => u.type !== 'mesh'), rams = alive(sim, 0, 'mesh'), car = h.named(d, '基準觀測車')[0], lit = Number(d.play.goals().find((g) => g.id === 'wells')!.live![0]);
+  const troops = fighters(sim).filter((u) => u.type !== 'mesh'), rams = alive(sim, 0, 'mesh'), car = h.named(d, t('基準觀測車'))[0], lit = Number(d.play.goals().find((g) => g.id === 'wells')!.live![0]);
   if (!car) return;
   const go = (to: { x: number; y: number }, lead: number): void => {
     h.attack([...troops, ...rams], to, 3);
@@ -24,7 +25,7 @@ export const unmapped = (lamps: number, slow = false): Plan => (d, sim, h) => {
     if (clear) h.move([car], to, 1.5);
   };
   if (d.phase === 'march') {
-    const wells = d.play.beacons().filter((b) => b.kind === 'go'), route = ['老井 甲', '老井 丙', '老井 乙', '老井 丁'], next = route.map((n) => wells.find((w) => w.label === n || (w.label.startsWith('點燈') && within(car, w, 4)))).find((w) => w);
+    const wells = d.play.beacons().filter((b) => b.kind === 'go'), route = [t('老井 甲'), t('老井 丙'), t('老井 乙'), t('老井 丁')], next = route.map((n) => wells.find((w) => w.label === n || (w.label.startsWith(t('點燈 {0}', '').trim()) && within(car, w, 4)))).find((w) => w);
     go(lit < lamps && next ? next : d.play.beacons().find((b) => b.kind === 'strike')!, 3);
   } else if (d.phase === 'test') { h.attack(troops, { x: car.x - 60, y: car.y + 110 }, 4); h.move(rams, { x: car.x - 90, y: car.y + 40 }, 3); }
   else {
@@ -42,7 +43,7 @@ export const unmapped = (lamps: number, slow = false): Plan => (d, sim, h) => {
 export const confidence = (gaps: readonly number[], greet = true): Plan => {
   let last = 0, n = 0;
   return (d, sim, h) => {
-    const troops = fighters(sim), car = h.named(d, '基準觀測車'), core = d.play.beacons()[0], open = d.play.gauge()!.value < 45, vans = d.play.beacons().find((b) => b.kind === 'go');
+    const troops = fighters(sim), car = h.named(d, t('基準觀測車')), core = d.play.beacons()[0], open = d.play.gauge()!.value < 45, vans = d.play.beacons().find((b) => b.kind === 'go');
     h.pump(4); h.train(16);
     if (d.now - last >= gaps[n % gaps.length] - 0.01 && !(open && d.play.gauge()!.value < 38)) { d.play.levers!()[0].run(); last = d.now; n++; }
     h.move(car, vans && greet ? vans : { x: 13 * 32, y: 9 * 32 }, 5);
@@ -55,7 +56,7 @@ export const confidence = (gaps: readonly number[], greet = true): Plan => {
 
 /** Mission 5: `clever` holds fire and sends the pulse in time, the other one just shoots. */
 export const axioms = (clever: boolean): Plan => { let regroup = false; return (d, sim, h) => {
-  const troops = fighters(sim), car = h.named(d, '基準觀測車')[0], marks = d.play.beacons(), next = marks.find((b) => b.kind === 'strike'), exit = marks.find((b) => b.kind === 'go');
+  const troops = fighters(sim), car = h.named(d, t('基準觀測車'))[0], marks = d.play.beacons(), next = marks.find((b) => b.kind === 'strike'), exit = marks.find((b) => b.kind === 'go');
   if (!car) return;
   h.pump(4); h.train(16);
   if (exit) { h.move([car], exit, 2); h.attack(troops, { x: car.x, y: car.y - 60 }, 3); return; }
@@ -63,7 +64,7 @@ export const axioms = (clever: boolean): Plan => { let regroup = false; return (
   const home = { x: 50 * 32, y: 36 * 32 };
   if (troops.length < 7) { regroup = true; } else if (troops.length >= 10) regroup = false;
   if (regroup && d.phase === 'pulse') { h.move([car], home, 2); h.move(troops.filter((u) => !u.target), home, 4); return; }
-  const array = [...sim.buildings.values()].find((b) => b.owner === 1 && b.x === next.x)!, open = next.label.startsWith('護盾失效'), clock = Number(next.label.match(/\d+$/)![0]), foes = alive(sim, 1).filter((u) => within(u, next, 9) && sim.canSee(0, u) && u.type === 'theis');
+  const array = [...sim.buildings.values()].find((b) => b.owner === 1 && b.x === next.x)!, open = next.label.startsWith(t('護盾失效 {0}', '').trim()), clock = Number(next.label.match(/\d+$/)![0]), foes = alive(sim, 1).filter((u) => within(u, next, 9) && sim.canSee(0, u) && u.type === 'theis');
   if (open || !clever || d.phase === 'siege') h.raze(troops, array.id); else if (foes.length > 0) h.attack(troops, foes[0], 2); else h.attack(troops, { x: next.x + 100, y: next.y + 60 }, 3);
   h.move([car], troops.filter((u) => within(u, next, 9)).length >= 3 ? { x: next.x + 200, y: next.y + 130 } : { x: troops[0]?.x ?? car.x, y: (troops[0]?.y ?? car.y) + 40 }, 2);
   const lever = d.play.levers!()[0];
@@ -72,7 +73,7 @@ export const axioms = (clever: boolean): Plan => { let regroup = false; return (
 
 /** Mission 6: `core` false never casts; `shout` false tries to take the well by force. */
 export const unsteady = (core = true, shout = true): Plan => (d, sim, h) => {
-  const troops = fighters(sim), car = h.named(d, '基準觀測車')[0], marks = d.play.beacons();
+  const troops = fighters(sim), car = h.named(d, t('基準觀測車'))[0], marks = d.play.beacons();
   if (!car || !marks[0]) return;
   h.pump(4); h.train(14);
   if (d.phase === 'posts') {

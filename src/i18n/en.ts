@@ -425,7 +425,7 @@ export const EN = {
   '零度': 'Null',
   '首席架構師': 'Chief Architect',
   '黑盒代理機便宜又快，命中還能蒸餾資源；離開校正區久戰會幻覺失控。': 'Black-box agents are cheap and quick, and distill resources with each hit. Outside a calibration zone they end up hallucinating.',
-  '灰霧': 'The Grey Mist',
+  '灰霧': 'The Gray Mist',
   '加密訊號': 'Encrypted signal',
   '湧群一次孵化兩隻，傷害隨機；潛伏者潛地隱形伏擊。種子體突變成建築。': 'Swarms hatch in pairs and deal random damage. Ambushers strike unseen from underground. Seeds mutate into buildings.',
   '格數': 'Cells',

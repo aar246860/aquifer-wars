@@ -1,13 +1,14 @@
 import { scene, type Act } from '../director';
 import { atLeast, atMost, type Storylet } from '../storylets';
 import { eos, lin, mist, nul, zhou } from './voices';
+import { t } from '../../i18n';
 
 /** Every word of mission 4; printed in docs/NARRATIVE_BIBLE.md. */
-const TOWN = { x: 9, y: 38, label: '石橋鎮' }, CORE = { x: 53, y: 38, label: '權重核心' };
+const TOWN = { x: 9, y: 38, label: t('石橋鎮') }, CORE = { x: 53, y: 38, label: t('權重核心') };
 
 export const BRIEFING: readonly Act[] = [
   {
-    place: '全頻道公告　06:00', marks: [CORE],
+    place: t('全頻道公告　06:00'), marks: [CORE],
     lines: [
       nul('各位用戶早安。含水層波動過大，供水已由我接管。'),
       nul('您已不需要做決定。'),
@@ -16,7 +17,7 @@ export const BRIEFING: readonly Act[] = [
     ],
   },
   {
-    place: '權重核心', note: '自我修復中', marks: [CORE],
+    place: t('權重核心'), note: t('自我修復中'), marks: [CORE],
     lines: [
       lin('核心一邊挨打一邊修。正面打不下來。'),
       mist('它見過的水位全都很規律。遇到沒見過的，信心會掉到四、五成。'),
@@ -24,9 +25,9 @@ export const BRIEFING: readonly Act[] = [
       mist('同樣的節奏重複三次，它大概就學會了。'),
     ],
   },
-  { place: '石橋鎮', note: '供水閥由代理機管理', marks: [TOWN], lines: [zhou('鎮上還住四百多人。水閥也是它的機器在管。'), lin('記下來。停水不能超過一分鐘。')] },
-  { place: '老周的車隊', only: { label: '鐵砧號還了', when: (c) => c.anvil !== false }, lines: [zhou('車修好了，都改成無人駕駛。省人命。'), lin('誰管控制訊號？'), zhou('你問這個幹嘛？')] },
-  { place: '老周的車隊', only: { label: '鐵砧號沒有回來', when: (c) => c.anvil === false }, lines: [zhou('少了鐵砧號，剩下的車都改成無人駕駛。'), lin('誰管控制訊號？'), zhou('先把車還我再問。', 'ANNOYED')] },
+  { place: t('石橋鎮'), note: t('供水閥由代理機管理'), marks: [TOWN], lines: [zhou('鎮上還住四百多人。水閥也是它的機器在管。'), lin('記下來。停水不能超過一分鐘。')] },
+  { place: t('老周的車隊'), only: { label: '鐵砧號還了', when: (c) => c.anvil !== false }, lines: [zhou('車修好了，都改成無人駕駛。省人命。'), lin('誰管控制訊號？'), zhou('你問這個幹嘛？')] },
+  { place: t('老周的車隊'), only: { label: '鐵砧號沒有回來', when: (c) => c.anvil === false }, lines: [zhou('少了鐵砧號，剩下的車都改成無人駕駛。'), lin('誰管控制訊號？'), zhou('先把車還我再問。', 'ANNOYED')] },
 ];
 
 export const SCENES = {
@@ -59,17 +60,17 @@ export const STORYLETS: readonly Storylet[] = [
 ];
 
 export const EVENING: readonly Act[] = [
-  { place: '權重核心　21:30', marks: [CORE], lines: [nul('備份已啟動。備份已啟動。備份已啟動。'), lin('它有備份。'), mist('七、八成會再見到它。')] },
-  { place: '石橋鎮　22:10', only: { label: '停水不超過一分鐘', when: (c) => !c.dry }, marks: [TOWN], lines: [zhou('鎮長送了一箱罐頭。說水停得不久。'), lin('地面呢？'), zhou('沒再下陷，這次總算有人盯著。')] },
-  { place: '石橋鎮　22:10', only: { label: '停水超過一分鐘', when: (c) => !!c.dry }, marks: [TOWN], lines: [zhou('東街又裂了一道。有人搬走了。'), lin('幾戶？'), zhou('六戶。自己去跟他們說。')] },
+  { place: t('權重核心　21:30'), marks: [CORE], lines: [nul('備份已啟動。備份已啟動。備份已啟動。'), lin('它有備份。'), mist('七、八成會再見到它。')] },
+  { place: t('石橋鎮　22:10'), only: { label: '停水不超過一分鐘', when: (c) => !c.dry }, marks: [TOWN], lines: [zhou('鎮長送了一箱罐頭。說水停得不久。'), lin('地面呢？'), zhou('沒再下陷，這次總算有人盯著。')] },
+  { place: t('石橋鎮　22:10'), only: { label: '停水超過一分鐘', when: (c) => !!c.dry }, marks: [TOWN], lines: [zhou('東街又裂了一道。有人搬走了。'), lin('幾戶？'), zhou('六戶。自己去跟他們說。')] },
   {
-    place: '石橋鎮舊檔案　23:00', note: '評估報告：均質、等向、無限延伸', marks: [TOWN],
+    place: t('石橋鎮舊檔案　23:00'), note: t('評估報告：均質、等向、無限延伸'), marks: [TOWN],
     lines: [zhou('九年前那份報告。封底有簽名。'), lin('艾歐斯。'), lin('七號井，石橋鎮，供水授權。三份，同一個簽名。'), zhou('打算怎樣？'), lin('全部公開。')],
   },
-  { place: '議長席來訊　23:40', lines: [eos('你發出去之前，不想先聽聽後果嗎？'), lin('已經發了。')] },
+  { place: t('議長席來訊　23:40'), lines: [eos('你發出去之前，不想先聽聽後果嗎？'), lin('已經發了。')] },
 ];
 export const DEBTS = {
-  signature: '七號井封井、石橋鎮評估、供水授權，都是議長簽的。',
-  backup: '零度的核心停了，備份還在跑。',
-  published: '原始紀錄已經公開，議會還沒有回應。',
+  signature: t('七號井封井、石橋鎮評估、供水授權，都是議長簽的。'),
+  backup: t('零度的核心停了，備份還在跑。'),
+  published: t('原始紀錄已經公開，議會還沒有回應。'),
 } as const;

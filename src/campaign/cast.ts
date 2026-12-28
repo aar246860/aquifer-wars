@@ -1,6 +1,7 @@
 import type { BustId } from '../comms/bust/cast';
 import type { FactionId } from '../data';
 import type { CommsView, Mood } from '../comms/machine';
+import { t } from '../i18n';
 
 /** The five who speak in the campaign. They appear nowhere else. */
 export type Who = 'lin' | 'eos' | 'zhou' | 'mist' | 'null';
@@ -20,15 +21,15 @@ export interface Character {
 }
 
 export const CAST: Record<Who, Character> = {
-  lin: { name: '林澈', title: '觀測官 Vaelen', callsign: '基準一', faction: 'analyticals', face: { rank: 'line', subject: null }, bust: 'theis', light: '#5BF0E2' },
-  eos: { name: '艾歐斯', title: '議長 Eos', callsign: '議長席', faction: 'analyticals', face: { rank: 'command', subject: null }, bust: 'axiom', light: '#F2EFE9' },
-  zhou: { name: '老周', title: 'RIG COMMANDER Korr', callsign: '鐵砧', faction: 'numerics', face: { rank: 'command', subject: null }, bust: 'command', light: '#FF9A3C' },
-  mist: { name: '灰霧', title: '加密訊號', callsign: '無署名', faction: 'stochastics', face: null, bust: null, light: '#B79BE0' },
-  null: { name: '零度', title: '首席架構師 Null', callsign: 'NULL', faction: 'agents', face: { rank: 'command', subject: null }, bust: 'datalake', light: '#C6F26A' },
+  lin: { name: t('林澈'), title: t('觀測官 Vaelen'), callsign: t('基準一'), faction: 'analyticals', face: { rank: 'line', subject: null }, bust: 'theis', light: '#5BF0E2' },
+  eos: { name: t('艾歐斯'), title: t('議長 Eos'), callsign: t('議長席'), faction: 'analyticals', face: { rank: 'command', subject: null }, bust: 'axiom', light: '#F2EFE9' },
+  zhou: { name: t('老周'), title: t('RIG COMMANDER Korr'), callsign: t('鐵砧'), faction: 'numerics', face: { rank: 'command', subject: null }, bust: 'command', light: '#FF9A3C' },
+  mist: { name: t('灰霧'), title: t('加密訊號'), callsign: t('無署名'), faction: 'stochastics', face: null, bust: null, light: '#B79BE0' },
+  null: { name: t('零度'), title: t('首席架構師 Null'), callsign: 'NULL', faction: 'agents', face: { rank: 'command', subject: null }, bust: 'datalake', light: '#C6F26A' },
 };
 
 /** The voice of the fog, from the line on in which it gives its name. */
-export const NAMED: Pick<Character, 'name' | 'title' | 'callsign'> = { name: '沈知微', title: '觀測員', callsign: '沈知微' };
+export const NAMED: Pick<Character, 'name' | 'title' | 'callsign'> = { name: t('沈知微'), title: t('觀測員'), callsign: t('沈知微') };
 export const personOf = (who: Who, known: boolean): Character => (who === 'mist' && known ? { ...CAST.mist, ...NAMED } : CAST[who]);
 
 export interface Line {

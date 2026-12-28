@@ -1,22 +1,23 @@
 import type { Frame } from '../director';
 import type { Line } from '../cast';
 import { atLeast, atMost, type Storylet } from '../storylets';
+import { t, type Key } from '../../i18n';
 
 /**
  * Every word of mission 1. docs/NARRATIVE_BIBLE.md prints this file as a screenplay; a test compares the two.
  * In battle a line has at most 24 characters, in the briefing room 40.
  */
-const lin = (text: string, mood?: Line['mood'], voice?: string): Line => ({ who: 'lin', text, mood, voice });
-const eos = (text: string, mood?: Line['mood'], voice?: string): Line => ({ who: 'eos', text, mood, voice });
-const zhou = (text: string, mood?: Line['mood']): Line => ({ who: 'zhou', text, mood });
-const mist = (text: string): Line => ({ who: 'mist', text });
+const lin = (text: Key, mood?: Line['mood'], voice?: string): Line => ({ who: 'lin', text: t(text), mood, voice });
+const eos = (text: Key, mood?: Line['mood'], voice?: string): Line => ({ who: 'eos', text: t(text), mood, voice });
+const zhou = (text: Key, mood?: Line['mood']): Line => ({ who: 'zhou', text: t(text), mood });
+const mist = (text: Key): Line => ({ who: 'mist', text: t(text) });
 
 export const RED_LINE = 40;
 
 export const BRIEFING: readonly Frame[] = [
   {
-    place: '北緣井區　06:10', note: '議長席來訊',
-    marks: [{ x: 16, y: 26, label: '塔 1' }, { x: 26, y: 16, label: '塔 2' }, { x: 9, y: 34, label: '塔 3' }],
+    place: t('北緣井區　06:10'), note: t('議長席來訊'),
+    marks: [{ x: 16, y: 26, label: t('塔 1') }, { x: 26, y: 16, label: t('塔 2') }, { x: 9, y: 34, label: t('塔 3') }],
     lines: [
       eos('三座鑽塔，架在七號井旁邊。沒有申請，沒有署名。觀測官，你會怎麼稱呼這種事？', undefined, 'command-ready-2'),
       lin('盜採。', undefined, 'line-ready-1'),
@@ -24,8 +25,8 @@ export const BRIEFING: readonly Frame[] = [
     ],
   },
   {
-    place: '水位紀錄　近三季', note: '北緣井群平均 78',
-    record: { points: [{ label: '春', value: 94 }, { label: '夏', value: 89 }, { label: '秋', value: 78 }], line: RED_LINE },
+    place: t('水位紀錄　近三季'), note: t('北緣井群平均 78'),
+    record: { points: [{ label: t('春'), value: 94 }, { label: t('夏'), value: 89 }, { label: t('秋'), value: 78 }], line: RED_LINE },
     lines: [
       lin('上一季掉了十一。再掉，北緣的地會裂。'),
       eos('那麼你自己採水的時候，守的是哪一條線？'),
@@ -35,8 +36,8 @@ export const BRIEFING: readonly Frame[] = [
     ],
   },
   {
-    place: '攔截通訊　146.5', note: '未加密',
-    marks: [{ x: 54, y: 38, label: '鑽井營區' }],
+    place: t('攔截通訊　146.5'), note: t('未加密'),
+    marks: [{ x: 54, y: 38, label: t('鑽井營區') }],
     lines: [
       zhou('北緣的，聽好。塔別碰。要吵架來營區，我泡茶。', 'ATTACK'),
       eos('理虧的人，是不是都特別大聲？'),
@@ -44,8 +45,8 @@ export const BRIEFING: readonly Frame[] = [
     ],
   },
   {
-    place: '拆除令', note: '議長席簽發',
-    marks: [{ x: 16, y: 26, label: '塔 1' }, { x: 26, y: 16, label: '塔 2' }, { x: 9, y: 34, label: '塔 3' }],
+    place: t('拆除令'), note: t('議長席簽發'),
+    marks: [{ x: 16, y: 26, label: t('塔 1') }, { x: 26, y: 16, label: t('塔 2') }, { x: 9, y: 34, label: t('塔 3') }],
     lines: [
       eos('命令簽好了。你還缺什麼嗎？'),
       lin('不缺。三座塔，日落前拆完。', 'ATTACK'),
@@ -114,7 +115,7 @@ export const STORYLETS: readonly Storylet[] = [
 ];
 
 export const CAMP: Frame = {
-  place: '鑽井營區　19:40', note: '戰後', marks: [{ x: 54, y: 38, label: '鑽井營區' }],
+  place: t('鑽井營區　19:40'), note: t('戰後'), marks: [{ x: 54, y: 38, label: t('鑽井營區') }],
   lines: [
     zhou('七號井？你們的拆除令上寫七號？'),
     lin('寫了。'),
@@ -128,15 +129,15 @@ export const TOLL = {
   some: [zhou('今天少了 {losses} 個。名字我抄給你，你自己看。'), lin('給我。')],
   many: [zhou('少了 {losses} 個。茶沒了。', 'ANNOYED'), lin('名單給我。'), zhou('你沒資格拿。', 'ATTACK')],
 } satisfies Record<string, readonly Line[]>;
-export const QUESTION: Frame = { place: '議長席來訊　20:15', lines: [eos('觀測官，北緣可以結案了嗎？', undefined, 'command-ready-2')] };
+export const QUESTION: Frame = { place: t('議長席來訊　20:15'), lines: [eos('觀測官，北緣可以結案了嗎？', undefined, 'command-ready-2')] };
 export const ANSWERS = {
-  honest: { label: '如實上報：塔在回灌，通報被壓下', lines: [lin('不行。那三座塔在回灌，有人壓了通報。'), eos('三次都沒送到你手上，不覺得可惜嗎？'), lin('我沒說是三次。')] },
-  partial: { label: '只報水位，先自己查七號井', lines: [lin('水位穩了。其他的，我還在查。'), eos('那三份舊通報，值得你花時間嗎？'), lin('不值得。')] },
+  honest: { label: t('如實上報：塔在回灌，通報被壓下'), lines: [lin('不行。那三座塔在回灌，有人壓了通報。'), eos('三次都沒送到你手上，不覺得可惜嗎？'), lin('我沒說是三次。')] },
+  partial: { label: t('只報水位，先自己查七號井'), lines: [lin('水位穩了。其他的，我還在查。'), eos('那三份舊通報，值得你花時間嗎？'), lin('不值得。')] },
 } satisfies Record<string, { label: string; lines: readonly Line[] }>;
 export const DEBTS = {
-  well: '七號井：封閉三十年，卻寫在今天的拆除令上。',
-  date: '簽發日：比觀測報告早三天。',
-  reports: '三次通報：你沒提過次數，議長知道。',
-  signal: '無署名訊號：說公告圖少一條斷層。',
-  names: '工班名單：{losses} 人。',
+  well: t('七號井：封閉三十年，卻寫在今天的拆除令上。'),
+  date: t('簽發日：比觀測報告早三天。'),
+  reports: t('三次通報：你沒提過次數，議長知道。'),
+  signal: t('無署名訊號：說公告圖少一條斷層。'),
+  names: t('工班名單：{losses} 人。'),
 } as const;

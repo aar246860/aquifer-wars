@@ -23,7 +23,7 @@
       (function () {
         var q = new URLSearchParams(location.search), kept = null;
         try { kept = localStorage.getItem('aquifer_wars_lang_v1'); } catch (e) { /* refused */ }
-        if (q.has('campaign') || q.get('lang') === 'zh' || (q.get('lang') !== 'en' && kept !== 'en')) return;
+        if (q.get('lang') === 'zh' || (q.get('lang') !== 'en' && kept !== 'en')) return;
         document.documentElement.lang = 'en';
         document.querySelector('.boot').textContent = 'Building the strata...';
       })();

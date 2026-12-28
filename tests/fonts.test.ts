@@ -53,7 +53,7 @@ describe('typefaces', () => {
   it('have the names and headings in the serif', () => {
     const names = [...Object.values(UNITS), ...Object.values(BUILDINGS)].map((d) => d.name).join('') + Object.values(FACE).map((f) => f.who).join('');
     const heads = sources.flatMap((f) => [...spoken(f).matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/g)].map((m) => m[1])).join('');
-    const titles = files('src/campaign/missions').flatMap((f) => [...spoken(f).matchAll(/\b(?:title|victory): '([^']*)'/g)].map((m) => m[1])).join('');
+    const titles = files('src/campaign/missions').flatMap((f) => [...spoken(f).matchAll(/\b(?:title|victory): (?:t\()?'([^']*)'/g)].map((m) => m[1])).join('');
     expect(titles.length).toBeGreaterThan(20);
     expect(missing(`${names}${heads}${titles}第關戰後`, serif)).toBe('');
   });

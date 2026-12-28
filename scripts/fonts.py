@@ -35,7 +35,7 @@ def headings():
     """Whatever may stand in a heading: names of sides, units and buildings, titles of missions and lessons, and what the screens say in theirs."""
     named = read('src/data/*.ts', 'src/campaign/**/*.ts*', 'src/ui/tutorial.ts', 'src/ui/shell/faces.ts', 'src/ui/game.ts', 'src/render/worldRenderer.ts')
     screens = read('src/ui/**/*.ts*', 'src/campaign/ui/*.tsx', 'src/data/*.ts')
-    found = re.findall(r'''\b(?:name|title|who|victory)\s*[:=]\s*\{?(?:'([^']*)'|"([^"]*)"|`([^`]*)`)''', named)
+    found = re.findall(r'''\b(?:name|title|who|victory)\s*[:=]\s*\{?(?:t\()?(?:'([^']*)'|"([^"]*)"|`([^`]*)`)''', named)
     found += re.findall(r'<h[12][^>]*>(.*?)</h[12]>', screens, flags=re.S)
     found += re.findall(r'(?:TRIUMPH|HEADLINE|FACTION_NAME|SIDE)\b[^=\n]*=\s*([{\[].*?[}\]])', screens, flags=re.S)
     found += re.findall(r'className="plate[^"]*"[^\n]*?<b>([^\n]*?)</b>', screens)

@@ -1,14 +1,15 @@
 import { scene, type Act } from '../director';
 import { atLeast, atMost, type Storylet } from '../storylets';
 import { eos, lin, mist, zhou } from './voices';
+import { t } from '../../i18n';
 
 /** Every word of mission 5; printed in docs/NARRATIVE_BIBLE.md. */
-export const ARRAYS = [{ x: 40, y: 28, label: '均質' }, { x: 31, y: 22, label: '等向' }, { x: 20, y: 17, label: '無限延伸' }] as const;
-const TRUCKS = { x: 8, y: 38, label: '老周的卡車' };
+export const ARRAYS = [{ x: 40, y: 28, label: t('均質') }, { x: 31, y: 22, label: t('等向') }, { x: 20, y: 17, label: t('無限延伸') }] as const;
+const TRUCKS = { x: 8, y: 38, label: t('老周的卡車') };
 
 export const BRIEFING: readonly Act[] = [
   {
-    place: '除名公告　08:00',
+    place: t('除名公告　08:00'),
     lines: [
       eos('觀測官林澈，你還記得自己第一天背的是哪一條嗎？'),
       lin('均質、等向、無限延伸。'),
@@ -17,15 +18,15 @@ export const BRIEFING: readonly Act[] = [
     ],
   },
   {
-    place: '議會封鎖線', note: '護盾陣列三座', marks: ARRAYS,
+    place: t('議會封鎖線'), note: t('護盾陣列三座'), marks: ARRAYS,
     lines: [lin('三座陣列，用三條公理命名。護盾每輪回充一次。'), zhou('你們的人連圍牆都要取名字？'), lin('戰術手冊是我寫的，走法會被看穿。')],
   },
   {
-    place: '基準二', note: '第二陣列守備', marks: [ARRAYS[1]],
+    place: t('基準二'), note: t('第二陣列守備'), marks: [ARRAYS[1]],
     lines: [lin('第二陣列有一輛觀測車。韓序，呼號基準二。'), zhou('熟人？'), lin('同一期。帶我讀第一份水位的人。')],
   },
-  { place: '突圍路線', only: { label: '石橋鎮沒有斷水太久', when: (c) => !c.dry }, marks: [TRUCKS], lines: [zhou('卡車停在西南邊。鎮上來了八個人幫忙開。'), lin('兩口井，夠我撐到那裡。')] },
-  { place: '突圍路線', only: { label: '石橋鎮停水超過一分鐘', when: (c) => !!c.dry }, marks: [TRUCKS], lines: [zhou('卡車停在西南邊。鎮上沒人肯來，我自己開。'), lin('兩口井，夠我撐到那裡。')] },
+  { place: t('突圍路線'), only: { label: '石橋鎮沒有斷水太久', when: (c) => !c.dry }, marks: [TRUCKS], lines: [zhou('卡車停在西南邊。鎮上來了八個人幫忙開。'), lin('兩口井，夠我撐到那裡。')] },
+  { place: t('突圍路線'), only: { label: '石橋鎮停水超過一分鐘', when: (c) => !!c.dry }, marks: [TRUCKS], lines: [zhou('卡車停在西南邊。鎮上沒人肯來，我自己開。'), lin('兩口井，夠我撐到那裡。')] },
 ];
 
 export const SCENES = {
@@ -59,13 +60,13 @@ export const STORYLETS: readonly Storylet[] = [
 
 export const EVENING: readonly Act[] = [
   {
-    place: '卡車後座　23:20', note: '回灌通報，共三份',
+    place: t('卡車後座　23:20'), note: t('回灌通報，共三份'),
     lines: [zhou('三份通報，我都留了底。'), lin('這三份是原件。從議會檔案室帶出來的。'), lin('每一份，都有議長的收件章。'), zhou('收到了。三次。', 'ANNOYED')],
   },
-  { place: '拆除令', only: { label: '第 1 關如實上報', when: (c) => c.report !== 'partial' }, lines: [lin('拆除令簽在報告前三天。我當時就問過。'), eos('我當時沒有回答你，對嗎？')] },
-  { place: '拆除令', only: { label: '第 1 關只報水位', when: (c) => c.report === 'partial' }, lines: [lin('拆除令簽在報告前三天。我當時沒有問。'), eos('如果你問了，我會回答嗎？')] },
+  { place: t('拆除令'), only: { label: '第 1 關如實上報', when: (c) => c.report !== 'partial' }, lines: [lin('拆除令簽在報告前三天。我當時就問過。'), eos('我當時沒有回答你，對嗎？')] },
+  { place: t('拆除令'), only: { label: '第 1 關只報水位', when: (c) => c.report === 'partial' }, lines: [lin('拆除令簽在報告前三天。我當時沒有問。'), eos('如果你問了，我會回答嗎？')] },
   {
-    place: '議長席　23:50',
+    place: t('議長席　23:50'),
     lines: [
       eos('石橋鎮那年，每個人都在等我說一句「確定」。換作是你，會怎麼說？'),
       lin('不知道。'),
@@ -73,11 +74,11 @@ export const EVENING: readonly Act[] = [
       lin('會。'),
     ],
   },
-  { place: '146.5　基準二', only: { label: '放過了舊同僚的觀測車', when: (c) => c.spared !== false }, lines: [mist('有一輛觀測車停在封鎖線外。距離 2 到 3 公里，沒有開火。'), lin('韓序。'), lin('留頻道給他。')] },
-  { place: '基準二的位置', only: { label: '擊毀了舊同僚的觀測車', when: (c) => c.spared === false }, lines: [lin('基準二，韓序。第一份水位，是跟著他讀的。'), zhou('名字給我。記在一起。')] },
+  { place: t('146.5　基準二'), only: { label: '放過了舊同僚的觀測車', when: (c) => c.spared !== false }, lines: [mist('有一輛觀測車停在封鎖線外。距離 2 到 3 公里，沒有開火。'), lin('韓序。'), lin('留頻道給他。')] },
+  { place: t('基準二的位置'), only: { label: '擊毀了舊同僚的觀測車', when: (c) => c.spared === false }, lines: [lin('基準二，韓序。第一份水位，是跟著他讀的。'), zhou('名字給我。記在一起。')] },
 ];
 export const DEBTS = {
-  vacant: '議會的封鎖瓦解，各地的井沒有人管。',
-  pressure: '含水層水頭全線下降，還沒有觸底。',
-  names: '老周的名單還沒有地方可以刻。',
+  vacant: t('議會的封鎖瓦解，各地的井沒有人管。'),
+  pressure: t('含水層水頭全線下降，還沒有觸底。'),
+  names: t('老周的名單還沒有地方可以刻。'),
 } as const;

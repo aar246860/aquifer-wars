@@ -7,6 +7,7 @@ import { filled } from '../radio';
 import { alive, at, squad, within, type Beacon, type Choice, type Debrief, type Director, type Goal, type Mission, type Play } from '../director';
 import type { Fact } from '../storylets';
 import { ANSWERS, BRIEFING, CAMP, DEBTS, QUESTION, RED_LINE, SCENES, STORYLETS, TOLL } from './ideal.script';
+import { t } from '../../i18n';
 
 /**
  * Mission 1. The rigs that are to be pulled down hold the water up. Whichever falls first turns the mission round:
@@ -72,8 +73,8 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
   sim.fog[0].reveal(hall.x, hall.y, 13);
 
   const names = new Map<number, { name: string; text?: string }>([
-    [car.id, { name: '基準觀測車' }], [camp.id, { name: '鑽井營區', text: '老周工班的宿舍與廚房。' }],
-    ...rigs.map((r, i) => [r.id, { name: `鑽塔 ${i + 1}`, text: '管線通往地下。' }] as const),
+    [car.id, { name: t('基準觀測車') }], [camp.id, { name: t('鑽井營區'), text: t('老周工班的宿舍與廚房。') }],
+    ...rigs.map((r, i) => [r.id, { name: t('鑽塔 {0}', i + 1), text: t('管線通往地下。') }] as const),
   ]);
 
   let trained = false, below = 0, warned = false, shock = 0, left = HOLD, relay = 0, ceased = false, finale = 0;
@@ -132,7 +133,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
       for (const r of standing()) {
         r.owner = 0;
         sim.fog[0].ghosts.delete(r.id);
-        names.set(r.id, { name: `回灌塔 ${rigs.indexOf(r) + 1}`, text: `每名探針在塔旁協助加壓，至多 ${FLOW.hands} 名。` });
+        names.set(r.id, { name: t('回灌塔 {0}', rigs.indexOf(r) + 1), text: t('每名探針在塔旁協助加壓，至多 {0} 名。', FLOW.hands) });
       }
       for (const u of army()) { u.target = 0; if (u.orders[0]?.t === 'attack' || u.orders[0]?.t === 'amove') sim.issue({ c: 'stop', player: 0, units: [u.id] }); }
       sim.events.length = 0;
@@ -176,7 +177,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
     if (under && finale === 0) below += DT;
     if (under && !warned) { sim.events.push({ e: 'subside', x: home[2].x, y: home[2].y }); d.remark('crossed'); }
     warned = under;
-    if (below >= GRACE) d.lose(`水位低於 ${RED_LINE} 過久，北緣井群壓密。`, SCENES.lostWater);
+    if (below >= GRACE) d.lose(t('水位低於 {0} 過久，北緣井群壓密。', RED_LINE), SCENES.lostWater);
   };
 
   const listen = (): void => {
@@ -197,7 +198,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
     d.enter('finale');
     const relayed = relay >= RELAY, spot = standing()[0], from = { tx: Math.min(60, Math.floor(spot.x / TILE) + 9), ty: Math.floor(spot.y / TILE) + 1 };
     const anvil = squad(sim, 1, ['mesh'], from.tx, from.ty, Math.PI)[0];
-    names.set(anvil.id, { name: '鐵砧號' });
+    names.set(anvil.id, { name: t('鐵砧號') });
     Object.assign(anvil, { hp: 500, maxHp: 500, holdFire: true });
     sim.fog[0].reveal(anvil.x, anvil.y, 6);
     ceasefire();
@@ -225,7 +226,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
     if (now < probeCount) d.remark('probeDown');
     probeCount = now;
 
-    if (car.dead) { d.lose('基準觀測車損毀，讀數中斷。', SCENES.lostCar); return; }
+    if (car.dead) { d.lose(t('基準觀測車損毀，讀數中斷。'), SCENES.lostCar); return; }
     if (d.phase === 'restraint') {
       if (!trained && alive(sim, 0, 'theis').length >= 5) { trained = true; if (!fromTurn) d.say(SCENES.march); }
       const fallen = rigs.find((r) => r.dead);
@@ -244,7 +245,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
       crewLost += CREW;
       if (up.length > 0) d.say(SCENES.rigLost, true);
     }
-    if (up.length === 0) { d.lose('兩座回灌塔都倒了，水位無法回升。', SCENES.lostRigs); return; }
+    if (up.length === 0) { d.lose(t('兩座回灌塔都倒了，水位無法回升。'), SCENES.lostRigs); return; }
     if (left <= 0) end();
   };
 
@@ -256,29 +257,29 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
       if (!d.turned) {
         const n = alive(sim, 0, 'theis').length;
         return [
-          { id: 'troops', text: '集結 5 名 Theis 尖兵', state: trained ? 'done' : 'open', live: `${Math.min(5, n)}／5` },
-          { id: 'rigs', text: '拆除三座鑽塔', state: 'open', live: `${3 - up}／3` },
-          { id: 'line', text: `井群水位不得低於 ${RED_LINE}`, state: 'open', live: `${low}` },
+          { id: 'troops', text: t('集結 5 名 Theis 尖兵'), state: trained ? 'done' : 'open', live: t('{0}／5', Math.min(5, n)) },
+          { id: 'rigs', text: t('拆除三座鑽塔'), state: 'open', live: t('{0}／3', 3 - up) },
+          { id: 'line', text: t('井群水位不得低於 {0}', RED_LINE), state: 'open', live: `${low}` },
         ];
       }
       const held = finale > 0;
       return [
-        { id: 'order', text: '拆除三座鑽塔', state: 'failed', past: true },
-        { id: 'water', text: `停抽，讓水位守在 ${RED_LINE} 以上`, state: held ? 'done' : 'open', live: `${low}` },
-        { id: 'keep', text: '保住至少一座回灌塔，派探針到塔旁加壓', state: held ? 'done' : 'open', live: `塔 ${up}／2` },
-        { id: 'relay', side: true, text: '觀測車開到斷塔旁，代替天線喊停車隊', state: relay >= RELAY ? 'done' : held ? 'failed' : 'open', live: relay > 0 && relay < RELAY ? `${Math.ceil(RELAY - relay)} 秒` : undefined },
-        { id: 'spare', side: true, text: `工班傷亡不超過 ${SPARE} 人`, state: late() > SPARE ? 'failed' : held ? 'done' : 'open', live: `${late()} 人` },
+        { id: 'order', text: t('拆除三座鑽塔'), state: 'failed', past: true },
+        { id: 'water', text: t('停抽，讓水位守在 {0} 以上', RED_LINE), state: held ? 'done' : 'open', live: `${low}` },
+        { id: 'keep', text: t('保住至少一座回灌塔，派探針到塔旁加壓'), state: held ? 'done' : 'open', live: t('塔 {0}／2', up) },
+        { id: 'relay', side: true, text: t('觀測車開到斷塔旁，代替天線喊停車隊'), state: relay >= RELAY ? 'done' : held ? 'failed' : 'open', live: relay > 0 && relay < RELAY ? t('{0} 秒', Math.ceil(RELAY - relay)) : undefined },
+        { id: 'spare', side: true, text: t('工班傷亡不超過 {0} 人', SPARE), state: late() > SPARE ? 'failed' : held ? 'done' : 'open', live: t('{0} 人', late()) },
       ];
     },
     beacons(): Beacon[] {
       if (d.phase === 'restraint') return trained ? standing().map((r) => ({ x: r.x, y: r.y, r: 46, kind: 'strike', label: names.get(r.id)!.name })) : [];
       if (d.phase !== 'rescue') return [];
-      const marks: Beacon[] = standing().map((r) => ({ x: r.x, y: r.y, r: REACH * TILE + 22, kind: 'hold', label: `加壓 ${hands(r)}／${FLOW.hands}` }));
-      if (wreck && !ceased) marks.push({ x: wreck.x, y: wreck.y, r: 3 * TILE, kind: 'go', label: '斷塔天線' });
+      const marks: Beacon[] = standing().map((r) => ({ x: r.x, y: r.y, r: REACH * TILE + 22, kind: 'hold', label: t('加壓 {0}／{1}', hands(r), FLOW.hands) }));
+      if (wreck && !ceased) marks.push({ x: wreck.x, y: wreck.y, r: 3 * TILE, kind: 'go', label: t('斷塔天線') });
       return marks;
     },
-    gauge: () => ({ label: '井群最低水位', value: lowest(), max: 100, line: RED_LINE, grace: lowest() < RED_LINE ? Math.max(0, GRACE - below) : null }),
-    countdown: () => (d.phase === 'rescue' ? { label: '備援管接通', seconds: Math.max(0, Math.ceil(left)) } : null),
+    gauge: () => ({ label: t('井群最低水位'), value: lowest(), max: 100, line: RED_LINE, grace: lowest() < RED_LINE ? Math.max(0, GRACE - below) : null }),
+    countdown: () => (d.phase === 'rescue' ? { label: t('備援管接通'), seconds: Math.max(0, Math.ceil(left)) } : null),
     facts(): Record<string, Fact> {
       const low = Math.floor(lowest());
       return {
@@ -289,7 +290,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
     debrief(): Debrief {
       const n = losses(), facts = { losses: n }, toll = n === 0 ? TOLL.none : n <= TOLERATED ? TOLL.some : TOLL.many;
       return {
-        frames: [CAMP, { place: '鑽井營區　19:50', marks: CAMP.marks, lines: toll.map((l) => ({ ...l, text: filled(l.text, facts) })) }, QUESTION],
+        frames: [CAMP, { place: t('鑽井營區　19:50'), marks: CAMP.marks, lines: toll.map((l) => ({ ...l, text: filled(l.text, facts) })) }, QUESTION],
         choices: (['honest', 'partial'] as const).map((id): Choice => ({ id, ...ANSWERS[id], outcome: { report: id } })),
         debts: [DEBTS.well, DEBTS.date, DEBTS.reports, DEBTS.signal, ...(n > 0 ? [filled(DEBTS.names, facts)] : [])],
         outcome: { losses: n, relay: relay >= RELAY, rigs: standing().length },
@@ -299,7 +300,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean): Play {
 }
 
 export const IDEAL: Mission = {
-  id: 'ideal', title: '理想邊界', subtitle: '第 1 關', map: 'standard', victory: '北緣守住了', briefing: () => BRIEFING,
-  orders: () => [{ text: '集結 5 名 Theis 尖兵' }, { text: '拆除三座鑽塔' }, { text: `井群水位不得低於 ${RED_LINE}，累計超過 ${GRACE} 秒即失敗` }, { text: '基準觀測車不得損毀' }],
+  id: 'ideal', title: t('理想邊界'), subtitle: t('第 1 關'), map: 'standard', victory: t('北緣守住了'), briefing: () => BRIEFING,
+  orders: () => [{ text: t('集結 5 名 Theis 尖兵') }, { text: t('拆除三座鑽塔') }, { text: t('井群水位不得低於 {0}，累計超過 {1} 秒即失敗', RED_LINE, GRACE) }, { text: t('基準觀測車不得損毀') }],
   without: ['sanctum', 'axiom'], build,
 };

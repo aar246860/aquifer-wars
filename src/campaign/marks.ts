@@ -1,4 +1,5 @@
 import { TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import { english } from '../i18n';
 import { cased } from '../render/groundFx';
 import { WORDS } from '../render/lettering';
 import type { Beacon, Director } from './director';
@@ -7,10 +8,11 @@ const INK = { strike: '#FF8A4A', hold: '#5BF0E2', go: '#FFE27A' } as const;
 type G = CanvasRenderingContext2D;
 interface Look { camX: number; camY: number; w: number; h: number; scale: number }
 
-function label(g: G, text: string, x: number, y: number, color: string): void {
+/** `view`: a plate at the edge of the view stays inside it, however long its words are. */
+function label(g: G, text: string, at: number, y: number, color: string, view?: Look): void {
   g.font = `700 13px ${WORDS}`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  const w = g.measureText(text).width + 14;
+  const w = g.measureText(text).width + 14, x = view ? Math.max(view.camX + w / 2 + 4, Math.min(view.camX + view.w - w / 2 - 4, at)) : at;
   g.globalAlpha = 0.86; g.fillStyle = '#12171B'; g.fillRect(x - w / 2, y - 10, w, 20);
   g.globalAlpha = 1; g.fillStyle = color; g.fillRect(x - w / 2, y - 10, 3, 20); g.fillText(text, x + 1.5, y + 0.5);
 }
@@ -56,14 +58,14 @@ export function drawMarks(g: G, d: Director, look: Look, now: number, calm: bool
     }
     const x = Math.max(camX + 60, Math.min(camX + w - 60, b.x)), y = Math.max(camY + 40, Math.min(camY + h - 40, b.y)), a = Math.atan2(b.y - y, b.x - x), arrow = new Path2D();
     // Two that lie the same way would write over each other: the first one speaks for both.
-    if (edge.some((e) => Math.abs(e.x - x) < 100 && Math.abs(e.y - y) < 24)) continue;
+    if (edge.some((e) => Math.abs(e.x - x) < (english ? 140 : 100) && Math.abs(e.y - y) < 24)) continue;
     edge.push({ x, y });
     arrow.moveTo(x + 26 * Math.cos(a), y + 26 * Math.sin(a));
     arrow.lineTo(x + 12 * Math.cos(a + 0.7), y + 12 * Math.sin(a + 0.7));
     arrow.lineTo(x + 12 * Math.cos(a - 0.7), y + 12 * Math.sin(a - 0.7));
     arrow.closePath();
     g.globalAlpha = 1; g.fillStyle = color; g.fill(arrow);
-    label(g, b.label, x - 22 * Math.cos(a), y - 22 * Math.sin(a), color);
+    label(g, b.label, x - 22 * Math.cos(a), y - 22 * Math.sin(a), color, look);
   }
   // Those who have a name of their own wear it. Of many who share one, only as many as there is room for: every plate stays legible.
   const named = [...d.play.names].flatMap(([id, { name }]) => { const u = d.sim.units.get(id); return u && d.sim.canSee(0, u) ? [{ u, name }] : []; });

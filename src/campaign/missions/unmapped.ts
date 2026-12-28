@@ -7,6 +7,7 @@ import { acts, alive, at, hunt, raise, squad, within, type Beacon, type Debrief,
 import type { Choices } from '../progress';
 import { army, many, share, surveyCar, type Names } from './parts';
 import { BRIEFING, DEBTS, EVENING, OLD_WELLS, SCENES, STORYLETS } from './unmapped.script';
+import { t } from '../../i18n';
 
 /**
  * Mission 3. No base, a borrowed vehicle and four old wells on the way to one that no drawing shows. When it is opened,
@@ -26,23 +27,23 @@ const FORCE: Record<Difficulty, { packs: readonly number[]; first: number; more:
   easy: { packs: [3, 4, 4, 3, 4], first: 4, more: 1, every: 18 },
   standard: { packs: [4, 6, 6, 4, 6], first: 6, more: 1, every: 15 },
 };
-const WAY = ['東方', '東南', '南方', '西南', '西方', '西北', '北方', '東北'] as const;
+const WAY = [t('東方'), t('東南'), t('南方'), t('西南'), t('西方'), t('西北'), t('北方'), t('東北')] as const;
 
 function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choices): Play {
   const sim = new Sim({ seed: 73, map: 'river', factions: ['analyticals', 'stochastics'], empty: true }), force = FORCE[level], names: Names = new Map();
   Object.assign(sim.players[0], { data: 0, compute: 0 });
   const camp = raise(sim, 0, 'server', CAMP.tx, CAMP.ty), shed = raise(sim, 0, 'server', CAMP.tx + 1, CAMP.ty + 4);
-  for (const b of [camp, shed]) names.set(b.id, { name: '老周的營地', text: '車隊在這裡等。' });
+  for (const b of [camp, shed]) names.set(b.id, { name: t('老周的營地'), text: t('車隊在這裡等。') });
   const [sx, sy] = fromTurn ? [SEVEN.tx - 2, SEVEN.ty + 3] : [CAMP.tx + 6, CAMP.ty];
   squad(sim, 0, many(fromTurn ? 7 : 5, 'theis'), sx, sy);
   if (fromTurn) squad(sim, 0, many(3, 'upwind'), sx - 3, sy);
   const car = surveyCar(sim, names, sx - 2, sy + 1), anvil = squad(sim, 0, ['mesh'], sx + 2, sy + 1)[0];
   Object.assign(car, { hp: 320, maxHp: 320, shield: 180, maxShield: 180 });
   Object.assign(anvil, { hp: 420, maxHp: 420 });
-  names.set(anvil.id, { name: '鐵砧號', text: '借的。要還。' });
+  names.set(anvil.id, { name: t('鐵砧號'), text: t('借的。要還。') });
 
   const hive = raise(sim, 1, 'prior', HIVE.tx, HIVE.ty);
-  names.set(hive.id, { name: '母巢' });
+  names.set(hive.id, { name: t('母巢') });
   const nests: readonly [number, number][] = [[24, 21], [36, 20], [40, 27], [30, 31], [52, 10]];
   const asleep = nests.flatMap(([x, y], i) => (fromTurn && i === 4 ? [] : squad(sim, 1, [...many(force.packs[i], 'swarm'), ...(i === 2 ? ['lurker' as UnitType] : [])], x, y, Math.PI)));
   sim.issue({ c: 'hold', player: 1, units: asleep.map((u) => u.id) });
@@ -108,7 +109,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
     if (now < foes) d.remark('swarmDown');
     foes = now;
     if (hadAnvil && anvil.dead) { hadAnvil = false; d.remark('anvilDown'); }
-    if (car.dead) { d.lose('基準觀測車損毀，讀數沒有送出去。', SCENES.lostCar.lines); return; }
+    if (car.dead) { d.lose(t('基準觀測車損毀，讀數沒有送出去。'), SCENES.lostCar.lines); return; }
     if (d.phase === 'march') { march(); return; }
     if (d.phase === 'test') { measure(); return; }
     if (d.inPhase >= next && waves < 9) { next = d.inPhase + force.every; wave(); }
@@ -127,24 +128,24 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
   return {
     sim, view: { x: at(sx), y: at(sy) }, storylets: STORYLETS, names, tick,
     goals(): Goal[] {
-      const over = d.outcome === 'won', wellsGoal: Goal = { id: 'wells', side: true, text: '點亮老井，每口換一支增援', state: lit === 4 ? 'done' : d.turned ? 'failed' : 'open', live: `${lit}／4` };
-      const back: Goal = { id: 'anvil', side: true, text: '鐵砧號要還', state: anvil.dead ? 'failed' : over ? (returned() ? 'done' : 'failed') : 'open', live: anvil.dead ? undefined : `${share(anvil)}%` };
-      if (!d.turned) return [{ id: 'seven', text: d.phase === 'test' ? '守住七號井，等讀數' : '觀測車開到七號井', state: 'open' }, wellsGoal, back];
+      const over = d.outcome === 'won', wellsGoal: Goal = { id: 'wells', side: true, text: t('點亮老井，每口換一支增援'), state: lit === 4 ? 'done' : d.turned ? 'failed' : 'open', live: t('{0}／4', lit) };
+      const back: Goal = { id: 'anvil', side: true, text: t('鐵砧號要還'), state: anvil.dead ? 'failed' : over ? (returned() ? 'done' : 'failed') : 'open', live: anvil.dead ? undefined : `${share(anvil)}%` };
+      if (!d.turned) return [{ id: 'seven', text: d.phase === 'test' ? t('守住七號井，等讀數') : t('觀測車開到七號井'), state: 'open' }, wellsGoal, back];
       return [
-        { id: 'seven', text: '開啟七號井', state: 'done' },
-        { id: 'home', text: d.phase === 'board' ? '守住營地，等車隊發動' : '觀測車撤回西岸營地', state: over ? 'done' : 'open', live: `${share(car)}%` },
+        { id: 'seven', text: t('開啟七號井'), state: 'done' },
+        { id: 'home', text: d.phase === 'board' ? t('守住營地，等車隊發動') : t('觀測車撤回西岸營地'), state: over ? 'done' : 'open', live: `${share(car)}%` },
         wellsGoal, back,
       ];
     },
     beacons(): Beacon[] {
       if (d.phase === 'march') {
-        return [...unlit().map((w): Beacon => ({ x: w.x, y: w.y, r: REACH * TILE, kind: 'go', label: w.for > 0 ? `點燈 ${Math.ceil(LIGHT - w.for)}` : w.label })), { x: seven.x, y: seven.y, r: REACH * TILE, kind: 'strike', label: '七號井（推測）' }];
+        return [...unlit().map((w): Beacon => ({ x: w.x, y: w.y, r: REACH * TILE, kind: 'go', label: w.for > 0 ? t('點燈 {0}', Math.ceil(LIGHT - w.for)) : w.label })), { x: seven.x, y: seven.y, r: REACH * TILE, kind: 'strike', label: t('七號井（推測）') }];
       }
-      if (d.phase === 'test') return [{ x: seven.x, y: seven.y, r: 6 * TILE, kind: 'hold', label: '七號井' }];
-      return [{ x: camp.x, y: camp.y, r: (d.phase === 'board' ? 9 : 5) * TILE, kind: d.phase === 'board' ? 'hold' : 'go', label: '老周的營地' }];
+      if (d.phase === 'test') return [{ x: seven.x, y: seven.y, r: 6 * TILE, kind: 'hold', label: t('七號井') }];
+      return [{ x: camp.x, y: camp.y, r: (d.phase === 'board' ? 9 : 5) * TILE, kind: d.phase === 'board' ? 'hold' : 'go', label: t('老周的營地') }];
     },
-    gauge: () => (d.phase === 'test' && test > TEST.open ? { label: '七號井水位', value: head, max: 100, line: 40, grace: null, note: test < TEST.open + TEST.pump ? '試抽中' : test < TEST.open + TEST.pump + TEST.lag ? '已停抽' : '回升' } : null),
-    countdown: () => (d.phase === 'board' ? { label: '車隊發動', seconds: Math.max(0, Math.ceil(BOARD - boarding)) } : null),
+    gauge: () => (d.phase === 'test' && test > TEST.open ? { label: t('七號井水位'), value: head, max: 100, line: 40, grace: null, note: test < TEST.open + TEST.pump ? t('試抽中') : test < TEST.open + TEST.pump + TEST.lag ? t('已停抽') : t('回升') } : null),
+    countdown: () => (d.phase === 'board' ? { label: t('車隊發動'), seconds: Math.max(0, Math.ceil(BOARD - boarding)) } : null),
     facts: () => {
       const t = target(), dx = (t.x - car.x) / TILE, dy = (t.y - car.y) / TILE, far = Math.hypot(dx, dy), last = READ[Math.max(0, lit - 1)];
       return {
@@ -160,7 +161,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
 }
 
 export const UNMAPPED: Mission = {
-  id: 'unmapped', title: '未繪製的地下', subtitle: '第 3 關', map: 'river', victory: '七號井打開了', briefing: (c) => acts(BRIEFING, c),
-  orders: () => [{ text: '帶基準觀測車抵達七號井' }, { text: '帶著讀數撤回西岸' }, { text: '點亮沿路四口老井，每口換一支增援', side: true }, { text: '鐵砧號要還', side: true }],
+  id: 'unmapped', title: t('未繪製的地下'), subtitle: t('第 3 關'), map: 'river', victory: t('七號井打開了'), briefing: (c) => acts(BRIEFING, c),
+  orders: () => [{ text: t('帶基準觀測車抵達七號井') }, { text: t('帶著讀數撤回西岸') }, { text: t('點亮沿路四口老井，每口換一支增援'), side: true }, { text: t('鐵砧號要還'), side: true }],
   without: ['sanctum'], build,
 };

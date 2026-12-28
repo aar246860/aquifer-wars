@@ -3,6 +3,7 @@ import { TILE } from '../../engine/constants';
 import type { Sim } from '../../engine/sim';
 import type { Building, Unit } from '../../engine/types';
 import { alive, raise, squad } from '../director';
+import { t } from '../../i18n';
 
 /** What several missions of the campaign set up in the same way. */
 
@@ -25,7 +26,7 @@ export function base(sim: Sim, corner: 0 | 1, probes: number): Base {
 export function surveyCar(sim: Sim, names: Names, tx: number, ty: number): Unit {
   const car = squad(sim, 0, ['mirror'], tx, ty)[0];
   Object.assign(car, { hp: 220, maxHp: 220, shield: 120, maxShield: 120 });
-  names.set(car.id, { name: '基準觀測車' });
+  names.set(car.id, { name: t('基準觀測車') });
   return car;
 }
 

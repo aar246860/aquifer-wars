@@ -8,11 +8,11 @@
 
 電腦觀戰：在「自由對戰」把模式切到「電腦觀戰」，兩派都由電腦操作，全圖沒有戰爭迷霧，可暫停、切換 1x／2x／4x、點選查看任一單位、建築或井群；手機與平板可用單指平移、雙指縮放。課堂或通訊軟體可直接貼網址，例如 `?mode=spectate&faction=analyticals&opponent=numerics&map=standard`；`faction` 是陣營 A、`opponent` 是陣營 B（`analyticals`、`numerics`、`agents`、`stochastics`），`map` 為 `standard`、`river`、`fault`，另可加 `difficulty=easy` 與 `seed=`。同一個種子與 `scripts/balance.mjs` 是同一場對局。
 
-英文介面：封面右上角的「English」，或在網址加 `?lang=en`；選過的語言會記在瀏覽器裡，預設為中文，劇情戰役只有中文。譯文在 `src/i18n/`：`en.ts` 是介面文字，以中文原句為鍵，漏譯時型別檢查會失敗；`en.data.ts` 是單位與建築，`en.lines.ts` 是台詞字幕，由 `tests/i18n.test.ts` 檢查缺漏。
+英文介面：封面右上角的「English」，或在網址加 `?lang=en`；選過的語言會記在瀏覽器裡，預設為中文；六關劇情戰役也有英文版。譯文在 `src/i18n/`：`en.ts` 是介面文字，以中文原句為鍵，漏譯時型別檢查會失敗；`en.story.ts` 是劇情戰役，`en.data.ts` 是單位與建築，`en.lines.ts` 是台詞字幕，由 `tests/i18n.test.ts` 檢查缺漏。
 
 本機執行：`npm ci`，再執行 `npm run dev`。推送到 `main` 時由 `.github/workflows/deploy-pages.yml` 建置並部署；子路徑以環境變數 `VITE_BASE=/aquifer-wars/` 指定，部署前可用 `node scripts/pages.mjs` 檢查；它也會走完四派舞台與八張結算圖，後面加網址則檢查線上版。
 
-In English: a free browser strategy game (open beta) in which four schools of groundwater modeling compete for a single aquifer, made for outreach and teaching. The interface is available in English: use the button on the cover, or add `?lang=en` to the address. The story campaign is in Traditional Chinese only.
+In English: a free browser strategy game (open beta) in which four schools of groundwater modeling compete for a single aquifer, made for outreach and teaching. The interface and the six-mission story campaign are available in English: use the button on the cover, or add `?lang=en` to the address.
 
 瀏覽器即時戰略。理論解析解派、數值解派、AI / SciML 派、序率隨機派四選一，對手由電腦操作另外三派之一。
 

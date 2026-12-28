@@ -4,6 +4,7 @@ import { CAST, type Line } from './cast';
 import { Director, type Debrief, type Gauge, type Goal, type Lever, type Mission, type Play } from './director';
 import { missionOf } from './missions';
 import { ProgressBook, type Progress } from './progress';
+import { t } from '../i18n';
 
 export type Screen = 'select' | 'briefing' | 'field' | 'debrief' | 'lost';
 
@@ -51,7 +52,7 @@ export class Campaign {
     if (!d || this.screen !== 'field') return;
     d.observe();
     // Nothing of a side is left: the rules of the match have decided before the story could.
-    if (d.sim.winner !== null) d.lose('我方建築全數失守。');
+    if (d.sim.winner !== null) d.lose(t('我方建築全數失守。'));
     if (d.turned) this.book.turn(d.mission.id);
   }
 

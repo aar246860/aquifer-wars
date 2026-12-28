@@ -2,14 +2,15 @@ import type { Line } from '../cast';
 import { scene, type Act } from '../director';
 import { atLeast, atMost, type Storylet } from '../storylets';
 import { eos, lin, mist, nul, zhou, shen } from './voices';
+import { t } from '../../i18n';
 
 /** Every word of mission 6; printed in docs/NARRATIVE_BIBLE.md. */
-export const POSTS = [{ x: 24, y: 10, label: '測點甲' }, { x: 20, y: 20, label: '測點乙' }, { x: 10, y: 27, label: '測點丙' }] as const;
-const WELL = { x: 31, y: 24, label: '主井' };
+export const POSTS = [{ x: 24, y: 10, label: t('測點甲') }, { x: 20, y: 20, label: t('測點乙') }, { x: 10, y: 27, label: t('測點丙') }] as const;
+const WELL = { x: 31, y: 24, label: t('主井') };
 
 export const BRIEFING: readonly Act[] = [
   {
-    place: '146.5　全頻道　05:00',
+    place: t('146.5　全頻道　05:00'),
     lines: [
       lin('全線水頭往下。議會散了，沒有人管井。'),
       zhou('四派剩下的人，一派守一口。誰也不信誰。'),
@@ -19,12 +20,12 @@ export const BRIEFING: readonly Act[] = [
     ],
   },
   {
-    place: '三處測點', note: '各由一派殘部守著', marks: POSTS,
+    place: t('三處測點'), note: t('各由一派殘部守著'), marks: POSTS,
     lines: [zhou('甲點我的人。乙點是撿回來的代理機，重灌過。'), mist('丙點是湧群，今天應該不會咬自己人。'), lin('三處都要。撐到讀數收斂。')],
   },
-  { place: '鐵砧號', only: { label: '鐵砧號還了', when: (c) => c.anvil !== false }, lines: [zhou('鐵砧號也來了。這次我自己開。')] },
-  { place: '封鎖線外', only: { label: '放過了舊同僚的觀測車', when: (c) => c.spared !== false }, lines: [mist('基準二還在原地，五到七成會加入。'), lin('頻道留著。')] },
-  { place: '主井', note: '斷層正上方', marks: [WELL], lines: [lin('讀數到齊，就去主井。'), zhou('那口井誰都想要。'), lin('所以誰都得在場。')] },
+  { place: t('鐵砧號'), only: { label: '鐵砧號還了', when: (c) => c.anvil !== false }, lines: [zhou('鐵砧號也來了。這次我自己開。')] },
+  { place: t('封鎖線外'), only: { label: '放過了舊同僚的觀測車', when: (c) => c.spared !== false }, lines: [mist('基準二還在原地，五到七成會加入。'), lin('頻道留著。')] },
+  { place: t('主井'), note: t('斷層正上方'), marks: [WELL], lines: [lin('讀數到齊，就去主井。'), zhou('那口井誰都想要。'), lin('所以誰都得在場。')] },
 ];
 
 export const SCENES = {
@@ -65,12 +66,12 @@ export const STORYLETS: readonly Storylet[] = [
 ];
 
 export const EVENING: readonly Act[] = [
-  { place: '主井　18:40', marks: [WELL], lines: [lin('水位六十四。還在動。'), zhou('會停嗎？'), lin('不會。它一直都不會。')] },
-  { place: '主井碑文', only: { label: '工班沒有人傷亡', when: (c) => !c.losses }, lines: [zhou('石頭準備好了，沒有名字要刻。'), lin('刻石橋鎮。'), zhou('好。')] },
-  { place: '主井碑文', only: { label: '工班有人傷亡', when: (c) => !!c.losses }, lines: [zhou('{losses} 個名字。小陳在第一行。'), lin('我來刻。'), zhou('手別抖。')] },
-  { place: '議長席　19:20', lines: [eos('石橋鎮的原始報告，都在這裡。你要我說什麼？'), lin('不用說。放著。'), eos('我可以站在這裡等嗎？'), zhou('站遠一點。', 'ANNOYED')] },
+  { place: t('主井　18:40'), marks: [WELL], lines: [lin('水位六十四。還在動。'), zhou('會停嗎？'), lin('不會。它一直都不會。')] },
+  { place: t('主井碑文'), only: { label: '工班沒有人傷亡', when: (c) => !c.losses }, lines: [zhou('石頭準備好了，沒有名字要刻。'), lin('刻石橋鎮。'), zhou('好。')] },
+  { place: t('主井碑文'), only: { label: '工班有人傷亡', when: (c) => !!c.losses }, lines: [zhou('{losses} 個名字。小陳在第一行。'), lin('我來刻。'), zhou('手別抖。')] },
+  { place: t('議長席　19:20'), lines: [eos('石橋鎮的原始報告，都在這裡。你要我說什麼？'), lin('不用說。放著。'), eos('我可以站在這裡等嗎？'), zhou('站遠一點。', 'ANNOYED')] },
   {
-    place: '146.5　19:50',
+    place: t('146.5　19:50'),
     lines: [
       mist('七號井封死那年，名冊上少了 4 個人。我是第 5 個。'),
       lin('你說「我」。'),
@@ -80,11 +81,11 @@ export const EVENING: readonly Act[] = [
     ],
   },
   {
-    place: '公告圖，第 1 版修訂　20:10', note: '新增：斷層一條，井一口', marks: [{ x: 40, y: 8, label: '七號井' }, WELL],
+    place: t('公告圖，第 1 版修訂　20:10'), note: t('新增：斷層一條，井一口'), marks: [{ x: 40, y: 8, label: t('七號井') }, WELL],
     lines: [lin('斷層畫上去了。假設欄寫：未達穩態。'), zhou('施工欄，我簽。周定山。'), shen('觀測欄，沈知微。'), lin('剩審定欄。')],
   },
 ];
 export const SIGN: { label: string; lines: readonly Line[] } = {
-  label: '簽名：林澈',
+  label: t('簽名：林澈'),
   lines: [lin('林澈。'), lin('假設由我負責。')],
 };

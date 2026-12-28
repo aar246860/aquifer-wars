@@ -1,11 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import { LINES } from '../src/i18n/en.lines';
+import { PLANS, advance, drive, ideal } from './drive';
 import { layoutIsSound, open, raised, shot, test } from './helpers';
 
 const FACTIONS = ['analyticals', 'numerics', 'agents', 'stochastics'] as const;
 
 /** No Chinese anywhere, hidden windows, tooltips and labels included, but for the button that leads back to it; and no word is cut off. */
 async function english(page: Page, name: string): Promise<void> {
+  // A page in Chinese is marked so as a whole, and would pass unread.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const found = await page.evaluate(() => {
     const han = /[　-〿㐀-鿿＀-＊，．-￯]/, bad: string[] = [], cut: string[] = [];
     for (const e of document.body.querySelectorAll<HTMLElement>('*')) {
@@ -16,6 +19,8 @@ async function english(page: Page, name: string): Promise<void> {
       if (!e.textContent || e.clientWidth < 2 || s.display === 'inline' || s.visibility === 'hidden' || /auto|scroll/.test(s.overflowY) || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())) continue;
       if (e.scrollWidth > e.clientWidth + 1 || (s.overflowY !== 'visible' && e.scrollHeight > e.clientHeight + 1)) cut.push(`${e.className || e.tagName}: ${e.textContent}`);
     }
+    // A frame that clips the words of its children.
+    for (const e of document.querySelectorAll<HTMLElement>('.room-screen p, .route li, .mission, .radio')) if (e.scrollWidth > e.clientWidth + 1) cut.push(`${e.className || e.tagName}: ${e.textContent}`);
     return { bad, cut };
   });
   await shot(page, `en-${name}`);
@@ -117,4 +122,70 @@ test('english: the four on the stage, and watching on a phone', async ({ page })
   const [left, water, right] = await Promise.all(['.watch-side[data-side="0"] dl', '.watch-water', '.watch-side[data-side="1"] dl'].map((q) => page.locator(q).boundingBox()));
   expect(left!.x + left!.width).toBeLessThanOrEqual(water!.x);
   expect(water!.x + water!.width).toBeLessThanOrEqual(right!.x);
+});
+
+const STORY = Object.keys(PLANS);
+/** Every line of a talk, one after the other, each complete. */
+async function listen(page: Page, name: string): Promise<void> {
+  const talk = page.getByTestId('talk'), text = page.getByTestId('talk-text');
+  for (let i = 0; i < 80 && await talk.count(); i++) {
+    // The letters come in by themselves; the space bar would do it sooner, or go on to the next line.
+    await expect(page.getByRole('button', { name: 'Show all' })).toHaveCount(0);
+    await expect(text.locator('i')).toHaveText('');
+    await english(page, `${name}-${String(i).padStart(2, '0')}`);
+    const asked = page.locator('[data-testid^=answer-]');
+    if (await asked.count()) await asked.first().click(); else await page.keyboard.press('Space');
+  }
+}
+
+for (const id of STORY) test(`english: mission ${id} from the briefing to the evening`, async ({ page }) => {
+  test.setTimeout(600_000);
+  await open(page, `debug&lang=en&campaign=${id}`);
+  await listen(page, `70-${id}-briefing`);
+  await expect(page.getByTestId('orders')).toBeVisible();
+  await english(page, `71-${id}-orders`);
+  await page.getByTestId('launch').click();
+  await expect(page.getByTestId('mission')).toBeVisible();
+  await raised(page);
+  await english(page, `72-${id}-battle-00`);
+  const plan = PLANS[id as keyof typeof PLANS];
+  if (plan) {
+    await drive(page, plan);
+    for (let s = 12, end = 'running'; end === 'running' && s < 1500; s += 12) { end = await advance(page, s); await page.waitForTimeout(120); await english(page, `72-${id}-battle-${String(s).padStart(4, '0')}`); }
+  } else expect(await ideal(page)).toBe('won');
+  await expect(page.getByTestId('talk')).toBeVisible({ timeout: 60_000 });
+  await listen(page, `73-${id}-evening`);
+  await expect(page.getByTestId('mission-won')).toBeVisible();
+  await english(page, `74-${id}-result`);
+  await layoutIsSound(page);
+});
+
+test('english: the campaign menu, a pause, a lost mission, and all of it on a small window', async ({ page }) => {
+  await open(page, 'debug&lang=en');
+  await page.evaluate((won) => localStorage.setItem('aquifer-wars/campaign/1', JSON.stringify({ won, turned: won, level: 'standard', choices: { report: 'honest', losses: 2, relay: true, station: 'saved', wells: 4, anvil: true, dry: false, spared: true, signed: true } })), STORY);
+  await open(page, 'debug&lang=en');
+  await page.getByTestId('campaign').click();
+  await expect(page.getByTestId('campaign-menu')).toBeVisible();
+  await english(page, '75-menu');
+  await layoutIsSound(page);
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await english(page, '75-menu-small');
+  for (const id of STORY) {
+    await open(page, `debug&lang=en&campaign=${id}`);
+    await page.getByTestId('talk-skip').click();
+    await expect(page.getByTestId('launch')).toBeInViewport();
+    await english(page, `76-${id}-orders-small`);
+    await page.getByTestId('launch').click();
+    await raised(page);
+    await expect(page.getByTestId('mission')).toBeInViewport();
+    await english(page, `76-${id}-battle-small`);
+    await layoutIsSound(page);
+  }
+  await page.keyboard.press('F10');
+  await expect(page.getByTestId('mission-leave')).toBeVisible();
+  await english(page, '77-pause');
+  await page.keyboard.press('F10');
+  await page.evaluate(() => window.__AW__.campaign!.director!.lose('Well\'s collapsing!'));
+  await expect(page.getByTestId('mission-lost')).toBeVisible({ timeout: 40_000 });
+  await english(page, '78-lost');
 });
