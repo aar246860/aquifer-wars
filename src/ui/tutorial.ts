@@ -74,7 +74,7 @@ function wells(): Chapter {
   const ring = (w: Resource): Mark => ({ x: w.x, y: w.y, r: 40 });
   return {
     title: t('採集與水位'), sim, view: { x: at(10), y: at(9) },
-    note: t('教學簡化：左側井群的初始水位預先調為 {0}，正式對局從 {1} 開始。', LOW_HEAD, AQUIFER.full),
+    note: t('本章設定：左側井群的初始水位預先調為 {0}，正式對局從 {1} 開始。', LOW_HEAD, AQUIFER.full),
     steps: [
       {
         text: t('按住左鍵拖曳，框選 5 名工兵'), why: t('工兵採回的數據用來建造與生產。'),
@@ -114,7 +114,7 @@ function economy(): Chapter {
   const soldiers = (): number => [...sim.units.values()].filter((u) => u.owner === 0 && u.type === 'theis').length;
   return {
     title: t('建造、生產與算力'), sim, view: { x: at(12), y: at(9.5) },
-    note: t('教學簡化：{0}已建好，數據增為 400；正式對局從 {1} 開始。', BUILDINGS.boundary.name, ECONOMY.startData),
+    note: t('本章設定：{0}已建好，數據增為 400；正式對局從 {1} 開始。', BUILDINGS.boundary.name, ECONOMY.startData),
     steps: [
       {
         text: t('選 1 名工兵，按 B、{0}，左鍵點標記的超算節點', tower.hotkey), why: t('{0}只能建在超算節點上。沒有它就沒有算力，連第一名尖兵都生產不了。', tower.name),
@@ -155,7 +155,7 @@ function ground(): Chapter {
   const alive = (): Unit[] => squad.filter((u) => !u.dead), full = UNITS.theis.shield, siege = UNITS.mesh.siege!;
   const shields = (): string => { const u = alive()[0]; return u ? t('護盾 {0}，上限 {1}', Math.floor(u.shield), Math.round(sim.shieldCap(u))) : ''; };
   return {
-    title: t('斷層與網格'), sim, view: { x: at(21), y: at(25) }, note: t('教學簡化：敵方攻城車已下令停火。'),
+    title: t('斷層與網格'), sim, view: { x: at(21), y: at(25) }, note: t('本章設定：敵方攻城車已下令停火。'),
     steps: [
       {
         text: t('框選 4 名尖兵，右鍵走進標記的深色斷層帶'), why: t('解析解要求地層均質，斷層會破壞這個前提。'),
@@ -202,7 +202,7 @@ function ace(): Chapter {
   };
   const count = (): string => t('我方 {0} 名，敵軍 {1} 名', alive().length, foes());
   return {
-    title: t('王牌施放'), sim, view: { x: at(21), y: at(25) }, note: t('教學簡化：記憶核聖殿與算力已經備妥。'),
+    title: t('王牌施放'), sim, view: { x: at(21), y: at(25) }, note: t('本章設定：記憶核聖殿與算力已經備妥。'),
     steps: [
       {
         text: t('按 U 準備王牌'), why: t('敵軍 {0} 名，我方只有 {1} 名，硬守會全滅。按下後敵軍就會進攻。', raid.length, squad.length),

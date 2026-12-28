@@ -2,7 +2,7 @@
 
 **線上試玩（公開測試版）：https://aar246860.github.io/aquifer-wars/**
 
-免費、免安裝、無廣告的瀏覽器即時戰略，作為地下水科普與課堂示範。雙方共用一座含水層：抽水互相干涉，過度抽水引發地層下陷；四個陣營對應解析、數值、AI / SciML 與序率四種建模思維，解析派的王牌取材自延遲達西定律（Lagging Darcy's Law）。需要滑鼠與鍵盤，建議視窗 1280×800 以上；有顯示卡時使用 2.5D 畫面。
+免費、免安裝、無廣告的瀏覽器即時戰略，作為地下水科普與課堂示範。雙方共用一座含水層：抽水互相干涉，過度抽水引發地層下陷；四個陣營分別代表解析解、數值解、AI / SciML 與序率四種建模方法，理論解析解派的王牌取材自延遲達西定律（Lagging Darcy's law）。需要滑鼠與鍵盤，建議視窗 1280×800 以上；有顯示卡時使用 2.5D 畫面。
 
 操作：左鍵框選，右鍵移動、採集與攻擊，`A` 加左鍵攻擊移動，`B` 建造，`U` 王牌，滾輪縮放。完整按鍵見封面的「操作說明」。
 
@@ -12,7 +12,7 @@
 
 本機執行：`npm ci`，再執行 `npm run dev`。推送到 `main` 時由 `.github/workflows/deploy-pages.yml` 建置並部署；子路徑以環境變數 `VITE_BASE=/aquifer-wars/` 指定，部署前可用 `node scripts/pages.mjs` 檢查；它也會走完四派舞台與八張結算圖，後面加網址則檢查線上版。
 
-In English: a free browser RTS about a shared aquifer, made for groundwater outreach and teaching (open beta). The interface is available in English: use the button on the cover, or add `?lang=en` to the address. The story campaign is in Traditional Chinese only.
+In English: a free browser strategy game (open beta) in which four schools of groundwater modeling compete for a single aquifer, made for outreach and teaching. The interface is available in English: use the button on the cover, or add `?lang=en` to the address. The story campaign is in Traditional Chinese only.
 
 瀏覽器即時戰略。理論解析解派、數值解派、AI / SciML 派、序率隨機派四選一，對手由電腦操作另外三派之一。
 

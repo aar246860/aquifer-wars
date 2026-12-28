@@ -65,7 +65,7 @@ export const LINES: Record<string, string> = {
   '你要精度': 'Want it accurate,', '還是要今天交？': 'or want it today?',
   '報告長官': 'Sir, this one', '這題記憶體不夠': 'is out of memory.',
 
-  // ---- SciML Agents
+  // ---- Agents
   '爬蟲已載入': 'Crawler loaded.', '資料管線暢通': 'Pipeline clear.', '等待提示詞': 'Awaiting prompt.',
   '抓取路徑中': 'Fetching a path.', '轉往目標': 'Redirecting.', '正在走訪節點': 'Visiting nodes.',
   '抽取對方特徵': 'Extract features.', '強制擷取！': 'Forced scrape!',

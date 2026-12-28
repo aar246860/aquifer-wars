@@ -54,7 +54,7 @@ export function About(): ReactElement {
       <dialog ref={sheet} className="sheet keys about" data-testid="about-sheet" aria-labelledby="about-title" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
         <h2 id="about-title">{t('關於《AQUIFER WARS》')}</h2>
         <p>{t('這是一款免費、免安裝的地下水科普與教學互動模擬（公開測試版）。')}</p>
-        <p>{t('雙方共用同一座含水層，抽水會使水位下降，超抽則引發地層下陷；理論解析解派的王牌取材自延遲達西定律（Lagging Darcy\'s Law）。為配合遊戲節奏，物理與數值設定已適度簡化，僅供概念體驗與課堂輔助。')}</p>
+        <p>{t('雙方共用同一座含水層，抽水會使水位下降，超抽則引發地層下陷；理論解析解派的王牌取材自延遲達西定律（Lagging Darcy\'s Law）。本作品用於呈現地下水物理概念與不同建模方法的取捨；實際工程評估仍應依據現地水文地質調查進行。')}</p>
         <p className="credits">{t('圖示取自 game-icons.net，作者為 Lorc、Delapouite、Skoll、Sbed、Carl Olsen 與 Guard13007，採創用 CC 姓名標示 3.0 授權（CC BY 3.0），已去底改色。字型由源樣明體、思源黑體與 Oxanium 取部分字元製成，採 SIL 開放字型授權 1.1。')}</p>
         <p className="about-links">
           <a href={HOME} target="_blank" rel="noopener noreferrer" data-testid="about-home">{t('作者的學術網頁（新分頁）')}</a>

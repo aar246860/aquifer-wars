@@ -2,7 +2,7 @@
 export const DATA: Record<string, string> = {
   '理論解析解派': 'Analyticals',
   '數值解派': 'Numerics',
-  'AI / SciML 派': 'SciML Agents',
+  'AI / SciML 派': 'Agents',
   '序率隨機派': 'Stochastics',
   '邊界條件塔力場': 'Boundary Tower field',
   '空間相關場': 'spatial correlation field',
@@ -76,7 +76,7 @@ export const DATA: Record<string, string> = {
   '全隱式耦合壓密': 'Fully Implicit Consolidation',
   '8 秒內全軍不積 CFL 熱度、攻城車射速 +20%；目標區敵方建築每秒損失 22 點結構，敵軍移速 -45%。': 'For 8 s, no CFL heat and rams fire 20% faster. In the target area, enemy buildings lose 22 structure per second and enemies slow by 45%.',
 
-  // ---- SciML Agents
+  // ---- Agents
   '資料湖樞紐': 'Data Lake Hub',
   '主堡。生產爬蟲代理，提供 10 頻寬與半徑 8 格的校正場。': 'Headquarters. Trains Crawler Agents, gives 10 Bandwidth and a calibration zone with a radius of 8 tiles.',
   'Token 快取站': 'Token Cache',
