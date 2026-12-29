@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { KEYS, type Scheme } from '../input';
-import { Match, type Setup } from '../match';
+import { Match, type Look, type Setup } from '../match';
 import { HEROES, SIDE, STONE0, stoneAt, STONES, W } from '../sim/field';
 import { COMMON, HERO_IDS, ROSTER } from '../sim/roster';
 import { KIND, NEWS } from '../sim/units';
@@ -19,7 +19,7 @@ interface Fell { id: number; by: number; who: number }
 export const THUMBS = '(pointer: coarse), (max-height: 480px)';
 
 /** The match and everything that lies over it. */
-export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup: Setup; sound: Sound; scheme: Scheme; paused: boolean; onPause: () => void; onEnd: (m: Match) => void }): ReactElement {
+export function Field({ setup, sound, scheme, look, paused, onPause, onEnd }: { setup: Setup; sound: Sound; scheme: Scheme; look: Look; paused: boolean; onPause: () => void; onEnd: (m: Match) => void }): ReactElement {
   const box = useRef<HTMLDivElement>(null), hud = useRef<HTMLDivElement>(null), dials = useRef<Dials | null>(null), latest = useRef({ onPause, onEnd }), count = useRef(0);
   const [match, setMatch] = useState<Match | null>(null), [share, setShare] = useState(0), [broken, setBroken] = useState(false), [lost, setLost] = useState<'no' | 'mending' | 'gone'>('no'), [thumbs, setThumbs] = useState(() => matchMedia(THUMBS).matches);
   const [offer, setOffer] = useState<Offer | null>(null), [marked, setMarked] = useState(0), [fells, setFells] = useState<readonly Fell[]>([]), [call, setCall] = useState<{ id: number; text: string; bad: boolean } | null>(null), [hint, setHint] = useState(true);
@@ -71,6 +71,7 @@ export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup:
     return () => { for (const id of timers) clearTimeout(id); match.onTick = () => undefined; match.onNews = () => undefined; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [match, thumbs]);
+  useEffect(() => { if (match) match.look = look; }, [match, look]);
   useEffect(() => { if (match) { match.input.scheme = scheme; dials.current?.relabel(); } }, [match, scheme, thumbs]);
 
   const mine = setup.me < SIDE ? 0 : 1, home = mine * SIDE, away = SIDE - home, side = (from: number): number[] => [from, from + 1, from + 2], keys = KEYS[scheme];

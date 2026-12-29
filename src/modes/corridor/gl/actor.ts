@@ -34,13 +34,13 @@ export class Actor {
   readonly drift = new Float32Array(3);
   /** Way of both feet on the ground around its place: left east, south, right east, south; and how high each is. */
   readonly feet = new Float32Array(6);
-  id: Id = 'eos'; yaw = 0; private t = 0; private mirror = 1; private wasT = 0; private jolt = 0; private joltY = 0; private fresh = true; private fallen = 0;
+  id: Id = 'eos'; yaw = 0; private t = 0; private mirror = 1; private wasT = 0; private jolt = 0; private joltY = 0; private fresh = true; private fallen = 0; private was = Act.rest;
 
   wear(who: number): void { this.id = HERO_IDS[who]; this.off = unbind(this.id) as Float32Array<ArrayBuffer>; this.fresh = true; this.jolt = 0; this.mirror = 1; }
   /** Steps out as new: no way back from wherever it was. */
   reset(): void { this.fresh = true; this.fallen = 0; this.jolt = 0; }
   /** A blow from the direction `a`. */
-  struck(a: number, k: number): void { const d = a - this.yaw; this.jolt = Math.min(1, this.jolt + 0.5 + k * 0.7); this.joltY = Math.sin(d); }
+  struck(a: number, k: number): void { const d = a - this.yaw; this.jolt = Math.min(1, this.jolt + 0.7 + k * 0.6); this.joltY = Math.sin(d); }
 
   private act(u: Unit): Act {
     if (!u.live) return Act.fall; if (u.air > 0) return Act.thrown; if (u.dash && u.push > 0) return Act.dash; if (u.slot >= 0) return Act.draw;
@@ -54,7 +54,9 @@ export class Actor {
 
   /** `dt` is 0 while the match stands still or the hero is held by a blow. */
   step(u: Unit, dt: number): void {
-    const { goal: g, hands: o, springs: p, id } = this, hold = HOLDS[id], how = this.act(u), melee = u.shot <= 0, gun = u.who === WHO.lin || u.who === WHO.mesh; this.t += dt; const { t } = this;
+    // The blow lands in the very picture in which it counts: the arm is there before the hitstop holds it.
+    const now = this.act(u); if (now !== this.was) { this.was = now; if ((now === Act.hit || now === Act.loose) && !this.fresh) { for (let i = 0; i < 3; i++) this.step(u, 1 / 60); return; } }
+    const { goal: g, hands: o, springs: p, id } = this, hold = HOLDS[id], how = now, melee = u.shot <= 0, gun = u.who === WHO.lin || u.who === WHO.mesh; this.t += dt; const { t } = this;
     if (u.pose === POSE.strike && u.swing > 0 && u.poseT < this.wasT) { if (u.who === WHO.null || u.who === WHO.lurker) this.mirror = -this.mirror; } this.wasT = u.poseT; if (how === Act.rest && u.who !== WHO.null && u.who !== WHO.lurker) this.mirror = 1;
     const v = Math.sqrt(u.gx * u.gx + u.gy * u.gy), go = u.push > 0 ? 0 : Math.min(1, v / 40), full = Math.min(1.15, v / 130), c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     const f = v > 1 ? (u.gx * c + u.gy * s) / v : 1, l = v > 1 ? (u.gx * s - u.gy * c) / v : 0, w = this.fresh ? go : p.to(EXTRA.go, go, dt, 5, 1, 0), phase = u.stride / CYCLE, beat = Math.cos(TAU * phase), breath = Math.sin(t * 2.3 + u.id * 1.7);
@@ -73,7 +75,7 @@ export class Actor {
     else if (how === Act.thrown) { this.take(hold.idle); o[0] = -6; o[2] += 12; o[6] = -4; o[8] += 13; fa = 7; lean = -0.5 + 0.2 * Math.sin(t * 9); tilt = 0.35 * Math.sin(t * 7); nod = 0.3; low = -1; }
     else { const q = ease(this.fallen * 2.6); this.take(hold.idle); o[2] -= 9 * q; o[8] -= 9 * q; o[0] += 5 * q; o[6] += 5 * q; fa = 9; lean = 1.05 * q; nod = 0.5 * q; tilt = 0.3 * q; hx = 3 * q; low = 14 * q; spread = 0.4; }
     if (u.stun > 0 && how !== Act.fall) { nod += 0.42; lean += 0.14; tilt += 0.1 * Math.sin(t * 5); low += 1.4; }
-    this.jolt = Math.max(0, this.jolt - dt * 4.6); if (this.jolt > 0) { const j = this.jolt * this.jolt; nod -= 0.4 * j; lean -= 0.18 * j; twist += 0.5 * j * this.joltY; tilt -= 0.2 * j * this.joltY; }
+    this.jolt = Math.max(0, this.jolt - dt * 4.6); if (this.jolt > 0) { const j = this.jolt * this.jolt; nod -= 0.55 * j; lean -= 0.34 * j; twist += 0.6 * j * this.joltY; tilt -= 0.2 * j * this.joltY; }
     if (how === Act.fall) this.fallen += dt; else this.fallen = 0;
 
     // ---- legs: the ground carries them, so they take their time from the way and not from a clock

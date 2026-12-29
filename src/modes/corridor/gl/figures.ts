@@ -68,7 +68,7 @@ void figure() {
   float burn = 0.; if (k.z > 4.5) { vec2 q = vec2(p - lo) / size; float v = noise(q * .23) * .65 + noise(q * .7 + 9.) * .35 + float(p.y - lo.y) / float(c0.y) * .35 - .18; c *= step(k.w, v); rim = 0.; burn = smoothstep(.10, .0, v - k.w) * c; }
   // A dark line holds the shape on any ground; only outside of it a thin one in the colour of the side.
   float edge_ = max(near * .85, rim * .6) * min(1., abs(k.y)), all = max(c, edge_) * f.w; if (all < .02) discard; float body = c / max(max(c, edge_), .001), one = 1. / max(texelFetch(FA, p, 0).a, .01); vec4 n = texelFetch(FN, p, 0) * one, e = texelFetch(FE, p, 0) * one, m = texelFetch(FM, p, 0) * one;
-  oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * one, 1.), body * (1. - burn)), all); oN = vec4(mix(vec3(.5, .5, 1.), n.xyz, body), all); oE = vec4((e.rgb * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.7 + HOLO_[int(r.w + .5)] * burn * 2.4) * body + line * rim * (1. - near) * .36 * (1. - body), all); oM = vec4(m.r * body, m.g, m.b, all);
+  oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * one, 1.), body * (1. - burn)), all); oN = vec4(mix(vec3(.5, .5, 1.), n.xyz, body), all); oE = vec4((e.rgb * f.y * (1. - f.x) + vec3(1., .97, .92) * f.x * (.30 + 1.15 * dot(a.rgb * one, vec3(.3, .59, .11)) + .35 * max(n.z * 2. - 1., 0.)) + HOLO_[int(r.w + .5)] * burn * 2.4) * body + line * rim * (1. - near) * .36 * (1. - body), all); oM = vec4(m.r * body, m.g, m.b, all);
 }
 void main() { if (k.x < -.5) figure(); else flatOne(); }`;
 

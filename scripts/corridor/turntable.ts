@@ -1,11 +1,11 @@
-import { HEAD } from '../../../render/stage2/shaders';
-import { BLOW } from '../sim/world';
-import { POSE, type Unit } from '../sim/units';
-import { HERO_IDS, ROSTER } from '../sim/roster';
-import { Actor } from './actor';
-import { SHADE, SKIN_VS, SUN, bodyOf, mapsOf, program, settle, sunMap, sunRows, type Body } from './figures';
-import { loadSuit } from './pack';
-import { HUE, HUES } from './sparks';
+import { HEAD } from '../../src/render/stage2/shaders';
+import { BLOW } from '../../src/modes/corridor/sim/world';
+import { POSE, type Unit } from '../../src/modes/corridor/sim/units';
+import { HERO_IDS, ROSTER } from '../../src/modes/corridor/sim/roster';
+import { Actor } from '../../src/modes/corridor/gl/actor';
+import { SHADE, SKIN_VS, SUN, bodyOf, mapsOf, program, settle, sunMap, sunRows, type Body } from '../../src/modes/corridor/gl/figures';
+import { loadSuit } from '../../src/modes/corridor/gl/pack';
+import { HUE, HUES } from '../../src/modes/corridor/gl/sparks';
 
 const SIZE = 1024;
 /** One figure under a lamp: the same bones and paint as in the match, near enough to look it in the face. */

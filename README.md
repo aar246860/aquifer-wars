@@ -118,7 +118,8 @@ In English: a free browser strategy game (open beta) in which four schools of gr
 - `?corridor&debug&picks=eos,zhou,lin,null,pinn,mist&seed=3` 直接開打，前三名是我方，第一名由玩家操作。
 - `sh scripts/corridor/arenas.sh 100 1 2 3 4 5 6`：六批各 100 場電腦對戰，列出局時與各英雄勝率。環境變數 `WITS=0.75,0.75` 是兩隊電腦的能力。
 - `node scripts/corridor/speed.mjs 1440x900 4`：六名英雄連續施放時量 600 幀，第二個數字是處理器放慢的倍數，需要顯示卡。
-- `node scripts/corridor/bake.mjs`：重做十名英雄的戰場圖 `assets/heroes/`；`faces.mjs` 重做選角用的小頭像。
+- `node scripts/corridor/forge.mjs [英雄,英雄]`：重做十名英雄的立體模型與四張貼圖 `assets/figures/`；`faces.mjs` 重做選角用的小頭像。
+- `node scripts/corridor/look.mjs <伺服器> <英雄> <資料夾>`：轉盤近照；`near.mjs` 在真正的對戰畫面裡近看站立、走動與出招。
 - 封測單檔版不含這個模式。設計與盤點見 `docs/corridor_mode_plan.md`。
 
 ## 聲音

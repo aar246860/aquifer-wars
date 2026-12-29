@@ -17,7 +17,7 @@ export interface Setup { picks: readonly number[]; me: number; seed: number; /**
 /** How fine the pictures are: as the machine can bear it, or as the player says. */
 export type Look = 'auto' | 'high' | 'mid' | 'low';
 const coarse = (): boolean => matchMedia('(pointer: coarse)').matches;
-const tierOf = (look: Look): keyof typeof TIERS => (look === 'auto' ? (coarse() ? 'low' : 'high') : look);
+const tierOf = (look: Look): keyof typeof TIERS => (look === 'auto' ? (coarse() ? 'mid' : 'high') : look);
 
 /** Frames of the last pictures, ms, for the governor and for whoever measures. */
 export const TRACE = 1200;
@@ -53,13 +53,12 @@ export class Match {
       // Blows hold only those whom they concern, see `still` in world.ts. Time itself runs slower once, when the last core falls.
       if (kind === NEWS.end) this.slow = 1.1; else if (kind === NEWS.lost && a === this.me) this.onRefused(b, false);
     };
-    this.least = 0.5; this.asked = setup.look ?? 'auto'; this.tier = tierOf(this.asked); this.quality = this.start_;
+    this.least = 0.5; this.asked = setup.look ?? 'auto'; this.tier = tierOf(this.asked); this.quality = 1;
   }
   get me(): number { return this.setup.me; }
   private asked: Look; private tier: keyof typeof TIERS;
-  private get start_(): number { return this.asked === 'auto' && coarse() ? 0.9 : 1; }
   /** Another fineness in the middle of the match. Only the maps of the figures keep the size they were loaded with. */
-  set look(to: Look) { this.asked = to; this.tier = tierOf(to); this.quality = this.start_; this.fit(); }
+  set look(to: Look) { if (to === this.asked) return; this.asked = to; this.tier = tierOf(to); this.quality = 1; this.fit(); }
 
   /** Everything that costs time happens here, and none of it later. */
   static async open(field: HTMLElement, setup: Setup, sound: Sound, tell: (share: number) => void): Promise<Match> {

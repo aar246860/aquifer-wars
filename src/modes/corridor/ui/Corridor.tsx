@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { Scheme } from '../input';
-import type { Match, Setup } from '../match';
+import type { Look, Match, Setup } from '../match';
 import { SIDE } from '../sim/field';
 import { HERO_IDS, ROSTER } from '../sim/roster';
 import { Sound } from '../sound';
@@ -9,7 +9,7 @@ import { Choose } from './Choose';
 import { clock } from './dials';
 import { faceOf } from './faces';
 import { Field, THUMBS } from './Field';
-import { keep, recall, WITS, type Kept } from './kept';
+import { keep, LOOKS, recall, WITS, type Kept } from './kept';
 import './corridor.css';
 
 interface Row { unit: number; who: number; level: number; kills: number; falls: number; helps: number; dealt: number; healed: number; taken: number }
@@ -44,19 +44,27 @@ const Schemes = ({ name, kept, onKeep }: { name: string; kept: Kept; onKeep: (k:
   </fieldset>
 );
 
+const LOOK_SAID: Record<Look, readonly [string, string]> = { auto: [t('自動'), t('依裝置調整')], high: [t('高'), t('最清晰')], mid: [t('中'), t('較順暢')], low: [t('低'), t('最省電')] };
+const Looks = ({ kept, onKeep }: { kept: Kept; onKeep: (k: Partial<Kept>) => void }): ReactElement => (
+  <fieldset className="choice">
+    <legend>{t('畫質')}</legend>
+    <div className="picks four">{LOOKS.map((l) => <label key={l} className="pick" data-testid={`look-${l}`}><input type="radio" name="look" checked={kept.look === l} onChange={() => onKeep({ look: l })} /><b>{LOOK_SAID[l][0]}</b><span>{LOOK_SAID[l][1]}</span></label>)}</div>
+  </fieldset>
+);
+
 /** The mode as a whole: choice, match, result. */
 export function Corridor({ straight }: { straight: Setup | null }): ReactElement {
   const [kept, setKept] = useState(recall), [setup, setSetup] = useState<Setup | null>(straight), [paused, setPaused] = useState(false), [end, setEnd] = useState<Tally | null>(null), help = useRef<HTMLDialogElement>(null), sound = useMemo(() => new Sound(), []);
   const onKeep = useCallback((k: Partial<Kept>): void => setKept((old) => { const now = { ...old, ...k }; keep(now); return now; }), []);
   useEffect(() => { sound.setVolume(kept.volume); sound.setMusic(kept.music); }, [sound, kept.volume, kept.music]);
   const leave = useCallback((): void => { const lang = new URLSearchParams(location.search).get('lang'); location.search = lang ? `?lang=${lang}` : ''; }, []);
-  const begin = (six: number[]): void => { setEnd(null); setPaused(false); setSetup({ picks: six, me: 0, seed: ((Math.random() * 2 ** 31) | 0) || 1, wits: WITS[kept.wits] }); };
+  const begin = (six: number[]): void => { setEnd(null); setPaused(false); setSetup({ picks: six, me: 0, seed: ((Math.random() * 2 ** 31) | 0) || 1, wits: WITS[kept.wits], look: kept.look }); };
   const choose = (): void => { sound.hush(); setSetup(null); setEnd(null); setPaused(false); };
   const pause = useCallback((): void => setPaused((p) => !p), []), help_ = (): void => help.current!.showModal();
   return (
     <div className="shell cw" data-side={setup ? ROSTER[setup.picks[setup.me]].faction : undefined}>
       {setup
-        ? <Field key={setup.seed} setup={setup} sound={sound} scheme={kept.scheme} paused={paused || !!end} onPause={pause} onEnd={(m) => setEnd(tally(m))} />
+        ? <Field key={setup.seed} setup={setup} sound={sound} scheme={kept.scheme} look={kept.look} paused={paused || !!end} onPause={pause} onEnd={(m) => setEnd(tally(m))} />
         : <Choose kept={kept} onKeep={onKeep} onStart={begin} onLeave={leave} onHelp={help_} />}
       {setup && paused && !end && (
         <div className="overlay" data-testid="corridor-paused">
@@ -64,6 +72,7 @@ export function Corridor({ straight }: { straight: Setup | null }): ReactElement
             <h2>{t('暫停')}</h2>
             <button type="button" className="primary" autoFocus data-testid="corridor-resume" onClick={pause}>{t('繼續對戰')}</button>
             {!matchMedia(THUMBS).matches && <Schemes name="scheme" kept={kept} onKeep={onKeep} />}
+            <Looks kept={kept} onKeep={onKeep} />
             <label className="cw-volume"><span>{t('音量')}</span><input type="range" min="0" max="1" step="0.05" value={kept.volume} onChange={(e) => onKeep({ volume: Number(e.target.value) })} /></label>
             <div className="cw-two">
               <button type="button" className="secondary" aria-pressed={kept.music} onClick={() => onKeep({ music: !kept.music })}>{kept.music ? t('關閉音樂') : t('開啟音樂')}</button>

@@ -1,6 +1,6 @@
 /**
- * Sprites of the corridor: one file set for what stands on the lane (towers, cores, small ones) and one for each hero, all with
- * the same four pictures as those of the big maps. A match loads the field and its six heroes. Only this file names them.
+ * Pictures of the corridor: sprites for what stands on the lane (towers, cores, small ones), with the same four pictures as those of the
+ * big maps, and a mesh with four maps for each hero. A match loads the field and its six heroes. Only this file names them.
  */
 import { CHANNELS, PAGE, type Channel, type Table } from '../../../render/stage2/atlas';
 
@@ -29,7 +29,7 @@ const FOUND: Record<string, string> = { ...import.meta.glob<string>('../../../..
 export const CUT = 9;
 export interface Pack {
   pages: number;
-  /** Number of a sprite by its name, as `eos/walk/3/12`, and its place in `cuts`. */
+  /** Number of a sprite by its name, as `field/tower/0`, and its place in `cuts`. */
   names: Map<string, number>;
   cuts: Float32Array;
   parts: { first: number; height: number; images: Record<Channel, ImageBitmap> }[];
@@ -42,8 +42,6 @@ async function picture(set: string, channel: Channel): Promise<ImageBitmap> {
   if (!answer?.ok) throw new Error(`${set}_${channel}`);
   return createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
-
-export const present = (set: string): boolean => Object.keys(TABLES).some((p) => p.endsWith(`/${set}.json`));
 
 /** Pictures of the field, and the figures of these heroes with maps of `size` texels. */
 export async function loadPack(sets: readonly string[], heroes: readonly string[], size: number, tell: (share: number) => void): Promise<Pack> {

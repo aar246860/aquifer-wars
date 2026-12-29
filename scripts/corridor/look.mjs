@@ -1,4 +1,4 @@
-// Close pictures of the figures, as the turntable of the choice screen draws them: node scripts/corridor/look.mjs <server> <hero,hero> <out folder> [front|all|face|blow]
+// Close pictures of the figures, on a turntable, outside of the match: node scripts/corridor/look.mjs <server> <hero,hero> <out folder> [front|all|face|blow]
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright';
 
@@ -13,7 +13,7 @@ const page = await browser.newPage({ viewport: { width: W * VIEWS.length, height
 await page.route('**/look.html', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><style>body{margin:0;display:flex;background:#1a2127}img{display:block}</style>' })); await page.goto(`${server}/look.html`);
 for (const id of who === 'ten' ? IDS : who.split(',')) {
   await page.evaluate(async ([h, views, w, hh]) => {
-    document.body.replaceChildren(); const { Turntable } = await import('/src/modes/corridor/gl/turntable.ts'), t = new Turntable(); t.canvas.width = w * 2; t.canvas.height = hh * 2; t.spin = false; await t.show(h);
+    document.body.replaceChildren(); const { Turntable } = await import('/scripts/corridor/turntable.ts'), t = new Turntable(); t.canvas.width = w * 2; t.canvas.height = hh * 2; t.spin = false; await t.show(h);
     for (const v of views) {
       t.yaw = v.yaw; t.tall = v.tall ?? 0.2; t.near = v.near ?? 1; t.aim = v.aim ?? 36; t.walk(v.v ?? 0); t.act = 0; t.actor.reset(); t.draw(); for (let i = 0; i < 60; i++) t.step(1 / 60); if (v.slot !== undefined) t.strike(v.slot); for (let i = 0; i < (v.t ?? 0) * 60; i++) t.step(1 / 60);
       t.draw(); const i = new Image(); i.src = t.canvas.toDataURL(); await i.decode(); i.width = w; document.body.append(i);
