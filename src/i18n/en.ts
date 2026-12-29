@@ -488,6 +488,8 @@ export const EN = {
   '自由對戰': 'Skirmish',
   '選陣營、對手與地圖': 'Faction, opponent, map',
   '四章，約 5 分鐘': 'Four chapters, about 5 minutes',
+  '主廊亂鬥': 'Corridor Brawl',
+  '操作一名英雄，3 對 3，可用觸控': 'Play one hero, 3 against 3, touch works too',
   '觀看 3D 開場': 'Watch the 3D opening',
   '開場動畫': 'Opening film',
   '正在載入開場動畫…': 'Loading the opening film...',

@@ -276,7 +276,7 @@ export const CORRIDOR = {
   '普攻': 'Attack',
   '普攻；點敵人指定目標，按住持續攻擊': 'Attack; click an enemy to pick a target, hold to keep attacking',
   '按住顯示範圍，放開施放；右鍵或 Esc 取消': 'Hold to see the area, let go to cast; right click or Esc calls it off',
-  '按住時鏡頭置中': 'Hold to centre the view',
+  '按住時鏡頭置中': 'Hold to center the view',
   '選強化；也可以點選，或按空白鍵選取亮框的一張': 'Pick an upgrade; a click works too, and Space takes the one with the bright frame',
   '左手拖曳走動；右手按住技能拖曳瞄準，移到「取消」放開就不施放': 'Drag on the left to walk; on the right hold a skill and drag to aim, or let go over Cancel to call it off',
   '同陣容再戰': 'Same teams again',
