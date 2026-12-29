@@ -39,6 +39,9 @@ def headings():
     found += re.findall(r'<h[12][^>]*>(.*?)</h[12]>', screens, flags=re.S)
     found += re.findall(r'(?:TRIUMPH|HEADLINE|FACTION_NAME|SIDE)\b[^=\n]*=\s*([{\[].*?[}\]])', screens, flags=re.S)
     found += re.findall(r'className="plate[^"]*"[^\n]*?<b>([^\n]*?)</b>', screens)
+    # The corridor calls out what happens in the serif, with the names of its heroes.
+    found += re.findall(r"\b(?:name: |tell\(.*?|<h[12][^>]*>.*?)t\('([^']*)'", read('src/modes/corridor/words.ts', 'src/modes/corridor/ui/*.tsx'))
+    found += [far(read('src/modes/corridor/ui/Field.tsx', 'src/modes/corridor/ui/Choose.tsx'))]
     # Put together while the game runs: "第 1 關", "戰後".
     return far(''.join(''.join(f) for f in found) + '第關　戰後')
 

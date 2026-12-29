@@ -57,6 +57,7 @@ In English: a free browser strategy game (open beta) in which four schools of gr
 | `debug&scenario=portraits-preview` | 20 尊 3D 頭像預覽，可切換四派主力或單一派系：七種狀態、警告原因、播錄音、新舊切換、量測耗時；加 `battle=agents` 等場景名稱可疊在實際戰場上 |
 | `scenario=stage2-slice` | 解析派對攻城車的光影試驗場，按 `U` 可放王牌 |
 | `scenario=skirmish\|agents\|stochastics\|ultimates` | 直接看交火場面；`ultimates` 可加 `faction=`，按 `U` 再點左鍵即可施放（序率隨機派按 `U` 立即施放） |
+| `corridor` | 直接進入主廊亂鬥的選角畫面 |
 | `campaign` | 直接開啟戰役選單；`campaign=<關卡>` 直接進簡報：`ideal`、`shield`、`unmapped`、`confidence`、`axiom`、`unsteady` |
 | `portraits=drawn` | 不用 3D 頭像，改用原頭像 |
 | `tutorial` | 直接開啟互動教學；`tutorial=2` 到 `tutorial=4` 從該章開始 |
@@ -106,6 +107,19 @@ In English: a free browser strategy game (open beta) in which four schools of gr
 - 第 5 關雙方同派：我方腳下是青色圓環，敵方是橘色角框加頂上箭頭。
 - 劇本在 `src/campaign/missions/*.script.ts`。改完後執行 `AW_WRITE=1 npx vitest run tests/campaign.test.ts tests/missions.test.ts`，讓 `docs/NARRATIVE_BIBLE.md` 第 7–12 章同步。
 - 設計與技術邊界：`docs/NARRATIVE_BIBLE.md`、`docs/CAMPAIGN_FEASIBILITY.md`。
+
+## 主廊亂鬥
+
+封面按「主廊亂鬥」進入，或用網址 `?corridor`。單線 3 對 3，玩家操作一名英雄，其餘五名由電腦操作，一局約 5 到 8 分鐘。桌機用鍵盤滑鼠，手機與平板橫放後用觸控。
+
+- 與標準對戰完全分開：程式在 `src/modes/corridor/`，不建立標準對戰的 `Game`，也不讀寫 `src/engine/` 的狀態；只借用地圖尺寸常數、地面繪製與打光的著色器、頭像和音樂。
+- `sim/` 是模擬（每秒固定 60 步，自有亂數，同一個種子得到同一場），`gl/` 是畫面，`ui/` 是選角、介面與結算，文字在 `words.ts` 與 `en.ts`。
+- 英雄共十名：六個劇情身分，加上四個由既有單位升格的菁英原型。沈知微在通過戰役第 6 關後才開放；測試時用 `?corridor&debug&unlock`。
+- `?corridor&debug&picks=eos,zhou,lin,null,pinn,mist&seed=3` 直接開打，前三名是我方，第一名由玩家操作。
+- `sh scripts/corridor/arenas.sh 100 1 2 3 4 5 6`：六批各 100 場電腦對戰，列出局時與各英雄勝率。環境變數 `WITS=0.75,0.75` 是兩隊電腦的能力。
+- `node scripts/corridor/speed.mjs 1440x900 4`：六名英雄連續施放時量 600 幀，第二個數字是處理器放慢的倍數，需要顯示卡。
+- `node scripts/corridor/bake.mjs`：重做十名英雄的戰場圖 `assets/heroes/`；`faces.mjs` 重做選角用的小頭像。
+- 封測單檔版不含這個模式。設計與盤點見 `docs/corridor_mode_plan.md`。
 
 ## 聲音
 

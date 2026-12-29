@@ -1,0 +1,108 @@
+import { loadPack, present, type Pack } from './gl/pack';
+import type { Stage } from './gl/stage';
+import { View } from './gl/view';
+import { stageOf } from './gl/workshop';
+import { Input } from './input';
+import { Minds } from './sim/ai';
+import { HEROES, STEP } from './sim/field';
+import { HERO_IDS, ROSTER } from './sim/roster';
+import { NEWS } from './sim/units';
+import { World } from './sim/world';
+import { Sound } from './sound';
+
+export interface Setup { picks: readonly number[]; me: number; seed: number; /** Wits of the computer players, 0-1: friends, enemies. */ wits: readonly [number, number] }
+
+/** Frames of the last pictures, ms, for the governor and for whoever measures. */
+export const TRACE = 1200;
+
+/** One match on the screen: the world runs in even steps, the pictures come as fast as the display wants them. */
+export class Match {
+  readonly world: World; readonly minds: Minds; readonly view: View; readonly input: Input;
+  private held = false;
+  get paused(): boolean { return this.held; }
+  set paused(still: boolean) { this.held = still; this.input.rest(still); }
+  /** Shares of the full sharpness that the picture has now. */
+  quality: number; private readonly least: number; steady = false;
+  /** ms between pictures, ms spent by the page on each, and how many there have been. */
+  readonly gaps = new Float32Array(TRACE); readonly work = new Float32Array(TRACE); frames = 0;
+  private last = 0; private owed = 0; private slow = 0; private run = 0; private over = 0; private sum = 0; private count = 0;
+  /** Asked for after every picture, about fifteen times a second for the panels. */
+  onTick: () => void = () => undefined; private tick = 0;
+  onEnd: () => void = () => undefined; private ended = false;
+  onRefused: (slot: number, poor: boolean) => void = () => undefined;
+  /** The graphics card has let go of the picture. */
+  onLost: () => void = () => undefined;
+  onNews: (kind: number, a: number, b: number, c: number) => void = () => undefined;
+
+  private constructor(readonly setup: Setup, public stage: Stage, pack: Pack, readonly sound: Sound, field: HTMLElement) {
+    this.world = new World(setup.seed, setup.picks); this.minds = new Minds(this.world, setup.me, setup.me < 3 ? setup.wits : [setup.wits[1], setup.wits[0]]);
+    this.view = new View(stage, this.world, pack, setup.me); this.input = new Input(field, this.view, this.world, setup.me);
+    this.input.onRefused = (slot, poor) => { sound.play('no', 0.5); this.onRefused(slot, poor); }; this.input.onFirst = () => sound.wake();
+    this.view.hear = (kind, x, y, a, b, c, d) => {
+      sound.hear(this.world, this.me, kind, x, y, a, b, c, d); this.onNews(kind, a, b, c);
+      // The whole match holds its breath for a moment when somebody falls, or when the player's great blow lands.
+      if (kind === NEWS.kill && (a === this.me || b === this.me)) this.slow = 0.13; else if (kind === NEWS.burst && b === this.world.units[this.me].who * 4 + 3) this.slow = Math.max(this.slow, 0.07); else if (kind === NEWS.end) this.slow = 1.1;
+    };
+    const touch = matchMedia('(pointer: coarse)').matches; this.least = 0.5; this.quality = touch ? 0.8 : 1;
+  }
+  get me(): number { return this.setup.me; }
+
+  /** Everything that costs time happens here, and none of it later. */
+  static async open(field: HTMLElement, setup: Setup, sound: Sound, tell: (share: number) => void): Promise<Match> {
+    const sets = ['field', ...new Set(setup.picks.map((p) => HERO_IDS[p]))].filter(present), [pack, stage] = await Promise.all([loadPack(sets, (s) => tell(s * 0.6)), stageOf(), sound.ready()]);
+    await stage.cast(pack, (s) => tell(0.6 + s * 0.35)); field.prepend(stage.canvas);
+    const m = new Match(setup, stage, pack, sound, field); m.watch(); m.fit(); m.rehearse(); void sound.playTune(ROSTER[setup.picks[setup.me]].faction); tell(1);
+    return m;
+  }
+
+  private watch(): void { this.stage.canvas.addEventListener('webglcontextlost', () => { this.stop(); this.onLost(); }, { once: true }); }
+  /** A new stage with the same pictures in place of one whose card is gone. The match itself has lost nothing. */
+  async revive(field: HTMLElement): Promise<void> {
+    const sets = ['field', ...new Set(this.setup.picks.map((p) => HERO_IDS[p]))].filter(present);
+    for (let again = 0; ; again++) {
+      try { const [pack, stage] = await Promise.all([loadPack(sets, () => undefined), stageOf()]); await stage.cast(pack, () => undefined); this.stage.canvas.remove(); this.stage = stage; break; } catch (e) { if (again > 3) throw e; await new Promise((r) => { setTimeout(r, 700 * (again + 1)); }); }
+    }
+    field.prepend(this.stage.canvas); this.view.move(this.stage); this.watch(); this.fit();
+  }
+
+  /** Pictures that nobody sees: every kind of light, mark and number once, so that the card has finished all its programs. */
+  private rehearse(): void {
+    const { view, stage } = this;
+    for (let i = 0; i < 4; i++) { for (let h = 0; h < 8; h += 2) view.sparks.blast(h, view.x, view.y, 90, 1.5); stage.decal(-900, -900, 10, 0.1); stage.cracks[2] = 0; view.draw(1, STEP, true); }
+    stage.finish(); view.sparks.clear();
+  }
+
+  fit(): void {
+    const { canvas } = this.stage, r = canvas.parentElement!.getBoundingClientRect(), css = Math.max(1, r.width), sharp = Math.min(devicePixelRatio || 1, 2), wide = Math.min(2560, css * sharp) * this.quality, k = wide / css;
+    this.stage.resize(Math.round(css * k), Math.round(Math.max(1, r.height) * k)); this.view.fit(css, Math.max(1, r.height), k);
+  }
+
+  start(): void { if (this.run) return; this.last = performance.now(); const go = (now: number): void => { this.run = requestAnimationFrame(go); this.frame(now); }; this.run = requestAnimationFrame(go); }
+  stop(): void { cancelAnimationFrame(this.run); this.run = 0; }
+
+  private frame(now: number): void {
+    const began = performance.now(), gap = now - this.last, dt = Math.min(0.1, Math.max(0, gap / 1000)); this.last = now;
+    if (gap > 0) { this.gaps[this.frames % TRACE] = gap; }
+    if (!this.paused) {
+      let speed = 1; if (this.slow > 0) { this.slow -= dt; speed = 0.12; }
+      this.owed += dt * speed;
+      // After a long pause the match goes on from where it stood, it does not hurry to catch up.
+      let steps = 0; while (this.owed >= STEP && steps < 6) { this.input.step(); this.minds.step(); this.world.step(); this.owed -= STEP; steps++; } if (steps === 6) this.owed = 0;
+    }
+    this.input.look(); this.sound.x = this.view.x; this.sound.y = this.view.y;
+    this.view.draw(this.paused ? 1 : this.owed / STEP, this.paused ? 0 : dt * (this.slow > 0 ? 0.35 : 1), false);
+    if ((this.tick += dt) > 0.066) { this.tick = 0; this.onTick(); }
+    if (this.world.winner >= 0 && !this.ended && (this.over += dt) > 2.6) { this.ended = true; this.onEnd(); }
+    this.work[this.frames % TRACE] = performance.now() - began; this.frames++;
+    this.govern(gap);
+  }
+  /** Too slow for a whole second: a little less sharp. It never goes back, or it would swing. */
+  private govern(gap: number): void {
+    if (this.steady || this.paused || gap > 200) return;
+    this.sum += gap; if (++this.count < 60) return;
+    const mean = this.sum / this.count; this.sum = this.count = 0; if (this.frames > 90 && mean > 19.5 && this.quality > this.least) { this.quality = Math.max(this.least, this.quality * 0.84); this.fit(); }
+  }
+
+  close(): void { this.stop(); this.input.close(); this.stage.canvas.remove(); }
+}
+export { HEROES };

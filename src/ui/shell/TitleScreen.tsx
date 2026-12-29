@@ -6,7 +6,7 @@ import { COVER, COVER_FAR } from './art';
 import { openCover } from './cover';
 import { FILM } from './film';
 import { About, Tools, still } from './parts';
-import { t } from '../../i18n';
+import { english, t } from '../../i18n';
 
 /** How far the story has come, for the button that leads to it. */
 export function chapterOf(won: readonly string[]): string {
@@ -38,6 +38,7 @@ export function TitleScreen({ game, hud, onPainted, onFilm }: { game: Game; hud:
           <button type="button" className="plate" data-testid="campaign" onClick={() => game.openCampaign()}><b>{t('劇情戰役')}</b><span>{chapter}</span></button>
           <button type="button" className="plate lit" data-testid="versus" onClick={() => game.openVersus()}><b>{t('自由對戰')}</b><span>{t('選陣營、對手與地圖')}</span></button>
           <button type="button" className="plate" data-testid="tutorial" onClick={() => game.openLesson(0)}><b>{t('互動教學')}</b><span>{t('四章，約 5 分鐘')}</span></button>
+          {import.meta.env.MODE !== 'beta' && <button type="button" className="plate" data-testid="corridor" onClick={() => { location.search = `?corridor${english ? '&lang=en' : ''}`; }}><b>{t('主廊亂鬥')}</b><span>{t('操作一名英雄，3 對 3，可用觸控')}</span></button>}
         </nav>
         {FILM.length > 0 && <button type="button" className="plate small title-film" data-testid="film" onClick={onFilm}>{t('觀看 3D 開場')}</button>}
       </div>

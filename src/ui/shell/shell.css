@@ -25,12 +25,15 @@ dialog.keys::backdrop { background: rgba(8, 11, 14, 0.7); }
 .title-block { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-8); padding: var(--sp-48) var(--sp-24) var(--sp-24); background: linear-gradient(180deg, rgba(8, 12, 15, 0), rgba(8, 12, 15, 0.72) 46%, rgba(8, 12, 15, 0.9)); }
 .title-block h1 { font-size: clamp(48px, 10vh, 96px); line-height: 1; letter-spacing: 0.09em; color: transparent; background: linear-gradient(180deg, #FFFFFF 12%, #E9D9B0 48%, #9C7636 56%, #F0D796 88%); background-clip: text; filter: drop-shadow(0 1px 0 #3A2A0C) drop-shadow(0 5px 14px rgba(0, 0, 0, 0.9)); }
 .title-block > p { font-size: 17px; color: #D5DFE2; text-shadow: 0 1px 4px #000000; }
-.title-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 260px)); gap: var(--sp-16); padding: var(--sp-12) 0 0; }
+.title-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 260px)); gap: var(--sp-16); padding: var(--sp-12) 0 0; }
 
 /* A phone held upright is told that a match wants it turned. */
 .title-block > .wants-mouse { display: none; padding: var(--sp-8) var(--sp-16); font-size: 15px; font-weight: 700; color: #FFE7AE; background: rgba(40, 28, 8, 0.86); border: 1px solid var(--bronze); text-align: center; }
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 599px) { .title-block > .wants-mouse { display: block; } }
 @media (max-width: 899px) { .title-block h1 { font-size: clamp(34px, 10vw, 64px); white-space: nowrap; } }
+@media (max-width: 1099px) { .title-ways { grid-template-columns: repeat(2, minmax(0, 300px)); } }
+/* A phone held sideways: four in one row, names only, so that the title keeps clear of the tools above it. */
+@media (max-height: 480px) and (orientation: landscape) { .title-ways { grid-template-columns: repeat(4, minmax(0, 200px)); gap: var(--sp-12); } .title-ways span { display: none; } .title-block { padding: var(--sp-32) var(--sp-16) var(--sp-12); } }
 @media (max-width: 599px) { .title-ways { grid-template-columns: minmax(0, 320px); gap: var(--sp-8); } }
 
 .title-film { margin: var(--sp-4) 0 0; color: #C9D3D7; }
