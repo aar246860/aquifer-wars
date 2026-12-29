@@ -12,9 +12,9 @@ export const TIERS: Record<'high' | 'mid' | 'low', Tier> = { high: { samples: 4,
 /** The same light as the rest of the picture has: from the north-west and above. `U` and `W` span what the sun sees. South counts downwards. */
 export const SUN = [-0.477, -0.477, 0.738] as const, SUN_U = [0.7071, -0.7071, 0] as const, SUN_W = [0.522, 0.522, 0.6746] as const;
 /** Half of the square that the sun sees of a figure, px, and how far its middle lies up along `W`. */
-const SPAN = 70, RISE = 18;
+const SPAN = 79, RISE = 20;
 /** Room around a figure in the picture, px of the world: west, east, north (with the height), south. */
-export const ROOM = { w: 72, e: 72, n: 92, s: 50 } as const;
+export const ROOM = { w: 80, e: 80, n: 104, s: 54 } as const;
 const COLS = 3, ROWS = 2;
 
 /** Bends the mesh. Everything after it differs only in where it looks from: three rows that lead from the world to the picture. */
@@ -37,7 +37,7 @@ const SOLID_FS = `${HEAD}precision highp sampler2DArray; in vec2 uv; in vec3 w, 
 layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM;
 const vec3 EYE = vec3(0., .5736, .8192), L = vec3(${SUN.join(',')});
 void main() {
-  vec3 t = vec3(uv, layer), c = texture(A, t, -.5).rgb, m = texture(M, t).rgb, e = texture(E, t).rgb, k = (texture(N, t, -.4).xyz * 255. - 128.) / 127., f = normalize(g), n = normalize(vec3(dot(r0, k), dot(r1, k), dot(r2, k)));
+  vec3 t = vec3(uv, layer), c = texture(A, t, -.15).rgb, m = texture(M, t).rgb, e = texture(E, t).rgb, k = (texture(N, t, -.1).xyz * 255. - 128.) / 127., f = normalize(g), n = normalize(vec3(dot(r0, k), dot(r1, k), dot(r2, k)));
   if (both > .5 && dot(f, EYE) < 0.) { n = -n; f = -f; c *= .62; }
   float s = sunny(w, f), away = 1. - max(dot(n, EYE), 0.), back = smoothstep(-.1, .75, dot(n, normalize(vec3(.62, -.70, .30)))), rim = pow(away, 2.4) * back, sky = pow(away, 3.2) * smoothstep(-.2, .8, -n.x) * .45; vec3 h = normalize(L + EYE);
   float glint = pow(max(dot(n, h), 0.), mix(24., 130., m.b)) * m.b * m.b * (.35 + m.g) * s;
@@ -68,7 +68,7 @@ void figure() {
   float burn = 0.; if (k.z > 4.5) { vec2 q = vec2(p - lo) / size; float v = noise(q * .23) * .65 + noise(q * .7 + 9.) * .35 + float(p.y - lo.y) / float(c0.y) * .35 - .18; c *= step(k.w, v); rim = 0.; burn = smoothstep(.10, .0, v - k.w) * c; }
   // A dark line holds the shape on any ground; only outside of it a thin one in the colour of the side.
   float edge_ = max(near * .85, rim * .6) * min(1., abs(k.y)), all = max(c, edge_) * f.w; if (all < .02) discard; float body = c / max(max(c, edge_), .001), one = 1. / max(texelFetch(FA, p, 0).a, .01); vec4 n = texelFetch(FN, p, 0) * one, e = texelFetch(FE, p, 0) * one, m = texelFetch(FM, p, 0) * one;
-  oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * one, 1.), body * (1. - burn)), all); oN = vec4(mix(vec3(.5, .5, 1.), n.xyz, body), all); oE = vec4((e.rgb * f.y * (1. - f.x) + vec3(1., .97, .92) * f.x * (.30 + 1.15 * dot(a.rgb * one, vec3(.3, .59, .11)) + .35 * max(n.z * 2. - 1., 0.)) + HOLO_[int(r.w + .5)] * burn * 2.4) * body + line * rim * (1. - near) * .36 * (1. - body), all); oM = vec4(m.r * body, m.g, m.b, all);
+  oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * one, 1.), body * (1. - burn)), all); oN = vec4(mix(vec3(.5, .5, 1.), n.xyz, body), all); oE = vec4((e.rgb * f.y * (1. - f.x) + vec3(1., .97, .92) * f.x * (.10 + .95 * dot(a.rgb * one, vec3(.3, .59, .11)) + .35 * max(n.z * 2. - 1., 0.)) + HOLO_[int(r.w + .5)] * burn * 2.4) * body + line * rim * (1. - near) * .36 * (1. - body), all); oM = vec4(m.r * body, m.g, m.b, all);
 }
 void main() { if (k.x < -.5) figure(); else flatOne(); }`;
 

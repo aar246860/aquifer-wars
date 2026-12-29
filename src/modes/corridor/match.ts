@@ -85,8 +85,9 @@ export class Match {
     stage.finish(); view.sparks.clear();
   }
 
+  /** Left to itself it begins with a size that an old card holds: to change it in the middle of a fight costs a long picture. */
   fit(): void {
-    const { canvas } = this.stage, r = canvas.parentElement!.getBoundingClientRect(), css = Math.max(1, r.width), sharp = Math.min(devicePixelRatio || 1, TIERS[this.tier].sharp), wide = Math.min(2560, css * sharp) * this.quality, k = wide / css;
+    const { canvas } = this.stage, r = canvas.parentElement!.getBoundingClientRect(), css = Math.max(1, r.width), sharp = Math.min(devicePixelRatio || 1, TIERS[this.tier].sharp), wide = Math.min(this.asked === 'auto' ? 2080 : 2560, css * sharp) * this.quality, k = wide / css;
     this.stage.resize(Math.round(css * k), Math.round(Math.max(1, r.height) * k)); this.view.fit(css, Math.max(1, r.height), k); this.stage.figures.tier = TIERS[this.tier]; this.stage.figures.fit(this.stage.canvas.width / this.view.w);
   }
 

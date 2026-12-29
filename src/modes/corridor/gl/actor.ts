@@ -7,6 +7,8 @@ import { AT, BONE, BONES, FRAME, HOLDS, POSE_N, solve, times, unbind, type Holds
 const TAU = Math.PI * 2;
 /** Px of the way that both feet take together, and how far in front of the hips a foot comes down. */
 export const CYCLE = 58, REACH = CYCLE / 4;
+/** In the match everybody is a little larger than modelled, to be read from far away. */
+export const GROWN = 1.13;
 /** Springs of one figure: every number of the pose, then the way it looks, the cloth (east, south, up) and how much it walks. */
 const EXTRA = { yaw: POSE_N, east: POSE_N + 1, south: POSE_N + 2, up: POSE_N + 3, go: POSE_N + 4 } as const, EACH = POSE_N + 5;
 const ease = (t: number): number => { const v = t < 0 ? 0 : t > 1 ? 1 : t; return v * v * (3 - 2 * v); };
@@ -36,6 +38,8 @@ export class Actor {
   readonly feet = new Float32Array(6);
   id: Id = 'eos'; yaw = 0; private t = 0; private mirror = 1; private wasT = 0; private jolt = 0; private joltY = 0; private fresh = true; private fallen = 0; private was = Act.rest;
 
+  /** Px of the ground for both steps of this figure: the long go with longer ones. */
+  get cycle(): number { return CYCLE * FRAME[this.id].size * GROWN; }
   wear(who: number): void { this.id = HERO_IDS[who]; this.off = unbind(this.id) as Float32Array<ArrayBuffer>; this.fresh = true; this.jolt = 0; this.mirror = 1; }
   /** Steps out as new: no way back from wherever it was. */
   reset(): void { this.fresh = true; this.fallen = 0; this.jolt = 0; }
@@ -55,11 +59,11 @@ export class Actor {
   /** `dt` is 0 while the match stands still or the hero is held by a blow. */
   step(u: Unit, dt: number): void {
     // The blow lands in the very picture in which it counts: the arm is there before the hitstop holds it.
-    const now = this.act(u); if (now !== this.was) { this.was = now; if ((now === Act.hit || now === Act.loose) && !this.fresh) { for (let i = 0; i < 3; i++) this.step(u, 1 / 60); return; } }
+    const now = this.act(u); if (now !== this.was) { this.was = now; if ((now === Act.hit || now === Act.loose) && !this.fresh && u.who !== WHO.lin && u.who !== WHO.mesh) { for (let i = 0; i < 3; i++) this.step(u, 1 / 60); return; } }
     const { goal: g, hands: o, springs: p, id } = this, hold = HOLDS[id], how = now, melee = u.shot <= 0, gun = u.who === WHO.lin || u.who === WHO.mesh; this.t += dt; const { t } = this;
     if (u.pose === POSE.strike && u.swing > 0 && u.poseT < this.wasT) { if (u.who === WHO.null || u.who === WHO.lurker) this.mirror = -this.mirror; } this.wasT = u.poseT; if (how === Act.rest && u.who !== WHO.null && u.who !== WHO.lurker) this.mirror = 1;
     const v = Math.sqrt(u.gx * u.gx + u.gy * u.gy), go = u.push > 0 ? 0 : Math.min(1, v / 40), full = Math.min(1.15, v / 130), c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    const f = v > 1 ? (u.gx * c + u.gy * s) / v : 1, l = v > 1 ? (u.gx * s - u.gy * c) / v : 0, w = this.fresh ? go : p.to(EXTRA.go, go, dt, 5, 1, 0), phase = u.stride / CYCLE, beat = Math.cos(TAU * phase), breath = Math.sin(t * 2.3 + u.id * 1.7);
+    const f = v > 1 ? (u.gx * c + u.gy * s) / v : 1, l = v > 1 ? (u.gx * s - u.gy * c) / v : 0, w = this.fresh ? go : p.to(EXTRA.go, go, dt, 5, 1, 0), phase = u.stride / this.cycle, beat = Math.cos(TAU * phase), breath = Math.sin(t * 2.3 + u.id * 1.7);
 
     // ---- arms, and how the back goes with them
     let lean = 0.05, twist = 0, tilt = 0, nod = 0, hx = 0, hz = 26, own = 0, fa = 5, za = 0.82, spread = 0, low = 0;
@@ -69,11 +73,13 @@ export class Actor {
     } else if (how === Act.wind) { this.take(hold.wind); fa = 13; lean = gun ? 0 : -0.14; twist = gun ? 0.1 : (melee ? -0.62 : -0.46) * this.mirror; hx = gun ? 0 : -3.4; low = 2.2; spread = 0.7; own = id === 'mist' ? 0.7 : id === 'mesh' ? 0.12 : 0.2; }
     else if (how === Act.hit) { this.take(hold.hit); fa = 24; za = 0.72; lean = gun ? -0.16 : melee ? 0.4 : 0.3; twist = gun ? -0.12 : (melee ? 0.55 : 0.42) * this.mirror; hx = gun ? -3 : 6; low = gun ? 1.4 : 3.8; spread = 1; own = id === 'mist' ? 1.8 : id === 'mesh' ? 0.3 : 1; }
     else if (how === Act.past) { this.take(hold.past); fa = 8; za = 0.7; lean = gun ? 0 : 0.24; twist = gun ? 0 : 0.36 * this.mirror; hx = gun ? -1 : 3.6; low = 2.4; spread = 0.8; own = id === 'mist' ? 0.5 : id === 'mesh' ? 0.08 : 0.5; }
-    else if (how === Act.draw) { const q = 1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind), big = u.slot === 3 ? 1.3 : 1; this.take(hold.draw); fa = 9; lean = -0.12 * big; twist = -0.2; hx = -2.4 * big; low = 2.8 * big; spread = 0.7; nod = -0.1; own = (id === 'mesh' ? 0.75 : 1) * ease(q * 1.5); }
+    else if (how === Act.draw) { const q = 1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind), big = u.slot === 3 ? 1.3 : 1; const more = 0.55 + 0.6 * ease(q), shake = Math.sin(t * 47) * 0.02 * q; this.take(hold.draw); fa = 9; lean = -0.14 * big * more + shake; twist = -0.24 * more + shake; hx = -2.6 * big * more; low = 3.2 * big * more; o[2] += 1.6 * q; o[8] += 1.6 * q; spread = 0.7; nod = -0.1; own = (id === 'mesh' ? 0.75 : 1) * ease(q * 1.5); }
     else if (how === Act.loose) { const q = u.poseT / 0.34; this.take(hold.loose); fa = q < 0.3 ? 20 : 7; za = 0.7; lean = gun ? -0.2 * (1 - q) : 0.32 * (1 - q * 0.5); twist = 0.24 * (1 - q); hx = gun ? -3 : 4 * (1 - q * 0.5); low = 2.2 * (1 - q); spread = 0.8; own = id === 'mist' ? 2 - q : id === 'mesh' ? 0.75 * (1 - q) : 1 - q; }
     else if (how === Act.dash) { this.take(u.slot >= 0 || melee ? hold.hit : hold.walk); fa = 14; lean = 0.52; hx = 5; low = 4.2; nod = -0.25; own = 1; }
     else if (how === Act.thrown) { this.take(hold.idle); o[0] = -6; o[2] += 12; o[6] = -4; o[8] += 13; fa = 7; lean = -0.5 + 0.2 * Math.sin(t * 9); tilt = 0.35 * Math.sin(t * 7); nod = 0.3; low = -1; }
     else { const q = ease(this.fallen * 2.6); this.take(hold.idle); o[2] -= 9 * q; o[8] -= 9 * q; o[0] += 5 * q; o[6] += 5 * q; fa = 9; lean = 1.05 * q; nod = 0.5 * q; tilt = 0.3 * q; hx = 3 * q; low = 14 * q; spread = 0.4; }
+    // The barrel lies across the chest: the chest turns away until the barrel points where the shot goes.
+    if (id === 'lin' && how >= Act.wind && how <= Act.loose) { twist = -0.4; if (how === Act.loose) lean = -0.1 * (1 - u.poseT / 0.34); else if (how === Act.hit) lean = -0.08; }
     if (u.stun > 0 && how !== Act.fall) { nod += 0.42; lean += 0.14; tilt += 0.1 * Math.sin(t * 5); low += 1.4; }
     this.jolt = Math.max(0, this.jolt - dt * 4.6); if (this.jolt > 0) { const j = this.jolt * this.jolt; nod -= 0.55 * j; lean -= 0.34 * j; twist += 0.6 * j * this.joltY; tilt -= 0.2 * j * this.joltY; }
     if (how === Act.fall) this.fallen += dt; else this.fallen = 0;
@@ -104,7 +110,7 @@ export class Actor {
 
   /** Bones and skin for a picture. Leaning is px aside for each px of height; `tall` and `long` stretch upwards and along the blow. */
   bend(lx: number, ly: number, tall: number, long: number, high: number): void {
-    const { root: r, bones: b, turned: q, skin, off, yaw } = this, k = FRAME[this.id].size, c = Math.cos(yaw), s = Math.sin(yaw), wide = 1 / Math.sqrt(Math.max(0.5, tall * long)), up = k * tall; solve(this.id, this.pose, this.t, b);
+    const { root: r, bones: b, turned: q, skin, off, yaw } = this, k = FRAME[this.id].size * GROWN, c = Math.cos(yaw), s = Math.sin(yaw), wide = 1 / Math.sqrt(Math.max(0.5, tall * long)), up = k * tall; solve(this.id, this.pose, this.t, b);
     // Forward and left of the figure, up; the world counts south downwards.
     r[0] = c * k * long * wide; r[1] = s * k * wide; r[2] = lx * up; r[3] = 0; r[4] = s * k * long * wide; r[5] = -c * k * wide; r[6] = ly * up; r[7] = 0; r[8] = 0; r[9] = 0; r[10] = up; r[11] = high;
     for (let i = 0; i < BONES; i++) { times(q, i * 12, r, 0, b, i * 12); times(skin, i * 12, q, i * 12, off, i * 12); }

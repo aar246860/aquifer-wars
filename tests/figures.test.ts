@@ -30,9 +30,9 @@ describe('figures of the corridor', () => {
       const u = unitOf(who), a = new Actor(); a.wear(who); u.pose = POSE.walk; u.gx = ROSTER[who].speed; let still = 0, moved = 0, x = 0; const was = [0, 0];
       for (let i = 0; i < 150; i++) {
         u.stride += u.gx * DT; x += u.gx * DT; a.step(u, DT); a.bend(0, 0, 1, 1, 0);
-        for (let f = 0; f < 2; f++) { const at = x + a.feet[f * 2], q = ((u.stride / CYCLE + f / 2) % 1 + 1) % 1; if (i > 60 && q > 0.1 && q < 0.34) { still += Math.abs(at - was[f]); moved += u.gx * DT; } was[f] = at; }
+        for (let f = 0; f < 2; f++) { const at = x + a.feet[f * 2], q = ((u.stride / a.cycle + f / 2) % 1 + 1) % 1; if (i > 60 && q > 0.1 && q < 0.34) { still += Math.abs(at - was[f]); moved += u.gx * DT; } was[f] = at; }
       }
-      expect(moved, HERO_IDS[who]).toBeGreaterThan(30); expect(still / moved, HERO_IDS[who]).toBeLessThan(0.3);
+      expect(moved, HERO_IDS[who]).toBeGreaterThan(30); expect(still / moved, HERO_IDS[who]).toBeLessThan(0.12);
     }
   });
 
