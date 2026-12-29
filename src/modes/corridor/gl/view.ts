@@ -1,7 +1,7 @@
 import { LIFT } from '../../../render/stage2/atlas';
 import { MAP_H, MAP_W, TILE } from '../../../engine/constants';
 import { ALTAR_R, ALTARS, CX, CY, H, HEROES, MINION0, STONE0, UNITS, W, len } from '../sim/field';
-import { HERO_IDS, ROSTER, WHO } from '../sim/roster';
+import { HERO_IDS, ROSTER, WHO, type Skill } from '../sim/roster';
 import { FEEL } from '../feel';
 import { FORM, KIND, NEWS, POSE, RING, TRAIT, WIDTH, type Shot, type Unit, type Zone } from '../sim/units';
 import { SPRING, type World } from '../sim/world';
@@ -47,7 +47,9 @@ export class View {
   /** Which foot, how fast it went, whether it was in the air. */
   private readonly foot = new Int32Array(HEROES); private readonly gait = new Float32Array(HEROES); private readonly aloft = new Uint8Array(HEROES); private readonly hand = new Int8Array(HEROES).fill(1);
   /** The dark around a great blow: seconds since it began, until it fades, and before another may come. */
-  private duskT = 9; private duskFor = 0; private duskWait = 0; private dt = 0;
+  private duskT = 9; private duskFor = 0; private duskWait = 0; private duskMuch = 0;
+  /** A blow that lands after the preparation is over is still shown when it lands: seconds of its picture left, and which. When each hero was last lit by a hit. */
+  private readonly late = new Float32Array(HEROES); private readonly lateIs = new Uint8Array(HEROES); private readonly lastHit = new Float32Array(HEROES); private dt = 0;
   private waveT = -1; private waveX = 0; private waveY = 0; private waveOn = 0; private waveV = 620;
   private soak = 0;
   private readonly cuts: Int16Array;
@@ -90,7 +92,7 @@ export class View {
 
   /** Darkness around a place, for a great blow that the player should look at. They do not follow each other closely, or a fight would be fought at night. */
   private darken(x: number, y: number, r: number, time: number, mine: boolean): void {
-    if (this.near(x, y) < 0.25 || (this.duskWait > 0 && !mine)) return; const d = this.stage.dusk; d[0] = x; d[1] = y; d[2] = r; if (this.duskT > this.duskFor) this.duskT = 0; this.duskFor = this.duskT + time; this.duskWait = time + 2.2;
+    if (this.near(x, y) < 0.25 || (this.duskWait > 0 && !mine)) return; const d = this.stage.dusk; d[0] = x; d[1] = y; d[2] = r; if (this.duskT > this.duskFor) this.duskT = 0; this.duskFor = this.duskT + time; this.duskWait = time + 0.8; this.duskMuch = mine ? 0.8 : 0.5;
   }
   private near(x: number, y: number): number { const d = len(x - this.x, y - this.y); return Math.max(0, 1 - d / 620); }
 
@@ -125,7 +127,7 @@ export class View {
     eye.goal[0] = goal; eye.goal[1] = ty; eye.run(0, 2, dt); this.x = eye.y[0]; this.y = eye.y[1];
     trauma.step(dt, this.calm || !FEEL.shake ? 0 : FEEL.trauma); const ox = trauma.x, oy = trauma.y;
     // It comes within three pictures, stays while the blow lasts, and goes slowly.
-    this.duskT += dt; this.duskWait -= dt; stage.dusk[3] = this.duskT < this.duskFor ? 0.62 * Math.min(1, this.duskT / 0.05) : Math.max(0, 0.62 * (1 - (this.duskT - this.duskFor) / 0.4));
+    this.duskT += dt; this.duskWait -= dt; stage.dusk[3] = this.duskMuch * (this.duskT < this.duskFor ? Math.min(1, this.duskT / 0.033) : Math.max(0, 1 - (this.duskT - this.duskFor) / 0.25));
     const v = stage.view; v[2] = this.w; v[3] = this.h; v[0] = Math.max(0, Math.min(W - this.w, this.x + ox - this.w / 2)); v[1] = Math.max(0, Math.min(H - this.h, this.y + oy - this.h / 2));
     const wave = stage.wave;
     if (this.waveT >= 0) { this.waveT += dt; const r = 26 + this.waveT * this.waveV; wave[0] = this.waveX; wave[1] = this.waveY; wave[2] = r; wave[3] = Math.max(0, 1 - this.waveT / 0.75) * this.waveOn; if (this.waveT > 0.75) this.waveT = -1; } else wave[3] = 0;
@@ -154,6 +156,11 @@ export class View {
     let n = 0; for (let i = STONE0; i < UNITS; i++) { const u = w.units[i]; if (u.live || n >= 8) continue; const p = stage.pits, k = Math.min(1, this.fallen[i] / 0.7); p[n * 4] = u.x; p[n * 4 + 1] = u.y; p[n * 4 + 2] = u.r * 1.25; p[n * 4 + 3] = 0.75 * k; n++; }
   }
 
+  /** A skill that goes off around the hero or right before it, and not in flight. */
+  private around(s: Skill): boolean { return (s.aim === 'cone' || (s.aim === 'self' && s.size > 0)) && s.speed === 0; }
+  private warn(form: number, x: number, y: number, r: number, r2: number, turn_: number, full: number, ally: boolean, mine: boolean, hue: number): void {
+    const h = (ally ? hue : HUE.foe) * 3; this.stage.mark(MARK.warn, form, x, y, r, r2, turn_, full, HUES[h], HUES[h + 1], HUES[h + 2], mine ? 0.4 : ally ? 0.16 : 0.92, mine ? 0 : ally ? -1 : 1);
+  }
   private zone(z: Zone, dt: number): void {
     const { stage, world: w } = this, ally = z.fx.team === w.units[this.me].team, owner = z.fx.owner >= 0 ? w.units[z.fx.owner] : null, hue = owner && owner.kind === KIND.hero ? this.hues[owner.id] : HUE.clay;
     // What threatens the player is loud, the player's own is clear, and what the others of the team do stays in the background.
@@ -164,9 +171,10 @@ export class View {
     }
     // A trap is only shown to those who set it.
     if (!z.open && !ally && (z.first - z.delay > 0.45 || z.fired)) return;
-    if (z.delay > 0) { if (z.first > 0.03) stage.mark(MARK.warn, z.form, z.x, z.y, z.r, z.r2, z.turn, 1 - z.delay / z.first, r, g, b, mine ? 0.34 : ally ? 0.13 : 0.92, ally ? 0 : 1); return; }
+    // What goes off around a hero was announced while it was prepared; the filling goes on from there.
+    if (z.delay > 0) { const s = z.fx.skill >= 0 ? ROSTER[z.fx.skill >> 2].skills[z.fx.skill & 3] : null, before = s && z.fx.skill >= 0 && this.around(s) ? s.wind : 0; if (z.first > 0.025) this.warn(z.form, z.x, z.y, z.r, z.r2, z.turn, (before + z.first - z.delay) / (before + z.first), ally, mine, hue); return; }
     if (z.life <= 0 || (z.whole < 0.4 && z.trait === TRAIT.none)) return;
-    const fade = Math.min(1, z.life * 3) * (mine ? 0.4 : ally ? 0.26 : 0.85), hr = HUES[hue * 3], hg = HUES[hue * 3 + 1], hb = HUES[hue * 3 + 2];
+    const fade = Math.min(1, z.life * 3) * (mine ? 0.4 : ally ? 0.5 : 0.85), hr = HUES[hue * 3], hg = HUES[hue * 3 + 1], hb = HUES[hue * 3 + 2];
     if (z.trait === TRAIT.wall) {
       stage.mark(MARK.wall, FORM.bar, z.x, z.y, z.r, z.r2 + 3, z.turn, 1, r, g, b, Math.max(0.55, fade));
       const c = Math.cos(z.turn) * z.r, s = Math.sin(z.turn) * z.r;
@@ -175,8 +183,8 @@ export class View {
       stage.light(z.x, z.y, 24, z.r * 1.8, hr * 0.8, hg * 0.8, hb * 0.8); return;
     }
     // The border says whose it is, the light in it what it is.
-    stage.mark(MARK.field, z.form, z.x, z.y, z.r, z.r2, z.turn, 1, mix(r, hr, 0.35), mix(g, hg, 0.35), mix(b, hb, 0.35), fade);
-    if (z.trait === TRAIT.dome) { stage.puff(z.x, z.y, z.r, 0, z.r, P.ring, 0.035, 0, hr * 0.5, hg * 0.5, hb * 0.5, fade * 0.7); stage.puff(z.x, z.y - 26, z.r * 0.82, 0, z.r * 0.82, P.ring, 0.02, 0, hr * 0.5, hg * 0.5, hb * 0.5, fade * 0.35); }
+    const own = ally ? 1 : 0.35; stage.mark(MARK.field, z.form, z.x, z.y, z.r, z.r2, z.turn, 1, mix(r, hr, own), mix(g, hg, own), mix(b, hb, own), fade, ally ? 2 : 0);
+    if (z.trait === TRAIT.dome) { const d = ally ? 0.25 : 0.5; stage.puff(z.x, z.y, z.r, 0, z.r, P.ring, 0.035, 0, hr * d, hg * d, hb * d, fade * 0.7); stage.puff(z.x, z.y - 26, z.r * 0.82, 0, z.r * 0.82, P.ring, 0.02, 0, hr * d, hg * d, hb * d, fade * 0.35); }
     if (z.trait === TRAIT.fog && Math.random() < dt * 30) { const a = rnd(0, TAU), s = Math.sqrt(Math.random()) * z.r * 0.8; this.sparks.dust(z.x + Math.cos(a) * s, z.y + Math.sin(a) * s, 6, rnd(-9, 9), rnd(-9, 9), rnd(0.8, 1.4), 26, 16, 0.12, -0.7, 0.34); }
     if (z.trait === TRAIT.post) { stage.puff(z.x, z.y - 24, 0.01, -24, 4, P.beam, 0, 0, hr, hg, hb, fade); const q = (this.time * 0.7) % 1; stage.puff(z.x, z.y, z.r * q, 0, z.r * q, P.ring, 0.1, 0, hr, hg, hb, (1 - q) * 0.6); }
     if (z.fx.heal > 0 && z.trait === TRAIT.none && Math.random() < dt * 20) this.sparks.spring(HUE.heal, z.x, z.y, z.r * 0.8, 1);
@@ -189,8 +197,8 @@ export class View {
     this.fallen[u.id] = u.live ? 0 : this.fallen[u.id] + dt;
     if (!u.live) return;
     const o = (u.team * 2 + (core ? 1 : 0)) * 16, frames = core ? (u.team === 0 ? 8 : 5) : 10, f = Math.floor(this.time * 9 + u.id * 3) % frames, edge = ally ? -2.3 : -6.35, flash = u.flash * 0.12, shut = !w.open(u);
-    stage.sprite(this.stones[o], u.x, u.y, u.y + u.r * 0.35, flash, shut ? 0.35 : 1.1, 0, 1, edge); stage.sprite(this.stones[o + 1 + f], u.x, u.y, u.y + u.r * 0.35 + 0.1, flash, shut ? 0.35 : 1.3, 0, 1, 0);
-    const hue = u.team === 0 ? HUE.analyticals : HUE.numerics; stage.light(u.x, u.y, 44, 150, HUES[hue * 3] * 0.7, HUES[hue * 3 + 1] * 0.7, HUES[hue * 3 + 2] * 0.7);
+    stage.sprite(this.stones[o], u.x, u.y, u.y + u.r * 0.35, flash, shut ? 0.35 : 1.1, 0, 1, edge); stage.sprite(this.stones[o + 1 + f], u.x, u.y, u.y + u.r * 0.35 + 0.1, flash, shut ? 0.35 : u.lock >= 0 ? 1.3 : 0.8, 0, 1, 0);
+    const hue = u.team === 0 ? HUE.analyticals : HUE.numerics; stage.light(u.x, u.y, 44, 150, HUES[hue * 3] * 0.42, HUES[hue * 3 + 1] * 0.42, HUES[hue * 3 + 2] * 0.42);
     // Where its reach begins, as soon as the player comes near an enemy one.
     const me = w.units[this.me], d = len(me.x - u.x, me.y - u.y);
     if (!ally && me.live && d < u.reach + 120) { const near = Math.min(1, (u.reach + 120 - d) / 90), hot = u.lock === this.me ? 1 : 0.45; stage.mark(MARK.ring, FORM.circle, u.x, u.y, u.reach, 0, 0, 1, 1, 0.16, 0.08, near, 0, hot); }
@@ -232,6 +240,9 @@ export class View {
     if (u.pose === POSE.walk || (u.pose === POSE.idle && u.push > 0 && u.dash)) frame = AT.walk + (Math.floor(u.stride / 10.5) % 6);
     else if (u.pose === POSE.strike) frame = AT.strike + (u.swing > 0 ? 0 : u.poseT < 0.1 ? 1 : 2);
     else if (u.pose === POSE.cast) frame = AT.cast + (u.slot >= 0 ? 0 : 1);
+    if (u.hold <= 0) this.late[u.id] = Math.max(0, this.late[u.id] - dt);
+    if (this.late[u.id] > 0) frame = this.lateIs[u.id]; else if (b0.due[u.id] > 0) frame = AT.cast;
+    if (u.slot >= 0) { const s = ROSTER[u.who].skills[u.slot]; if (s.wind > 0.05 && this.around(s)) this.warn(s.aim === 'cone' ? FORM.cone : FORM.circle, x, y, s.aim === 'cone' ? s.range : sizeOf(u, u.slot), s.aim === 'cone' ? s.size : 0, u.face, (s.wind - u.wind) / (s.wind + s.delay), ally, own, hue); }
     const high = u.air > 0 ? Math.sin(Math.min(1, u.air / 0.7) * Math.PI) * 34 : u.dash && (u.who === WHO.pinn || u.who === WHO.lurker) ? 22 : 0;
     const charge = u.slot >= 0 ? 1 + 1.4 * (1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind)) : 1, edge = ally ? (own ? -2.92 : -2.62) : -6.72, cut = this.cuts[o + frame * TURNS + t], { sx, sy, lx, ly } = b0, bx = x + b0.ox, by = y + b0.oy;
     if (u.dash && u.push > 0) for (let i = 1; i < 3; i++) stage.sprite(cut, x - u.vx * i * 0.026, y - u.vy * i * 0.026, y - i, 0, 1, high, 0.3 - i * 0.09, 0, 1, hue / 2, sx, sy, lx, ly);
@@ -282,7 +293,7 @@ export class View {
     let past = this.past.y[u.id]; if (past < now) { this.past.rest(u.id, now); past = now; } else if (!wait) { this.past.goal[u.id] = now; this.past.run(u.id, 1, this.dt); past = Math.max(now, this.past.y[u.id]); }
     // Bars keep a size that can be read, however small the window is.
     const grow = Math.max(css * 1.05, s * 0.86), w = half * grow, h = Math.max(1.6 * css, thick * grow * 0.86), own = u.id === this.me, a = hero > 0 ? Math.min(1, hero * 1.4) : open ? 1 : 0.4;
-    stage.tag(TAG.bar, px, py, w, h, now, past, u.shield / all, hero > 0 ? all / 200 : 1, own ? 0.35 : ally ? 0.15 : 0.95, own ? 0.95 : ally ? 0.72 : 0.2, own ? 0.4 : ally ? 0.92 : 0.14, a, 0, heat);
+    stage.tag(TAG.bar, px, py, w, h, now, past, u.shield / all, hero > 0 ? all / 200 : 1, own ? 0.35 : ally ? 0.2 : 0.95, own ? 0.95 : ally ? 0.52 : 0.2, own ? 0.4 : ally ? 1 : 0.14, a, 0, heat);
     if (hero <= 0) return;
     stage.tag(TAG.plain, px - w - h * 1.7, py + h * 0.4, h * 1.75, h * 1.5, 0, 0, 0, 0, 0.02, 0.025, 0.035, a * 0.9); this.digits(u.level, px - w - h * 1.7, py + h * 0.4, h * 2.2, 0.95, 0.95, 0.9, a);
     if (own || ally) stage.tag(TAG.plain, px - w * (1 - u.energy / 100), py + h * 1.75, w * (u.energy / 100), h * 0.36, 0, 0, 0, 0, 0.35, 0.6, 1, a);
@@ -329,7 +340,7 @@ export class View {
     }
     // A white-hot head shaped like an arrow, the glow of the faction around it, and a ribbon that narrows behind.
     const fat = Math.max(5.5, wide * 0.6); if (this.tail[n] < 0) this.tail[n] = this.ribbons.begin(hue, fat, 0.19, 0.95); this.ribbons.push(this.tail[n], x, y);
-    stage.puff(x, y, ux * wide * 2.1, uy * wide * 2.1, wide * 1.25, P.flash, 0, 0, r * 0.9, g * 0.9, b * 0.9, 0.5); stage.puff(x - ux * 5, y - uy * 5, ux * 17, uy * 17, Math.max(3.4, wide * 0.36), P.streak, 0, 0, mix(r2, 1, 0.55) * 1.6, mix(g2, 1, 0.55) * 1.6, mix(b2, 1, 0.55) * 1.6, 1);
+    stage.puff(x, y, ux * wide * 2.1, uy * wide * 2.1, wide * 1.25, P.flash, 0, 0, r * 0.9, g * 0.9, b * 0.9, 0.5); stage.puff(x - ux * 5, y - uy * 5, ux * 17, uy * 17, Math.max(3.4, wide * 0.36), P.streak, 0, 0, mix(r2, 1, 0.25) * 1.15, mix(g2, 1, 0.25) * 1.15, mix(b2, 1, 0.25) * 1.15, 1);
     if (FEEL.trails && Math.random() < 0.35 * FEEL.density) this.sparks.add(P.streak, x, y, 6, -ux * 40 + rnd(-24, 24), -uy * 40 + rnd(-24, 24), rnd(0, 40), 0.25, 1.4, 0, 0, 90, hue, 1.1, 0.9);
     stage.light(x, y, 20, 95, r * 1.2, g * 1.2, b * 1.2);
   }
@@ -361,15 +372,18 @@ export class View {
     const { sparks, world: w, stage } = this, near = this.near(x, y);
     switch (kind) {
       case NEWS.hurt: {
-        const mine = c === this.me, me = b === this.me; if (b < HEROES || mine) this.say(b, x, y, a, me ? 1 : mine ? 0 : 3);
+        const mine = c === this.me, me = b === this.me; if (b < HEROES || mine) this.say(b, x + (c >= 0 && x < w.units[c].x ? -26 : 26), y - 16, a, me ? 1 : mine ? 0 : 3);
         if (me && a > 40) this.trauma.add(Math.min(0.5, 0.16 + a / 500)); else if (mine && b < HEROES && d >= 0 && a > 25) this.trauma.add(0.2);
-        if (b < HEROES && a >= 10) { const p = c >= 0 ? w.units[c] : null, q = p ? Math.atan2(y - p.y, x - p.x) : 0; this.bodies.struck(b, q, Math.min(1, a / 130)); if (c >= 0 && c < HEROES) sparks.hit(x, y, q, d >= 0 ? this.hueOf(d) : this.hues[c], d >= 0 ? Math.min(1.5, 0.5 + a / 110) : 0.3); }
+        if (b < HEROES && a >= 10) { const p = c >= 0 ? w.units[c] : null, q = p ? Math.atan2(y - p.y, x - p.x) : 0; const s = d >= 0 ? ROSTER[d >> 2].skills[d & 3] : null, flown = s ? s.speed > 0 : p !== null && p.shot > 0; this.bodies.struck(b, q, Math.min(1, a / 130), d >= 0 ? (d % 4 === 3 ? 3 : 2) : flown ? 0 : 1);
+          // Several pieces of one skill are one hit to the eye.
+          if (c >= 0 && c < HEROES && this.time - this.lastHit[b] > 0.06) { this.lastHit[b] = this.time; sparks.hit(x, y, q, s ? this.hueOf(d) : this.hues[c], s ? Math.min(1.5, 0.5 + a / 110) : 0.3, !flown); }
+          if (s && s.aim === 'dash' && c >= 0 && c < HEROES && this.late[c] <= 0) { this.bodies.strike(c, q, true, 1.1); this.late[c] = 0.14; this.lateIs[c] = AT.strike + 1; } }
         else if (near > 0 && b >= MINION0) { const p = c >= 0 ? w.units[c] : null, q = p ? Math.atan2(y - p.y, x - p.x) : 0; for (let i = 0; i < 2; i++) { const s = q + rnd(-0.4, 0.4), v = rnd(140, 260); sparks.add(P.streak, x, y, 10, Math.cos(s) * v, Math.sin(s) * v, 20, 0.12, 1, 0, 0, 100, c >= 0 && c < HEROES ? this.hues[c] : HUE.clay, 1.1, 0.8); } }
         break;
       }
       case NEWS.heal: if (a > 8) { sparks.spring(HUE.heal, x, y, 16, Math.min(9, 2 + a / 25)); if (b === this.me || a > 40) this.say(b, x, y, a, 2); } break;
       case NEWS.cast: {
-        const u = w.units[a], hue = this.hues[u.id], side = this.sideOf(u.team); if (e > 0.06) sparks.add(P.ring, x, y, 0, 0, 0, 0, Math.min(0.3, e), 40, -30 / Math.max(0.12, Math.min(0.3, e)), 0, 0, side, 0.8, 0.8); sparks.light(x, y, 26, 110, hue, b === 3 ? 2.2 : 0.8, e + 0.12);
+        const u = w.units[a], hue = this.hues[u.id], side = this.sideOf(u.team); if (e > 0.06) sparks.add(P.ring, x, y, 0, 0, 0, 0, Math.min(0.3, e), 40, -30 / Math.max(0.12, Math.min(0.3, e)), 0, 0, side, 0.8, a !== this.me && side === HUE.ally ? 0.25 : 0.8); sparks.light(x, y, 26, 110, hue, b === 3 ? 2.2 : 0.8, e + 0.12);
         // Breath drawn in: threads run to the hand while it is prepared.
         if (e > 0.09 && b < 3) for (let i = 0; i < 6; i++) { const q = rnd(0, TAU), far = rnd(26, 42), t = Math.min(0.2, e); sparks.add(P.streak, x + Math.cos(q) * far, y + Math.sin(q) * far * 0.8, 14, (-Math.cos(q) * far * 1.2) / t, (-Math.sin(q) * far) / t, 0, t, 1.1, 0, 0, 0, hue, 1.4, 0.9); }
         if (b === 3) { this.trauma.add(0.18 * near); this.darken(x, y, 105, e + 0.1, a === this.me); for (let i = 0; i < 18; i++) { const q = (i / 18) * TAU; sparks.add(P.streak, x + Math.cos(q) * 60, y + Math.sin(q) * 60, 4, -Math.cos(q) * 190, -Math.sin(q) * 190, 30, 0.3, 2, 0, 0, 0, hue, 1.7, 1); } }
@@ -377,7 +391,7 @@ export class View {
       }
       case NEWS.fire: {
         // The instant between preparing and doing: the body snaps, and what leaves the hand leaves it in one direction.
-        const u = w.units[a], hue = this.hues[u.id], s = ROSTER[u.who].skills[b], q = u.face, c0 = Math.cos(q), s0 = Math.sin(q), aimed = s.aim !== 'self' && s.wind > 0.02; if (!aimed) { if (b < 3) sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.24, 16, 130, 0, 0, hue, 1, 0.9); break; }
+        const u = w.units[a], hue = this.hues[u.id], s = ROSTER[u.who].skills[b], q = u.face, c0 = Math.cos(q), s0 = Math.sin(q), aimed = s.aim !== 'self' && s.wind > 0.02; if (s.delay > 0.05 && this.around(s)) { this.bodies.due[a] = s.delay + 0.05; break; } if (!aimed) { if (b < 3) sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.24, 16, 130, 0, 0, hue, 1, 0.9); break; }
         this.bodies.strike(a, q, s.aim === 'cone' || s.aim === 'dash' || u.shot <= 0, b === 3 ? 1.5 : 1.1); if (a === this.me) this.trauma.add(b === 3 ? 0.3 : 0.1);
         for (let i = 0; i < 7; i++) { const t = q + rnd(-0.28, 0.28), v = rnd(240, 460); sparks.add(P.streak, x + c0 * 18, y + s0 * 18, 14, Math.cos(t) * v, Math.sin(t) * v, rnd(0, 30), rnd(0.08, 0.16), 1.4, 0, 0, 0, hue + (i & 1), 1.8, 1); }
         sparks.add(P.streak, x + c0 * 24, y + s0 * 24, 14, c0 * 0.01, s0 * 0.01, 0, 0.06, 4, 0, 26, 0, hue + 1, 2.2, 1); break;
@@ -385,15 +399,16 @@ export class View {
       case NEWS.burst: {
         const hue = this.hueOf(b), big = b % 4 === 3, who = b >> 2, side = this.sideOf(c), s = ROSTER[who].skills[b % 4]; let from: Unit | null = null; for (let i = 0; i < HEROES; i++) if (w.units[i].who === who) from = w.units[i];
         const way = from && len(x - from.x, y - from.y) > 30 ? Math.atan2(y - from.y, x - from.x) : NaN;
+        if (from && this.bodies.due[from.id] > 0 && this.around(s)) { this.bodies.strike(from.id, from.face, true, big ? 1.5 : 1.1); this.late[from.id] = big ? 0.24 : 0.14; this.lateIs[from.id] = AT.cast + 1; }
         if (d === FORM.bar) { this.strip(hue, x, y, a, e); sparks.sign(MARK.cut, FORM.bar, x, y, a, Math.max(9, s.aim === 'line' ? s.size : 9), e, hue, 1.3, 0.24); }
         else if (d === FORM.cone) { sparks.sign(MARK.wedge, FORM.cone, x, y, a, s.size, e, hue, 1, 0.26); sparks.light(x + Math.cos(e) * a * 0.5, y + Math.sin(e) * a * 0.5, 22, a * 1.4, hue, 1.6, 0.2); for (let i = 0; i < 12; i++) { const q = e + rnd(-1, 1) * s.size, v = rnd(0.9, 2) * a; sparks.add(i % 4 ? P.streak : P.shard, x + Math.cos(q) * a * 0.3, y + Math.sin(q) * a * 0.3, 6, Math.cos(q) * v, Math.sin(q) * v, rnd(20, 90), rnd(0.16, 0.3), rnd(1.2, 2.2), 0, i % 4 ? 0 : 6, 260, hue, 1.6, 1); } }
         else if (s.aim === 'dash') sparks.dust(x, y, 2, 0, 0, 0.4, 12, 40, 0.1, 0.3, 0.4);
         else sparks.blast(hue, x, y, a, big ? 1.5 : 0.85, side, way);
-        if (big) { this.trauma.add(0.62 * near); this.darken(x, y, Math.max(90, a), 0.16, from?.id === this.me); stage.decal(x, y, a * 0.5, 0.12); this.surge(x, y, side, 0.85, a * 1.7, true); } else this.trauma.add((from?.id === this.me ? 0.24 : 0.14) * near);
+        if (big) { this.trauma.add(0.62 * near); this.darken(x, y, Math.max(90, a), 0.15, from?.id === this.me); stage.decal(x, y, a * 0.5, 0.12); this.surge(x, y, side, 0.85, a * 1.7, true); } else this.trauma.add((from?.id === this.me ? 0.24 : 0.14) * near);
         break;
       }
       case NEWS.shoot: if (b >= 0) sparks.light(x, y, 18, 90, this.hueOf(b), 1.2, 0.1); break;
-      case NEWS.land: if (b >= 0) { sparks.hit(x, y, a, this.hueOf(b), 1); sparks.light(x, y, 18, 110, this.hueOf(b), 1.5, 0.16); } else if (b === -2) sparks.hit(x, y, a, HUE.foe, 0.6); break;
+      case NEWS.land: if (b >= 0) { if (d >= HEROES) sparks.hit(x, y, a, this.hueOf(b), 0.8, false); sparks.light(x, y, 18, 110, this.hueOf(b), 1.5, 0.16); } else if (b === -2) sparks.hit(x, y, a, HUE.foe, 0.6); break;
       case NEWS.strike: { const u = w.units[a], near_ = u.shot <= 0; this.bodies.strike(a, u.face, near_, near_ ? 1 : 0.7); if (near_) { const hue = this.hues[u.id], rush = u.who === WHO.null && u.away > 0; sparks.slash(x + Math.cos(u.face) * 7, y + Math.sin(u.face) * 7, u.face, rush ? 38 : Math.min(62, u.reach * 0.7 + 18), 0.46, (this.hand[a] *= -1), hue, 1.5, 0.17); } break; }
       case NEWS.kill: { sparks.blast(b >= 0 && b < HEROES ? this.hues[b] : HUE.foe, x, y, 62, 1.6); sparks.light(x, y, 30, 240, HUE.foe, 2.5, 0.4); stage.decal(x, y, 26, 0); this.trauma.add((a === this.me || b === this.me ? 0.55 : 0.3) * near); break; }
       case NEWS.fall: { const n = 6; for (let i = 0; i < n; i++) { const q = rnd(0, TAU); sparks.add(P.shard, x, y, 8, Math.cos(q) * rnd(30, 90), Math.sin(q) * rnd(30, 90), rnd(60, 160), rnd(0.3, 0.5), rnd(1.6, 2.6), 0, 5, 420, c === 0 ? HUE.analyticals : HUE.numerics, 0.7, 1); } sparks.dust(x, y, 6, 0, -8, 0.6, 12, 22, 0.07, 0.2, 0.4); break; }

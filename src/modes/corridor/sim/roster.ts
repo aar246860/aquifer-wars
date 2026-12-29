@@ -55,7 +55,7 @@ export const ROSTER: readonly Hero[] = [
   },
   {
     id: 'null', faction: 'agents', role: 'skirmisher', hp: 720, armor: 37, speed: 140, hit: 51, reach: 62, every: 0.82, shot: 0,
-    skills: [s('dash', 'engage', 6, 14, 140, 20, 0.03, 0, 40), s('self', 'escape', 15, 20, 0, 80, 0.02, 0, 60), s('cone', 'cone', 9, 20, 172, 0.52, 0.16, 0.12, 68), s('circle', 'engage', 46, 40, 250, 145, 0.2, 0.25, 46)],
+    skills: [s('dash', 'engage', 6, 14, 140, 20, 0.03, 0, 40), s('self', 'escape', 15, 20, 0, 80, 0.02, 0, 60), s('cone', 'cone', 9, 20, 172, 0.52, 0.25, 0.03, 68), s('circle', 'engage', 46, 40, 250, 145, 0.2, 0.25, 46)],
   },
   {
     id: 'mist', faction: 'stochastics', role: 'control', hp: 615, armor: 20, speed: 126, hit: 32, reach: 190, every: 1, shot: 600,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FEEL, USUAL } from '../src/modes/corridor/feel';
+import { Bodies } from '../src/modes/corridor/gl/bodies';
 import { drift, Springs, Trauma } from '../src/modes/corridor/gl/motion';
 import { HEROES, SIDE, STEP } from '../src/modes/corridor/sim/field';
 import { HERO_IDS, WHO } from '../src/modes/corridor/sim/roster';
@@ -99,4 +100,34 @@ describe('corridor feel: weight', () => {
     me.mx = -1; expect(until(w, () => me.gx <= -full * 0.95, 60) * STEP).toBeLessThanOrEqual(0.1);
   });
   it('the match is played with the usual values unless somebody changes them', () => { expect(FEEL).toEqual(USUAL); });
+});
+
+describe('corridor feel: a hit by its weight', () => {
+  it('a shot holds the one it hits and never the one who shot, however near', () => {
+    const { w, me, foe } = two(WHO.lin, WHO.zhou, 60); me.want = foe.id; let mine = 0, theirs = 0;
+    for (let i = 0; i < 60; i++) { w.step(); if (me.hold > 0) mine++; if (foe.hold > 0) theirs++; if (foe.hp < foe.max && foe.hold <= 0) break; }
+    expect(mine).toBe(0); expect(theirs).toBeGreaterThanOrEqual(1);
+  });
+  it('lights the body for one picture or two, the harder the whiter', () => {
+    const { w, foe } = two(WHO.lin, WHO.zhou, 400); void w; const seen: number[][] = [];
+    for (let grade = 0; grade < 4; grade++) { const b = new Bodies(), row: number[] = []; b.struck(0, 0, 0.5, grade); for (let i = 0; i < 4; i++) { b.step(foe, 0, 1 / 60); row.push(b.flash); } seen.push(row); }
+    expect(seen).toEqual([[0.6, 0, 0, 0], [1, 0.35, 0, 0], [1, 0.5, 0, 0], [1, 1, 0, 0]]);
+  });
+  it('a body is coiled as long as its blow is on the way', () => {
+    const { foe } = two(WHO.lin, WHO.zhou, 400), b = new Bodies(); b.due[0] = 0.42; for (let i = 0; i < 20; i++) b.step(foe, 0, 1 / 60); expect(b.sy).toBeLessThan(0.9);
+    b.strike(0, 0, true, 1.5); b.step(foe, 0, 1 / 60); expect(b.ox).toBeGreaterThan(4);
+  });
+});
+
+describe('corridor feel: a leap', () => {
+  const E = 2;
+  it('covers its whole way, fast at first and slow at the end', () => {
+    const { w, me } = two(WHO.zhou, WHO.lin, 900), from = me.x; w.ask(me, E, me.x + 400, me.y, 0.12); expect(until(w, () => me.dash, 60)).toBeGreaterThan(0); const steps: number[] = [];
+    while (me.dash) { const { x } = me; w.step(); steps.push(me.x - x); }
+    expect(me.x - from).toBeGreaterThan(194); expect(me.x - from).toBeLessThan(210); expect(steps[1]).toBeGreaterThan(steps[steps.length - 2] * 2);
+  });
+  it('ends within 20 px of the one it runs over', () => {
+    const { w, me, foe } = two(WHO.zhou, WHO.lin, 110); w.ask(me, E, foe.x, foe.y, 0.12); expect(until(w, () => foe.hp < foe.max, 90)).toBeGreaterThan(0); const { x } = me; until(w, () => !me.dash, 90);
+    expect(me.x - x).toBeLessThanOrEqual(20.5);
+  });
 });

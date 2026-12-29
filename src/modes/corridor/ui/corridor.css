@@ -1,5 +1,5 @@
 /* The corridor. Friends are cyan and enemies red wherever the two are told apart; gold is for what the player may take. */
-.cw { --ours: #4FE3EA; --theirs: #FF6A57; position: fixed; inset: 0; overflow: hidden; background: #07090B; color: #E9EDEE; -webkit-touch-callout: none; }
+.cw { --ours: #69AEFF; --theirs: #FF6A57; position: fixed; inset: 0; overflow: hidden; background: #07090B; color: #E9EDEE; -webkit-touch-callout: none; }
 .cw-icon { display: block; width: 100%; height: 100%; }
 .cw button { touch-action: manipulation; }
 

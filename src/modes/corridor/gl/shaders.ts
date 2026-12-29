@@ -6,9 +6,11 @@ export const TINTED_FS = GROUND_FS.replace('uniform vec4 wave;', 'uniform vec4 w
 /** Bodies that lean: every row of a sprite moves aside by its height above the feet. Their shadows stay where they are. */
 export const LEANING_VS = SPRITE_VS.replace('uniform vec4 view;', 'layout(location=5) in vec4 lean; uniform vec4 view;').replace('p = (p - view.xy)', 'p += lean.xy * max(0., lean.z - w.y) * (1. - onGround); p = (p - view.xy)');
 /** A body that has been struck is a white silhouette for a moment, not only a brighter one. */
-export const STRUCK_FS = SPRITE_FS.replace('e * f.y + vec3(1., .97, .9) * f.x * .9', 'e * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.15');
+export const STRUCK_FS = SPRITE_FS.replace('e * f.y + vec3(1., .97, .9) * f.x * .9', 'e * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.15')
+  // The line of light around a body tells its side and nothing else: red, blue, and nearly white for the player.
+  .replace(/some < 0\. \? vec3\(\.12, 1\., \.55\) : mix\(.*?\* glow \* 1\.6;/, '(some > 3.9 ? vec3(1., .045, .04) : glow > .85 ? vec3(.78, 1., .70) : vec3(.05, .27, 1.)) * glow * 1.05;').replace('k.y < 0. || k.y > 2.5 ? 2.6', 'k.y < 0. || k.y > 2.5 ? 2.2');
 /** Around the core of a great blow the ground grows dark and pale for a moment, so that the eye has one place to go. Bodies keep their colours. */
-export const DUSK_FS = FINAL_FS.replace('uniform vec2 world;', 'uniform vec2 world; uniform vec4 dusk; uniform sampler2D B;').replace('vec2 v = t - .5; o =', 'if (dusk.w > 0.) { float far = smoothstep(dusk.z * .8, dusk.z * 2.3, length(p - dusk.xy)) * (1. - .75 * smoothstep(.2, .8, texture(B, t).a)); l = dot(c, vec3(.3, .59, .11)); c = mix(c, mix(vec3(l), c, .5) * vec3(.30, .33, .44), far * dusk.w); } vec2 v = t - .5; o =');
+export const DUSK_FS = FINAL_FS.replace('uniform vec2 world;', 'uniform vec2 world; uniform vec4 dusk; uniform sampler2D B;').replace('vec2 v = t - .5; o =', 'if (dusk.w > 0.) { float far = smoothstep(dusk.z, dusk.z * 1.5, length(p - dusk.xy)) * (1. - .75 * smoothstep(.2, .8, texture(B, t).a)); l = dot(c, vec3(.3, .59, .11)); c = mix(c, mix(vec3(l), c, .5) * vec3(.30, .33, .44), far * dusk.w); } vec2 v = t - .5; o =');
 
 /** Light and smoke as on the big maps, but thin where a body stands: whoever fights in the middle of a blow can still be told apart. And two blades: 9 sweeps, 10 stands. */
 export const SPARED_FS = `${PUFF_FS.replace('void main()', 'uniform sampler2D M; void paint()')}
@@ -42,21 +44,21 @@ void main() {
   if (kind == 0) {
     // It fills from where it begins; full means now. Stripes run through the side that is not yours.
     float full = smoothstep(px * 1.5 / max(r, 1.), -px * 1.5 / max(r, 1.), go - h.z), front = smoothstep(.06, 0., abs(go - h.z)) * step(.02, h.z), hatch = m.x * smoothstep(.36, .5, abs(fract((w.x + w.y) / 17. - time * .7) - .5)), soft = smoothstep(26., 0., d);
-    light = rim * 1. + front * .55 + full * mix(.13, .30, m.x) + hatch * .13 + soft * .16 + .05; dark = .34 + .3 * rim;
+    float mine = m.x < -.5 ? .45 : 1.; light = rim * mine + front * .55 * mine + full * mix(.13, .17, max(m.x, 0.)) + max(hatch, 0.) * .15 + soft * .16 + .05; dark = .34 + .3 * rim;
   } else if (kind == 1) {
     float wave = .5 + .5 * sin(l * .16 - time * 4. + noise(w * .04) * 3.), cloud = noise(w * .035 + time * .25);
-    light = rim * (.5 + .3 * sin(time * 5.)) + smoothstep(20., 0., d) * .16 + .07 * wave + .06 * cloud; dark = .2;
+    light = (m.x > 1.5 ? 0. : rim) * (.5 + .3 * sin(time * 5.)) + smoothstep(20., 0., d) * .16 + .07 * wave + .06 * cloud; dark = .2;
   } else if (kind == 2) { light = rim * .85 + .10 + smoothstep(14., 0., d) * .10; dark = .12; }
   else if (kind == 3) {
     // Under a hero: a broken ring, the gap shows where it looks.
     float at = atan(p.y, p.x), band = smoothstep(2.1 + px, 2.1 - px, abs(d - 3.)); if (m.x > .5) band *= step(.28, abs(at)); light = band * m.y; dark = band * .5; if (light < .01) discard;
   } else if (kind == 4) {
     // An altar: the ring closes while the water rises, then it stands full.
-    float at = fract(atan(p.x, -p.y) / 6.28318 + 1.), done = step(at, h.z), band = smoothstep(3.4 + px, 3.4 - px, abs(d - 5.)), pool = smoothstep(r * .94 - 8., r * .94 - 12., l), rise = .5 + .5 * sin(l * .42 + time * (h.z >= 1. ? 5. : 1.6));
-    light = band * mix(.12, .95, done) + (h.z >= 1. ? pool * (.24 + .20 * rise) : pool * (.03 + .07 * rise * h.z)); dark = .25 * pool + band * .5;
+    float at = fract(atan(p.x, -p.y) / 6.28318 + 1.), done = step(at, h.z), band = smoothstep(1.8 + px, 1.8 - px, abs(d - 5.)), pool = smoothstep(r * .94 - 8., r * .94 - 12., l), rise = .5 + .5 * sin(l * .42 + time * (h.z >= 1. ? 5. : 1.6));
+    light = band * mix(.08, h.z >= 1. ? .55 : .30, done) + (h.z >= 1. ? pool * (.24 + .20 * rise) : pool * (.03 + .07 * rise * h.z)); dark = .25 * pool + band * .5;
   } else if (kind == 6) {
     // The ground answers in the manner of a faction (m.y). It lies under all bodies, so it may be clear and sharp. h.z: age.
-    float q = h.z, front = 1. - pow(1. - min(1., q * 1.5 + .12), 3.), gone = pow(1. - q, 1.4), s = l / (r * front), at = atan(p.y, p.x) / 6.28318, seed = hash(floor(a.xy)); int way = int(m.y + .5); if (s > 1.02) discard; light = 0.; dark = .2 * gone;
+    float q = h.z, front = .8 + .2 * smoothstep(0., .13, q), gone = pow(1. - q, 1.4) * mix(1.6, .75, smoothstep(.05, .16, q)), s = l / (r * front), at = atan(p.y, p.x) / 6.28318, seed = hash(floor(a.xy)); int way = int(m.y + .5); if (s > 1.02) discard; light = 0.; dark = .2 * gone;
     if (way == 0) { float u = -log(max(s, .02)) / .42, line = smoothstep(.10 + px / r * 3., .03, abs(fract(u + .5) - .5)) * exp(-u * .42), tick = step(.55, fract(at * 48.)) * smoothstep(.10, .02, abs(s - .86)); light = line * 1.3 + tick * .7; dark = .42 * gone; }
     else if (way == 1) { vec2 c = plate(w / 23. + seed); float out_ = .70 + .30 * c.y; if (s > out_) discard; float crack = smoothstep(.13, .02, c.x), late = smoothstep(.25, .95, s); light = crack * mix(.4, 1.25, late) * (.4 + .6 * c.y) + smoothstep(.12, 0., out_ - s) * .55 * late; dark = mix(.88, .72, crack) * gone; }
     else if (way == 2) { float c = cos(m.z), z = sin(m.z); vec2 v = vec2(c * p.x + z * p.y, -z * p.x + c * p.y); float tall = max(9., r * .15), row = floor(v.y / tall), run = v.x / r - mix(-1.3, 1.3, min(1., q * 1.9 + hash(vec2(row, seed)) * .35)), line = smoothstep(1.4 + px, .6, abs(fract(v.y / tall) * tall)) , lead = smoothstep(.10, 0., abs(run)); light = (line * .75 + .10 * step(.5, fract(v.x / 9.))) * step(run, 0.) + lead * 1.3; dark = .5 * gone * step(run, 0.); }
@@ -72,7 +74,9 @@ void main() {
     float q = h.z, open_ = min(1., q * 2.6 + .25), half_ = a.w * pow(1. - q, .7), y = abs(p.y); if (go > open_ || y > half_) discard;
     float point = smoothstep(open_, open_ - .25, go), y1 = y / max(half_ * point, .5); if (y1 > 1.) discard; light = (smoothstep(.55, 1., y1) * 1.1 + smoothstep(.25, 0., y1) * .9 + .18) * pow(1. - q, 1.2); dark = .6 * (1. - q);
   } else { float grain = noise(w * .3), cell = smoothstep(.42, .5, abs(fract(p.x / 14.) - .5)); light = rim * .95 + .30 + cell * .3; dark = .6 + .2 * grain; }
-  oA = vec4(k.rgb * .05, in_ * dark * k.a); oE = vec4(k.rgb * light, in_ * clamp(light * 1.35, 0., 1.) * k.a);
+  // What a friend prepares has the colour of its faction and a border in the colour of the side.
+  vec3 tone = kind == 0 && m.x < .5 ? mix(k.rgb, vec3(.16, .44, 1.), rim * .85) : k.rgb;
+  oA = vec4(tone * .05, in_ * dark * k.a); oE = vec4(tone * light, in_ * clamp(light * 1.35, 0., 1.) * k.a);
 }`;
 
 /** Above everything, in px of the canvas: bars, numbers, warning lines. */

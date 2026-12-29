@@ -12,11 +12,11 @@ const N = 1200, GLOWS = 26, SIGNS = 28;
 /** Two colours of three numbers for each hue, the second one paler: `HUE` gives the first, one more the second. */
 export const HUES = new Float32Array([
   0.1, 1, 0.88, /**/ 1, 0.62, 0.12, // analyticals: cyan and gold
-  1, 0.36, 0.07, /**/ 1, 0.72, 0.36, // numerics: embers
+  1, 0.24, 0.03, /**/ 1, 0.5, 0.14, // numerics: embers
   0.45, 1, 0.08, /**/ 0.85, 1, 0.45, // agents: acid green
   0.6, 0.3, 1, /**/ 0.86, 0.62, 1, // stochastics: violet
-  0.12, 0.85, 1, /**/ 0.6, 0.95, 1, // allies
-  1, 0.14, 0.07, /**/ 1, 0.5, 0.3, // enemies
+  0.16, 0.44, 1, /**/ 0.6, 0.8, 1, // allies
+  1, 0.08, 0.13, /**/ 1, 0.45, 0.4, // enemies
   1, 0.66, 0.2, /**/ 1, 0.85, 0.5, // clay
   0.25, 1, 0.6, /**/ 0.7, 1, 0.85, // healing
 ]);
@@ -55,19 +55,19 @@ export class Sparks {
     const v = 0.01, o = this.next * 16; this.add(P.sweep, x, y, 12, Math.cos(a) * v, Math.sin(a) * v, 0, life, r, 0, 0, 0, hue, bright, 1); this.f[o + 9] = 0; this.f[o + 10] = span * side;
   }
 
-  /** A blow lands: hard streaks in a narrow fan along its way, one long and flat flash across the point. Never a ball. */
-  hit(x: number, y: number, a: number, hue: number, k: number): void {
+  /** A blow lands: hard streaks in a narrow fan along its way, one long and flat flash across the point. Never a ball. By hand there is a short one across as well. */
+  hit(x: number, y: number, a: number, hue: number, k: number, cross = true): void {
     const n = Math.round(Math.min(13, 4 + k * 6) * (FEEL.trails ? FEEL.density : 0)), c = Math.cos(a), s = Math.sin(a);
     for (let i = 0; i < n; i++) { // The middle of the fan flies fastest and farthest; every fourth goes astray.
-      const w = i % 4 === 3 ? rnd(-1.1, 1.1) : rnd(-0.34, 0.34), b = a + w, v = rnd(260, 520) * (0.7 + k * 0.35) * (1 - Math.abs(w) * 0.5); this.add(P.streak, x + c * 6, y + s * 6, 14, Math.cos(b) * v, Math.sin(b) * v, rnd(0, 60), rnd(0.1, 0.24), rnd(1, 1.9), 0, 0, 160, hue + (i & 1), 2, 1); }
-    this.add(P.streak, x, y, 14, c * 0.01, s * 0.01, 0, 0.07, 2.6 + k * 1.4, 0, 22 + 12 * k, 0, hue + 1, 2.4, 1); this.add(P.streak, x, y, 14, -s * 0.01, c * 0.01, 0, 0.05, 2 + k, 0, 10 + 7 * k, 0, hue + 1, 2, 1);
+      const w = i % 4 === 3 ? rnd(-1.1, 1.1) : rnd(-0.34, 0.34), b = a + w, v = rnd(260, 520) * (0.7 + k * 0.35) * (1 - Math.abs(w) * 0.5); this.add(P.streak, x + c * 14, y + s * 14, 14, Math.cos(b) * v, Math.sin(b) * v, rnd(0, 60), rnd(0.1, 0.24), rnd(1, 1.9), 0, 0, 160, hue + (i & 1), 2, 1); }
+    this.add(P.streak, x, y, 14, c * 0.01, s * 0.01, 0, 0.07, 2.6 + k * 1.4, 0, 22 + 12 * k, 0, hue + 1, 2.4, 1); if (cross) this.add(P.streak, x, y, 14, -s * 0.01, c * 0.01, 0, 0.05, 2 + k, 0, 10 + 7 * k, 0, hue + 1, 2, 1);
   }
   /** Something goes off on the ground in the manner of a faction, within `r`. Its border has the colour of the side it belongs to. What it throws up flies on along `way`, from whoever sent it. */
   blast(hue: number, x: number, y: number, r: number, k: number, side = hue, way = NaN): void {
     const n = Math.round(Math.min(40, (9 + r * 0.13) * k) * (FEEL.trails ? FEEL.density : 0)), on = Number.isNaN(way) ? 0 : r * 1.3, wx = on ? Math.cos(way) * on : 0, wy = on ? Math.sin(way) * on : 0;
-    this.sign(MARK.sign, FORM.circle, x, y, r, 0, on ? way : 0, hue, Math.min(1.5, 0.8 + k * 0.4), 0.34 + 0.16 * k);
+    this.sign(MARK.sign, FORM.circle, x, y, r, 0, on ? way : 0, hue, Math.min(1.5, 0.8 + k * 0.4), 0.28 + 0.08 * k);
     this.light(x, y, 26, r * 2.2, hue, Math.min(2.2, 1.7 * k), 0.24);
-    this.add(P.ring, x, y, 0, 0, 0, 0, 0.34, r * 0.5, r * 1.7, 0, 0, side, 0.9, 0.6);
+    this.add(P.ring, x, y, 0, 0, 0, 0, 0.2, r * 0.94, r * 0.4, 0, 0, side, 0.8, 0.25);
     if (hue === HUE.analyticals) {
       // The rings of a well on the ground, gold sparks on the outermost.
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rnd(-0.1, 0.1), v = r * rnd(1.2, 2.1); this.add(P.streak, x + Math.cos(a) * r * 0.35, y + Math.sin(a) * r * 0.35, 4, Math.cos(a) * v + wx, Math.sin(a) * v + wy, rnd(40, 130), rnd(0.2, 0.42), rnd(1.2, 2.2), 0, 0, 260, hue + (i % 3 === 0 ? 1 : 0), 1.7, 1); }
