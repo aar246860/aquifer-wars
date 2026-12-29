@@ -102,3 +102,29 @@ describe('corridor: its walls', () => {
     expect(STEP).toBeCloseTo(1 / 60);
   });
 });
+
+describe('corridor: skills do what they say', () => {
+  /** Two heroes alone in the open, `far` px apart; nobody strikes. */
+  const two = (a: number, b: number, far: number): { w: World; me: World['units'][number]; foe: World['units'][number]; mate: World['units'][number]; run: (s: number) => void } => {
+    const others = HERO_IDS.map((_, i) => i).filter((i) => i !== a && i !== b && i !== WHO.shen), w = new World(5, [a, others[0], others[1], b, others[2], others[3]]), [me, mate] = w.units, foe = w.units[SIDE];
+    for (const u of w.units.slice(0, HEROES)) { u.free = false; if (u !== me && u !== foe) u.x = u.px = 130; }
+    Object.assign(w, { wave: 1e9 }); w.spring.fill(1e9); me.x = me.px = 1000; foe.x = foe.px = 1000 + far; me.y = me.py = foe.y = foe.py = 800; me.energy = 100;
+    return { w, me, foe, mate, run: (s) => { for (let i = 0; i < s * 60; i++) w.step(); } };
+  };
+  it('the cable of Korr brings its target right up to him', () => {
+    const { w, me, foe, run } = two(WHO.zhou, WHO.lin, 260); w.ask(me, 0, foe.x, foe.y); run(1.2);
+    expect(foe.x - me.x).toBeLessThan(me.r + foe.r + 30); expect(foe.x).toBeGreaterThan(me.x);
+  });
+  it('the wave of the delay unit comes back with whoever it meets', () => {
+    const at = (card: number): number => { const { w, me, foe, run } = two(WHO.tide, WHO.zhou, 150); me.cards[0] = card; w.ask(me, 0, foe.x, foe.y); run(2.2); return foe.x - me.x; };
+    expect(at(0)).toBeGreaterThan(190); expect(at(1)).toBeLessThan(at(0) - 40);
+  });
+  it('relief makes help from others larger as well', () => {
+    const healed = (cards: number): number => { const { w, me } = two(WHO.zhou, WHO.lin, 400); me.cards[4 + 7] = cards; w.measure(me); me.hp = 100; w.heal(me, 50, w.units[1]); return me.hp - 100; };
+    expect(healed(0)).toBeCloseTo(50); expect(healed(1)).toBeCloseTo(60);
+  });
+  it('a skill that is broken off costs no energy', () => {
+    const { w, me, foe, run } = two(WHO.lin, WHO.zhou, 300); w.ask(me, 0, foe.x, foe.y); run(0.1); expect(me.slot).toBe(0); expect(me.energy).toBeLessThan(90);
+    w.fx.clear(foe, 0); w.fx.stun = 0.5; w.strike(w.fx, me, foe.x, foe.y); expect(me.slot).toBe(-1); expect(me.energy).toBeGreaterThan(98);
+  });
+});

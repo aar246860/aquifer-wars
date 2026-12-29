@@ -5,7 +5,7 @@ export const TINTED_FS = GROUND_FS.replace('uniform vec4 wave;', 'uniform vec4 w
 
 /** Light and smoke as on the big maps, but thin where a body stands: whoever fights in the middle of a blow can still be told apart. */
 export const SPARED_FS = `${PUFF_FS.replace('void main()', 'uniform sampler2D M; void paint()')}
-void main() { paint(); if ((f.y > .5 && f.y < 2.5) || f.y > 5.5) { float s = 1. - .74 * smoothstep(.03, .12, texelFetch(M, ivec2(gl_FragCoord.xy), 0).b); o *= s; glow *= s; } }`;
+void main() { paint(); float much = (f.y > .5 && f.y < 2.5) || f.y > 5.5 ? .74 : f.y < 3.5 ? .5 : 0., s = 1. - much * smoothstep(.03, .12, texelFetch(M, ivec2(gl_FragCoord.xy), 0).b); o *= s; glow *= s; }`;
 
 /** Marks on the ground: warnings before a blow, fields that last, the aim of the player, rings under heroes. Written into colour and glow of the ground before anything stands on it. */
 export const MARK = { warn: 0, field: 1, aim: 2, ring: 3, spring: 4, wall: 5 } as const;

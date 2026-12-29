@@ -45,6 +45,13 @@ test('keys and mouse: walk, aim, call off, cast, take an upgrade', async ({ page
   expect(await page.evaluate(() => { const m = (window as Held).__CORRIDOR__!; return m.stage.error; })).toBe(0);
 });
 
+test('the picture comes back when the graphics card has let go of it', async ({ page }) => {
+  await enter(page); const at = await page.evaluate(() => { const m = window.__CORRIDOR__!; m.stage.canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext(); return m.world.t; });
+  await expect(page.getByTestId('corridor-paused')).toBeVisible(); await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 60_000 });
+  await page.getByTestId('corridor-resume').click(); await expect.poll(() => page.evaluate(() => window.__CORRIDOR__!.world.t), { timeout: 30_000 }).toBeGreaterThan(at + 0.3);
+  expect(await page.evaluate(() => window.__CORRIDOR__!.stage.canvas.getContext('webgl2')!.isContextLost())).toBe(false);
+});
+
 test('a finished match shows its sums and starts again with the same teams', async ({ page }) => {
   await enter(page); await ahead(page, 1000);
   await expect(page.getByTestId('corridor-result')).toBeVisible({ timeout: 60_000 }); await expect(page.getByTestId('corridor-result').locator('tbody tr')).toHaveCount(6); await shot(page, 'corridor-result');
