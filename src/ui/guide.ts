@@ -108,7 +108,7 @@ export class Guide {
     const { me, passed } = this, { faction } = sim.players[me], mine = own(sim, me), hall = mine.find((b) => BUILDINGS[b.type].role === 'hall');
     if (this.finished || !hall) return null;
     const hands = workers(sim, me), well = near(sim.wells.filter((w) => w.amount > 0), hall);
-    if (well && hands.length > 0 && !hands.some((u) => gathers(sim, u, 'data') || u.orders[0]?.t === 'build' || u.orders[0]?.t === 'construct')) return { text: said(t('框選工兵，右鍵點標記的觀測井採集數據'), t('框選工兵，再點標記的觀測井採集數據')), mark: spot(well, 40), glow: ['gather'], go: { workers: ECONOMY.startWorkers, page: false } };
+    if (well && hands.length > 0 && !hands.some((u) => gathers(sim, u, 'data') || u.orders[0]?.t === 'build' || u.orders[0]?.t === 'construct')) return { text: said(t('框選工兵，右鍵點標記的觀測井採集數據'), t('按「框選」框住工兵，再點標記的觀測井')), mark: spot(well, 40), glow: ['gather'], go: { workers: ECONOMY.startWorkers, page: false } };
     const supply = buildingFor(faction, 'supply'), barracks = buildingFor(faction, 'barracks'), line = unitFor(faction, 'line');
     if (!passed[0]) return computeAdvice(sim, me) ?? { text: t('等工兵帶回算力'), mark: null, glow: [], go: null };
     const camp = mine.find((b) => b.type === barracks.id && b.done);

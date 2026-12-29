@@ -23,6 +23,13 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .t-badge { position: absolute; right: 1px; bottom: 1px; min-width: 20px; padding: 0 var(--sp-4); font: 700 13px/18px var(--mono); text-align: center; color: #FFE27A; background: #05080A; clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 5px); }
 .t-key:disabled .t-badge { color: #7B858C; }
 
+/* Only the keys take a touch, not the boxes that hold them: the ground shows between them, and answers. */
+.shell[data-layout] :is(.t-rail, .t-tempo), .shell[data-layout=phone] :is(.t-card, .t-extra, .card-grid) { pointer-events: none; }
+.shell[data-layout] .t-rail button, .shell[data-layout=phone] :is(.t-card button, .t-tip) { pointer-events: auto; }
+/* A second tap that is already on its way does not hit what has just appeared below it. */
+.t-squads, .t-info, .shell[data-layout] .msg.alert { animation: ripen 0.35s; }
+@keyframes ripen { from, to { pointer-events: none; } }
+
 /* ---- left thumb ---- */
 .t-rail { position: absolute; z-index: 3; left: var(--sl); bottom: var(--sb); width: 56px; display: flex; flex-direction: column-reverse; gap: var(--sp-4); }
 .t-rail .t-key { width: 56px; height: 52px; }
@@ -31,6 +38,8 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .t-lock { position: absolute; right: 2px; top: 2px; display: grid; place-items: center; width: 18px; height: 18px; color: #0A1A12; background: #7BE0A0; }
 .t-squads { position: absolute; z-index: 3; left: calc(var(--rail) - 4px); bottom: var(--sb); display: flex; gap: var(--sp-4); }
 .t-squads .t-key { width: 44px; height: 46px; font-size: 18px; }
+.t-squads .t-key:not(.empty)::after { content: ''; position: absolute; inset: auto 2px 2px; height: 3px; background: #7BE0A0; transform: scaleX(0); transform-origin: 0 50%; }
+.t-squads .t-key:not(.empty):active::after { transform: none; transition: transform 0.5s linear 0.2s; }
 .t-squads .t-key.empty { color: #8A969D; --rim: #3A464F; }
 .t-tempo { display: flex; flex-direction: column; margin-bottom: var(--sp-4); }
 .t-tempo .t-key { height: 44px; --c: 0px; }
@@ -123,8 +132,8 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=tablet] .t-clear { inset: 8px 8px 8px 84px; }
 .shell[data-layout=tablet] .radio { width: min(440px, calc(100% - 364px)); }
 
-/* Held upright there is no room for the face beside the numbers. */
-@media (max-width: 900px) { .shell[data-layout=tablet] .comms { display: none; } .shell[data-layout=tablet] .console { grid-template-columns: auto minmax(0, 1fr) auto; } }
+/* Held upright there is no room for the face beside the numbers, nor for the line of the pause beside the groups. */
+@media (max-width: 900px) { .shell[data-layout=tablet] .t-frozen p { bottom: 80px; } .shell[data-layout=tablet] .comms { display: none; } .shell[data-layout=tablet] .console { grid-template-columns: auto minmax(0, 1fr) auto; } }
 
 /* ---- phone: the ground is the whole screen ---- */
 .shell:is([data-layout=phone], [data-layout=upright]) { grid-template-rows: minmax(0, 1fr); }
@@ -250,6 +259,9 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .sheet.small > :is(h1, h2, p, .t-sounds) { grid-column: 1 / -1; }
 .t-sounds { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--sp-8); }
 .shell[data-layout=phone] .sheet.small button { padding: var(--sp-8) var(--sp-12); font-size: 15px; }
+
+/* The way on is always in sight, however long the report is. */
+.shell[data-layout=phone] .ending .actions { position: sticky; bottom: 0; z-index: 1; padding: var(--sp-8) 0; background: #0A0F13; }
 
 /* ---- a phone held upright ---- */
 .t-turn { z-index: 15; background: rgba(5, 8, 10, 0.86); }

@@ -334,6 +334,53 @@ test.describe('a hurried or careless hand', () => {
     await expect.poll(async () => (await snap(page)).phase).toBe('over');
   });
 
+  test('in a fight: an aim keeps to its enemy, a crowd survives quick taps, and nothing is armed for the dead', async ({ page }) => {
+    await open(page, 'debug&seed=1&faction=analyticals');
+    const { mine, foe } = await squads(page), hand = await Hand.on(page);
+    const tide = await page.evaluate(([type, ids]) => { const g = window.__AW__, u = g.sim.units.get((ids as number[])[3])!, t = g.sim.spawnUnit(0, type as 'theis', u.x + 40, u.y); g.select([...(ids as number[]), t.id]); return t.id; }, [SKILLED, mine] as const);
+    // Quick taps on one of the many, as in a retreat.
+    const a = await entity(page, mine[1]);
+    for (let i = 0; i < 4; i++) { await hand.tap(...a); await page.waitForTimeout(150); }
+    await hand.down(a); await page.waitForTimeout(500); await hand.up();
+    expect((await snap(page)).selected).toHaveLength(5);
+    // The marker is on the enemy, goes with it, and the yes is a yes although the place lies beside the card.
+    await page.evaluate(([f, t]) => { const g = window.__AW__, u = g.sim.units.get(f)!, w = g.sim.units.get(t)!; u.x = w.x + 150; u.y = w.y - 40; }, [foe, tide]);
+    await listen(page);
+    await page.getByTestId('cmd-skill').tap();
+    await expect(page.getByTestId('t-site')).not.toHaveClass(/away/);
+    await page.evaluate((f) => { const u = window.__AW__.sim.units.get(f)!; u.x += 40; u.y -= 30; }, foe);
+    await page.waitForTimeout(150);
+    const apart = await page.evaluate((f) => { const g = window.__AW__ as unknown as { at: { x: number; y: number }; sim: { units: Map<number, { x: number; y: number }> } }, u = g.sim.units.get(f)!; return Math.hypot(g.at.x - u.x, g.at.y - u.y); }, foe);
+    expect(apart).toBeLessThan(8);
+    await page.getByTestId('site-yes').tap();
+    await expect.poll(() => heard(page)).toEqual(['skill']);
+    // Its bearer falls while the next one is armed.
+    await page.getByTestId('cmd-skill').tap();
+    await expect(page.getByTestId('t-site')).toHaveClass(/barred/);
+    await page.evaluate((t) => window.__AW__.sim.units.delete(t), tide);
+    await expect(page.getByTestId('t-site')).toHaveCount(0);
+  });
+
+  test('a finger that came down for a building gives no order once the other thumb has said yes; gaps of the card are ground', async ({ page }) => {
+    await open(page, 'debug&seed=1&faction=analyticals');
+    await rich(page); await listen(page);
+    const cdp = await page.context().newCDPSession(page), touch = (type: string, ...p: [number, number, number][]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: p.map(([x, y, id]) => ({ x, y, id })) });
+    await page.evaluate(() => { const g = window.__AW__; g.setGuide(false); g.select([[...g.sim.units.values()].find((u) => u.owner === 0)!.id]); });
+    await page.getByTestId('cmd-build').tap(); await page.getByTestId('cmd-build-boundary').tap();
+    await page.waitForTimeout(300);
+    const [x, y] = await centre(page, 'site-yes');
+    await touch('touchStart', [120, 340, 0]); await touch('touchStart', [120, 340, 0], [x, y, 1]); await page.waitForTimeout(50); await touch('touchEnd', [x, y, 1]); await page.waitForTimeout(50); await touch('touchEnd', [120, 340, 0]);
+    await page.waitForTimeout(500);
+    expect(await heard(page)).toEqual(['build']);
+    // A drag that begins in an empty place of the card moves the ground.
+    const { mine } = await squads(page), hand = await Hand.on(page);
+    await page.evaluate((ids) => window.__AW__.select(ids), mine);
+    await page.waitForTimeout(500);
+    const was = await view(page);
+    await hand.drag([800, 356], [700, 356]);
+    expect((await view(page)).left).toBeGreaterThan(was.left + 40);
+  });
+
   test('a skill is aimed first', async ({ page }) => {
     await open(page, 'debug&seed=1&faction=analyticals');
     await page.evaluate((type) => { const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === 0)!; g.select([g.sim.spawnUnit(0, type as 'theis', h.x + 110, h.y + 60).id]); }, SKILLED);

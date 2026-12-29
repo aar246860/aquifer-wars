@@ -28,7 +28,7 @@ export const No = ({ size = 24 }: { size?: number }): ReactElement => <Glyph siz
 const Fold = ({ open }: { open: boolean }): ReactElement => <Glyph size={18}><path d={open ? 'M10 3v7H3M14 21v-7h7' : 'M14 3h7v7M10 21H3v-7'} /></Glyph>;
 
 /** A button that also answers to a finger that rests on it. Whoever has rested, or has slid away, has not pressed. */
-function usePress(tap: () => void, hold?: () => void, release?: () => void): Record<string, unknown> {
+function usePress(tap: () => void, hold?: () => void, release?: () => void, after = HOLD): Record<string, unknown> {
   const now = useRef({ timer: 0, held: false, x: 0, y: 0 });
   const end = (): void => { clearTimeout(now.current.timer); if (now.current.held) release?.(); };
   useEffect(() => () => clearTimeout(now.current.timer), []);
@@ -37,7 +37,7 @@ function usePress(tap: () => void, hold?: () => void, release?: () => void): Rec
       const s = now.current;
       clearTimeout(s.timer);
       Object.assign(s, { held: false, x: e.clientX, y: e.clientY });
-      if (hold) s.timer = window.setTimeout(() => { s.held = true; buzz(); hold(); }, HOLD);
+      if (hold) s.timer = window.setTimeout(() => { s.held = true; buzz(); hold(); }, after);
     },
     onPointerMove: (e: React.PointerEvent) => { const s = now.current; if (!s.held && Math.hypot(e.clientX - s.x, e.clientY - s.y) > SLOP) clearTimeout(s.timer); },
     onPointerUp: end, onPointerCancel: end,
@@ -65,9 +65,11 @@ export function Sounds({ game, hud }: Props): ReactElement {
   );
 }
 
+/** ms until a group that is there already is replaced: longer than any slow tap. The key fills up in this time. */
+const OVERWRITE = 700;
 function Squad({ game, n, size }: { game: Game; n: number; size: number }): ReactElement {
   const store = (): void => game.storeGroup(n);
-  return <button type="button" className={size ? 't-key' : 't-key empty'} data-testid={`t-squad-${n + 1}`} aria-label={t('編隊 {0}', n + 1)} {...usePress(() => (size ? game.recallGroup(n) : store()), store)}>{n + 1}{size > 0 && <b className="t-badge">{size}</b>}</button>;
+  return <button type="button" className={size ? 't-key' : 't-key empty'} data-testid={`t-squad-${n + 1}`} aria-label={t('編隊 {0}', n + 1)} {...usePress(() => (size ? game.recallGroup(n) : store()), store, undefined, size ? OVERWRITE : HOLD)}>{n + 1}{size > 0 && <b className="t-badge">{size}</b>}</button>;
 }
 /** Three groups: a tap calls one back, a resting finger puts the chosen ones into it. Filled ones are there, and the next free one while soldiers are chosen. */
 export function Squads({ game, hud }: Props): ReactElement | null {
