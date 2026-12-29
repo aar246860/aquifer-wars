@@ -24,6 +24,7 @@ export class StochasticsAI extends AiPlayer {
   protected override readonly special = 'braid';
   protected override readonly specials = 4;
   protected override readonly linePerSpecial = 3;
+  protected override readonly specialFrom = 12;
   protected override readonly screen = 16;
   protected override readonly linePerHeavy = 4;
   protected override readonly moreBarracks = 3;

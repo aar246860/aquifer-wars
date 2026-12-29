@@ -116,6 +116,8 @@ export abstract class AiPlayer {
   protected readonly screen: number = 3;
   /** Orders of line units for every heavy one. */
   protected readonly linePerHeavy: number = 3;
+  /** Orders of line units behind which the special unit comes even before the first heavy one. */
+  protected readonly specialFrom: number = Infinity;
   /** Most heavy units that are worth their price against what it has seen of the other side. */
   protected heavyLimit(): number { return Infinity; }
   /** Whether a wave waits a while for its first heavy unit. */
@@ -275,7 +277,7 @@ export abstract class AiPlayer {
       if (BUILDINGS[b.type].role !== 'barracks' || !b.done || b.queue.length > 0) continue;
       const wantGun = UNITS[heavy].requires.every((r) => sim.has(this.me, r)) && ((line >= this.screen && guns * this.linePerHeavy < line && guns < this.heavyLimit()) || (guns === 0 && this.ambushes.size > 0)) && (keep.compute === 0 || spare >= gun.compute);
       const extra = this.special && UNITS[this.special];
-      if (extra && !wantGun && guns > 0 && odd < this.specials && odd * this.linePerSpecial < line && extra.requires.every((r) => sim.has(this.me, r)) && spare >= extra.compute && p.data >= keep.data + extra.data) {
+      if (extra && !wantGun && (guns > 0 || line >= this.specialFrom) && odd < this.specials && odd * this.linePerSpecial < line && extra.requires.every((r) => sim.has(this.me, r)) && spare >= extra.compute && p.data >= keep.data + extra.data) {
         this.issue(sim, { c: 'train', player: this.me, building: b.id, type: extra.id });
         continue;
       }

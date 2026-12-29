@@ -216,6 +216,24 @@ describe('no match without an end', () => {
   });
 });
 
+describe('braids', () => {
+  /** Whether the first one is ordered behind so many orders of swarm, without a lurker anywhere. */
+  const ordered = (orders: number): boolean => {
+    const sim = new Sim({ seed: 3, factions: ['stochastics', 'numerics'], empty: true }), s = sim.layout.starts[0], ai = createAi('stochastics', 0, 3);
+    sim.spawnBuilding(0, 'prior', s.tx, s.ty, true);
+    sim.spawnBuilding(0, 'sampler', s.tx + 6, s.ty + 4, true);
+    sim.spawnBuilding(0, 'spawner', s.tx + 10, s.ty + 4, true);
+    for (let i = 0; i < 3; i++) sim.spawnBuilding(0, 'variogram', s.tx + 6 + 3 * i, s.ty, true);
+    sim.spawnBuilding(1, 'server', 60, 44, true);
+    for (let i = 0; i < orders * UNITS.swarm.batch!; i++) sim.spawnUnit(0, 'swarm', at(s.tx + 3 + (i % 8)), at(s.ty + 8 + Math.floor(i / 8)));
+    Object.assign(ai, { scouted: true });
+    Object.assign(sim.players[0], { data: 2000, compute: 1000 });
+    for (let i = 0; i < 24; i++) { ai.update(sim); sim.step(); }
+    return [...sim.buildings.values()].some((b) => b.queue.some((q) => q.type === 'braid'));
+  };
+  it('come behind twelve orders of swarm, not before', () => expect([ordered(8), ordered(13)]).toEqual([false, true]));
+});
+
 describe('mirror wells', () => {
   /** The most of them that stand at once in four minutes with plenty of money, after eight such enemies came into sight. */
   const most = (foe: FactionId, type: UnitType): number => {
