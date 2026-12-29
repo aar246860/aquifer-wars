@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { AQUIFER, CFL, OOD, type BuildingType, type UnitType } from '../../data';
 import { BUILDINGS, FACTION_NAME, UNITS } from '../../i18n/names';
 import { portrait } from '../../render/sprites';
@@ -24,7 +24,7 @@ const ArmyMark = (): ReactElement => <Glyph size={30}><path d="M12 2l5 3v5l-5 4-
 const PauseMark = (): ReactElement => <Glyph size={20}><path d="M6 3h4v18H6zM14 3h4v18h-4z" fill="currentColor" stroke="none" /></Glyph>;
 const MenuMark = (): ReactElement => <Glyph size={22}><path d="M3 6h18M3 12h18M3 18h18" /></Glyph>;
 const Yes = (): ReactElement => <Glyph size={26}><path d="M4 13l5 5L20 6" strokeWidth="3.4" /></Glyph>;
-const No = ({ size = 24 }: { size?: number }): ReactElement => <Glyph size={size}><path d="M5 5l14 14M19 5L5 19" strokeWidth="3" /></Glyph>;
+export const No = ({ size = 24 }: { size?: number }): ReactElement => <Glyph size={size}><path d="M5 5l14 14M19 5L5 19" strokeWidth="3" /></Glyph>;
 const Fold = ({ open }: { open: boolean }): ReactElement => <Glyph size={18}><path d={open ? 'M10 3v7H3M14 21v-7h7' : 'M14 3h7v7M10 21H3v-7'} /></Glyph>;
 
 /** A button that also answers to a finger that rests on it. Whoever has rested, or has slid away, has not pressed. */
@@ -44,6 +44,36 @@ function usePress(tap: () => void, hold?: () => void, release?: () => void): Rec
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     onClick: () => { if (now.current.held) { now.current.held = false; return; } tap(); },
   };
+}
+
+/** Something that cannot be undone. A finger is asked once more; a mouse goes straight on, as ever. */
+export function Sure({ touch, id, onSure, children }: { touch: boolean; id?: string; onSure: () => void; children: ReactNode }): ReactElement {
+  const [at, setAt] = useState(0);
+  useEffect(() => { if (!at) return; const w = window.setTimeout(() => setAt(0), 3000); return () => clearTimeout(w); }, [at]);
+  const press = (): void => { if (!touch) onSure(); else if (!at) setAt(performance.now()); else if (performance.now() - at > 300) onSure(); };
+  return <button type="button" className={at ? 'secondary danger sure' : 'secondary danger'} data-testid={id} onClick={press}>{at ? t('再按一次') : children}</button>;
+}
+
+/** The phone has no bar to put these on: they stand in the menu of the pause. */
+export function Sounds({ game, hud }: Props): ReactElement {
+  return (
+    <div className="t-sounds">
+      <button type="button" className="secondary" data-testid="t-mute" aria-pressed={hud.muted} onClick={() => game.toggleMute()}>{hud.muted ? t('開啟音效') : t('靜音')}</button>
+      {hud.music !== null && <button type="button" className="secondary" data-testid="t-music" aria-pressed={!hud.music} onClick={() => game.toggleMusic()}>{hud.music ? t('關閉音樂') : t('開啟音樂')}</button>}
+      {hud.voice !== null && <button type="button" className="secondary" data-testid="t-voice" aria-pressed={!hud.voice} onClick={() => game.toggleVoice()}>{hud.voice ? t('關閉語音') : t('開啟語音')}</button>}
+    </div>
+  );
+}
+
+function Squad({ game, n, size }: { game: Game; n: number; size: number }): ReactElement {
+  const store = (): void => game.storeGroup(n);
+  return <button type="button" className={size ? 't-key' : 't-key empty'} data-testid={`t-squad-${n + 1}`} aria-label={t('編隊 {0}', n + 1)} {...usePress(() => (size ? game.recallGroup(n) : store()), store)}>{n + 1}{size > 0 && <b className="t-badge">{size}</b>}</button>;
+}
+/** Three groups: a tap calls one back, a resting finger puts the chosen ones into it. Filled ones are there, and the next free one while soldiers are chosen. */
+export function Squads({ game, hud }: Props): ReactElement | null {
+  const some = hud.selected.some((e) => e.kind === 'unit' && e.owner === 0 && UNITS[e.type].role !== 'worker'), sizes = hud.groups.slice(0, 3);
+  if (hud.site || (!some && !sizes.some(Boolean))) return null;
+  return <div className="t-squads" role="group" data-testid="t-squads">{sizes.map((size, n) => (size > 0 || (some && n === sizes.indexOf(0))) && <Squad key={n} game={game} n={n} size={size} />)}</div>;
 }
 
 /** Left thumb: who is meant, and how fast time goes. */
@@ -127,9 +157,9 @@ export function SiteButtons({ game, hud }: Props): ReactElement {
   useEffect(() => { game.attachClear(clear.current); return () => game.attachClear(null); }, [game]);
   useEffect(() => { game.attachSite(ref.current); return () => game.attachSite(null); }, [game, open]);
   return <div ref={clear} className="t-clear">{site && (
-    <div ref={ref} className={site.why ? 't-site barred' : 't-site'} data-testid="t-site" data-ok={!site.why}>
+    <div ref={ref} className={site.off ? 't-site away' : site.why ? 't-site barred' : 't-site'} data-testid="t-site" data-ok={!site.why}>
       <button type="button" className="t-key t-no" data-testid="site-no" aria-label={t('取消')} onClick={() => game.dropSite()}><No /></button>
-      <button type="button" className="t-key t-yes" data-testid="site-yes" aria-disabled={!!site.why} onClick={() => game.confirmSite()}><Yes /><span>{site.what === 'build' ? t('建造') : t('施放')}</span></button>
+      <button type="button" className="t-key t-yes" data-testid="site-yes" aria-disabled={!site.off && !!site.why} onClick={() => game.confirmSite()}>{!site.off && <Yes />}<span>{site.off ? t('顯示位置') : site.what === 'build' ? t('建造') : t('施放')}</span></button>
       <p>{site.why || site.name}</p>
     </div>
   )}</div>;
@@ -160,13 +190,13 @@ export function TouchTop({ game, hud }: Props): ReactElement {
   );
 }
 
-/** The small map: a thumbnail that opens, and moves the view once it is open. */
+/** The small map: a thumbnail that opens, moves the view once and folds again. A finger that rests on it goes to the last alarm, or home. */
 export function TouchMap({ game }: { game: Game }): ReactElement {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), press = usePress(() => setOpen(!open), () => { if (!open) game.toAlert(); });
   return (
-    <div className={open ? 't-map open' : 't-map'} data-testid="t-map" data-open={open}>
+    <div className={open ? 't-map open' : 't-map'} data-testid="t-map" data-open={open} onPointerUp={(e) => { if (open && e.target instanceof HTMLCanvasElement) setOpen(false); }}>
       <Minimap game={game} />
-      <button type="button" className={open ? 't-key t-fold' : 't-unfold'} data-testid="t-fold" aria-label={open ? t('小地圖收合') : t('小地圖展開')} aria-expanded={open} onClick={() => setOpen(!open)}><Fold open={open} /></button>
+      <button type="button" className={open ? 't-key t-fold' : 't-unfold'} data-testid="t-fold" aria-label={open ? t('小地圖收合') : t('小地圖展開')} aria-expanded={open} {...press}><Fold open={open} /></button>
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { expect, type CDPSession, type Page } from '@playwright/test';
 import { open, test } from './helpers';
 
 type P = [number, number];
+const SKILLED = 'tide';
 /** Fingers as the browser gets them from the glass: with everything it makes of them itself. */
 class Hand {
   private constructor(private readonly page: Page, private readonly cdp: CDPSession) {}
@@ -220,12 +221,130 @@ test.describe('phone on its side', () => {
     expect(map.width).toBeGreaterThan(180);
     await page.touchscreen.tap(map.x + map.width * 0.6, map.y + map.height * 0.6);
     await expect.poll(async () => (await view(page)).left).toBeGreaterThan(before.left + 300);
-    await page.getByTestId('t-fold').tap();
+    // One look, and the map makes room again.
+    await expect(page.getByTestId('t-map')).toHaveAttribute('data-open', 'false');
     await page.getByTestId('pause').tap();
+    for (const k of ['t-mute', 't-music', 't-voice']) await expect(page.getByTestId(k)).toBeVisible();
     await page.getByTestId('quality').tap();
     expect((await snap(page)).light).toBe(false);
     await page.getByTestId('quality').tap();
     expect((await snap(page)).light).toBe(true);
+  });
+});
+
+/** Everything the player's hand has ordered since. */
+const listen = (page: Page) => page.evaluate(() => {
+  const g = window.__AW__ as unknown as { sim: { issue(c: unknown): void } }, real = g.sim.issue.bind(g.sim), seen: string[] = [];
+  (window as unknown as { seen: string[] }).seen = seen;
+  g.sim.issue = (c: unknown) => { const { player, c: kind } = c as { player: number; c: string }; if (player === 0) seen.push(kind); real(c); };
+});
+const heard = (page: Page) => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+const centre = async (page: Page, id: string): Promise<P> => { const b = (await page.getByTestId(id).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
+
+test.describe('a hurried or careless hand', () => {
+  test.use(phone);
+
+  test('a second tap on yes or no, or one right beside it, is not for the ground', async ({ page }) => {
+    await open(page, 'debug&seed=1&faction=analyticals');
+    const hand = await Hand.on(page);
+    await rich(page); await listen(page);
+    const site = async (): Promise<void> => {
+      await page.evaluate(() => { const g = window.__AW__; g.select([[...g.sim.units.values()].find((u) => u.owner === 0)!.id]); });
+      await page.getByTestId('cmd-build').tap(); await page.getByTestId('cmd-build-boundary').tap();
+      await expect(page.getByTestId('t-site')).toHaveAttribute('data-ok', 'true');
+    };
+    await site();
+    const at = () => page.evaluate(() => (window.__AW__ as unknown as { at: { x: number; y: number } | null }).at), was = await at(), yes = (await page.getByTestId('site-yes').boundingBox())!;
+    await hand.tap(yes.x + yes.width + 8, yes.y + 20);
+    expect(await at()).toEqual(was);
+    const [x, y] = await centre(page, 'site-yes');
+    await hand.tap(x, y); await page.waitForTimeout(60); await hand.tap(x, y);
+    await page.waitForTimeout(700);
+    expect(await heard(page)).toEqual(['build']);
+    await site();
+    const no = await centre(page, 'site-no');
+    await hand.tap(...no); await page.waitForTimeout(60); await hand.tap(...no);
+    await page.waitForTimeout(700);
+    expect(await heard(page)).toEqual(['build']);
+    // Out of sight there is no yes, only a way back.
+    await site();
+    await hand.drag([560, 330], [200, 120]); await hand.drag([560, 330], [200, 120]);
+    await expect(page.getByTestId('t-site')).toHaveClass(/away/);
+    await page.getByTestId('site-yes').tap();
+    await expect(page.getByTestId('t-site')).not.toHaveClass(/away/);
+    expect(await heard(page)).toEqual(['build']);
+  });
+
+  test('both thumbs at once, and a hand at the rim', async ({ page }) => {
+    await open(page, 'debug&seed=1&faction=analyticals');
+    const { mine } = await squads(page), cdp = await page.context().newCDPSession(page);
+    await page.evaluate((ids) => window.__AW__.select(ids), mine);
+    await listen(page);
+    const touch = (type: string, ...p: [number, number, number][]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: p.map(([x, y, id]) => ({ x, y, id })) });
+    const [sx, sy] = await centre(page, 'tempo-05');
+    await touch('touchStart', [480, 200, 0]); await touch('touchStart', [480, 200, 0], [sx, sy, 1]); await page.waitForTimeout(50); await touch('touchEnd', [sx, sy, 1]);
+    await expect.poll(async () => (await snap(page)).tempo).toBe(0.5);
+    await touch('touchEnd', [480, 200, 0]);
+    await page.waitForTimeout(400);
+    const hand = await Hand.on(page), before = await heard(page);
+    for (const [x, y] of [[3, 200], [841, 300], [30, 388], [40, 22], [200, 22]] as P[]) { await hand.tap(x, y); await page.waitForTimeout(350); }
+    expect(await heard(page)).toEqual(before);
+  });
+
+  test('a crowd stays chosen, groups come back, the army is found, and a paused order counts once', async ({ page }) => {
+    await open(page, 'debug&seed=1&faction=analyticals');
+    const { mine } = await squads(page), hand = await Hand.on(page);
+    await page.evaluate((ids) => window.__AW__.select(ids), mine);
+    await hand.tap(...await entity(page, mine[1]));
+    await page.waitForTimeout(400);
+    expect((await snap(page)).selected).toHaveLength(4);
+    await page.getByTestId('t-squad-1').tap();
+    await page.getByTestId('t-off').tap();
+    expect((await snap(page)).selected).toHaveLength(0);
+    await page.getByTestId('t-squad-1').tap();
+    expect((await snap(page)).selected).toHaveLength(4);
+    await hand.drag([560, 330], [200, 120]); await hand.drag([560, 330], [200, 120]);
+    await page.getByTestId('t-army').tap(); await page.waitForTimeout(350);
+    const [x] = await entity(page, mine[1]);
+    expect(x).toBeGreaterThan(80); expect(x).toBeLessThan(680);
+    await page.getByTestId('tempo-0').tap();
+    for (const p of [[330, 300], [380, 320], [430, 300]] as P[]) { await hand.tap(...p); await page.waitForTimeout(350); }
+    expect((await snap(page)).waiting).toBe(1);
+  });
+
+  test('a skill and an ultimate without a place wait for a yes; leaving is asked twice', async ({ page }) => {
+    await open(page, 'debug&seed=1&faction=stochastics');
+    const hand = await Hand.on(page);
+    await page.evaluate(() => { const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === 0)!; g.sim.spawnBuilding(0, 'assimilator', h.tx + 8, h.ty + 6, true); Object.assign(g.sim.players[0], { data: 900, compute: 400 }); });
+    await listen(page);
+    await expect(page.getByTestId('ace-button')).toHaveAttribute('data-stage', 'ready');
+    await page.getByTestId('ace-button').tap();
+    await expect(page.getByTestId('t-site')).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await heard(page)).toEqual([]);
+    await page.getByTestId('site-yes').tap();
+    await expect.poll(() => heard(page)).toEqual(['ultimate']);
+    await page.waitForTimeout(500);
+    await page.getByTestId('pause').tap();
+    const out = await centre(page, 'resign');
+    await hand.tap(...out); await page.waitForTimeout(80); await hand.tap(...out);
+    await page.waitForTimeout(300);
+    expect((await snap(page)).phase).toBe('playing');
+    await hand.tap(...out);
+    await expect.poll(async () => (await snap(page)).phase).toBe('over');
+  });
+
+  test('a skill is aimed first', async ({ page }) => {
+    await open(page, 'debug&seed=1&faction=analyticals');
+    await page.evaluate((type) => { const g = window.__AW__, h = [...g.sim.buildings.values()].find((b) => b.owner === 0)!; g.select([g.sim.spawnUnit(0, type as 'theis', h.x + 110, h.y + 60).id]); }, SKILLED);
+    await listen(page);
+    const hand = await Hand.on(page);
+    await page.getByTestId('cmd-skill').tap();
+    await expect(page.getByTestId('t-site')).toBeVisible();
+    await hand.drag([560, 330], [500, 300]);
+    expect(await heard(page)).toEqual([]);
+    await page.getByTestId('site-yes').tap();
+    await expect.poll(() => heard(page)).toEqual(['skill']);
   });
 });
 

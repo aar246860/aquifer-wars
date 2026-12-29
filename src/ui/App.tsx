@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import type { Game } from './game';
 import { AceSlot } from './AceSlot';
 import { CommsPortrait } from './CommsPortrait';
@@ -16,22 +16,23 @@ import { WaterPanel } from './WaterPanel';
 import { TutorialPanel } from './TutorialPanel';
 import { CampaignPaused, CampaignScreens } from '../campaign/ui/Campaign';
 import { FieldPanel } from '../campaign/ui/FieldPanel';
-import { SiteButtons, TempoFrame, TouchCard, TouchMap, TouchRail, TouchSelection, TouchTop, TurnPlease } from './touch/TouchHud';
+import { SiteButtons, Sounds, Squads, Sure, TempoFrame, TouchCard, TouchMap, TouchRail, TouchSelection, TouchTop, TurnPlease } from './touch/TouchHud';
 import { t } from '../i18n';
 
 /** How much the device has to draw. Only where there is something to spare. */
 const Quality = ({ game, light }: { game: Game; light: boolean }): ReactElement => <button className="secondary" data-testid="quality" aria-pressed={!light} onClick={() => game.toggleQuality()}>{t('畫質：')}{light ? t('標準') : t('高')}</button>;
 
-function Paused({ game, lesson, scrollKeys, guide, touch, light }: { game: Game; lesson: boolean; scrollKeys: boolean; guide: boolean; touch: boolean; light: boolean }): ReactElement {
+function Paused({ game, lesson, scrollKeys, guide, touch, light, sounds }: { game: Game; lesson: boolean; scrollKeys: boolean; guide: boolean; touch: boolean; light: boolean; sounds: ReactNode }): ReactElement {
   if (lesson) {
     return (
       <div className="overlay">
         <div className="sheet small">
           <h2>{t('已暫停')}</h2>
           <button className="primary" autoFocus onClick={() => game.togglePause()}>{t('繼續教學')}</button>
-          <button className="secondary" onClick={() => game.restart()}>{t('重來本章')}</button>
-          {touch && <Quality game={game} light={light} />}
-          <button className="secondary danger" data-testid="leave-lesson" onClick={() => game.leaveLesson()}>{t('離開教學')}</button>
+          {touch ? <Quality game={game} light={light} /> : <button className="secondary" onClick={() => game.restart()}>{t('重來本章')}</button>}
+          {sounds}
+          {touch && <Sure touch onSure={() => game.restart()}>{t('重來本章')}</Sure>}
+          <Sure touch={touch} id="leave-lesson" onSure={() => game.leaveLesson()}>{t('離開教學')}</Sure>
         </div>
       </div>
     );
@@ -41,12 +42,14 @@ function Paused({ game, lesson, scrollKeys, guide, touch, light }: { game: Game;
       <div className="sheet small">
         <h2>{t('已暫停')}</h2>
         <button className="primary" autoFocus onClick={() => game.togglePause()}>{t('繼續對戰')}</button>
-        <button className="secondary" onClick={() => game.restart()}>{t('重新開始')}</button>
+        {!touch && <button className="secondary" onClick={() => game.restart()}>{t('重新開始')}</button>}
         {touch ? <Quality game={game} light={light} /> : <><button className="secondary" data-testid="scroll-keys" aria-pressed={scrollKeys} onClick={() => game.toggleScrollKeys()}>{t('WASD 專用捲動：')}{scrollKeys ? t('開') : t('關')}</button>
         <p className="build">{scrollKeys ? t('攻擊移動改用 Q、停止 X、架設 Z') : t('開啟後，攻擊移動改用 Q、停止 X、架設 Z')}</p></>}
         <button className="secondary" data-testid="guide-toggle" aria-pressed={guide} onClick={() => game.setGuide(!guide)}>{t('開局指引：')}{guide ? t('開') : t('關')}</button>
         <ReportButton game={game} />
-        <button className="secondary danger" data-testid="resign" onClick={() => game.resign()}>{t('認輸')}</button>
+        {sounds}
+        {touch && <Sure touch id="again" onSure={() => game.restart()}>{t('重新開始')}</Sure>}
+        <Sure touch={touch} id="resign" onSure={() => game.resign()}>{t('認輸')}</Sure>
         <BuildLine game={game} />
       </div>
     </div>
@@ -67,6 +70,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
     requestAnimationFrame(() => requestAnimationFrame(() => { const now = game.getSnapshot(); if (now.phase === 'menu' && now.page === 'title' && !now.campaign && !document.querySelector('dialog[open]')) show('itself'); }));
   };
   const { watch } = hud, layout = watch ? 'desk' : hud.layout, touch = layout !== 'desk', phone = layout === 'phone' || layout === 'upright';
+  const sounds = phone && <Sounds game={game} hud={hud} />;
   const shot = !!hud.campaign?.shot, fighting = hud.phase === 'playing' && !hud.paused, hands = touch && fighting && !hud.loading && !shot && layout !== 'upright';
   return (
     <div className={watch ? 'shell watching' : 'shell'} data-layout={touch ? layout : undefined} data-shot={touch && shot ? true : undefined} data-side={hud.phase === 'menu' && !hud.campaign ? hud.setup.faction : hud.factions[watch && hud.winner === 1 ? 1 : 0]}>
@@ -81,7 +85,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
             {hud.hint && !hud.notice && <div className="msg hint">{hud.hint}{touch && <button type="button" className="plate small" data-testid="hint-no" onClick={() => game.dropSite()}>{t('取消')}</button>}</div>}
           </div>
         )}
-        {hud.phase === 'playing' && !hud.paused && !hud.loading && hud.guide && <GuideStrip game={game} guide={hud.guide} />}
+        {hud.phase === 'playing' && !hud.paused && !hud.loading && hud.guide && <GuideStrip game={game} guide={hud.guide} small={phone} />}
         {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}
         {hud.phase === 'playing' && !hud.paused && hud.campaign && <FieldPanel game={game} view={hud.campaign} touch={touch} folds={layout === 'phone'} />}
         {watch && <ZoomButtons game={game} />}
@@ -91,6 +95,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
           {phone && <TouchTop game={game} hud={hud} />}
           {phone && <TouchMap game={game} />}
           <TouchRail game={game} hud={hud} />
+          <Squads game={game} hud={hud} />
           {phone && <TouchSelection game={game} hud={hud} />}
           {phone && <TouchCard game={game} hud={hud} />}
           <SiteButtons key={layout} game={game} hud={hud} />
@@ -105,7 +110,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
       </footer>}
       {hud.campaign && hud.phase !== 'playing' && <CampaignScreens game={game} view={hud.campaign} />}
       {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} onPainted={painted} onFilm={() => show('asked')} /> : <VersusScreen game={game} hud={hud} />)}
-      {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} quality={touch && <Quality game={game} light={hud.light} />} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} guide={hud.guideOn} touch={touch} light={hud.light} />)}
+      {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} touch={touch} extra={touch && <><Quality game={game} light={hud.light} />{sounds}</>} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} guide={hud.guideOn} touch={touch} light={hud.light} sounds={sounds} />)}
       {hud.phase === 'playing' && layout === 'upright' && !hud.loading && <TurnPlease game={game} />}
       {hud.phase === 'over' && !hud.campaign && <ResultScreen game={game} hud={hud} />}
       {hud.phase === 'playing' && <Curtain hud={hud} />}

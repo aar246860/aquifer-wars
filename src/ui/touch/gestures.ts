@@ -2,17 +2,21 @@
 export const SLOP = 10;
 /** ms until a finger that rests is a question instead of an order. */
 export const HOLD = 400;
+/** ms after which a finger only rests there: it orders nothing any more. */
+export const REST = 700;
 /** ms and screen px between the two taps of a double one. */
 export const TWICE = 320, TWICE_NEAR = 32;
 /** ms of the last movement that a throw is measured by. */
 const FRESH = 90;
 
 /** What the finger that has just come down would take along. */
-export type Grip = 'ground' | 'box' | 'site' | 'aim';
+export type Grip = 'ground' | 'box' | 'site';
 
 /** The battlefield, as the fingers see it. All places are screen px from its upper left corner. */
 export interface Ground {
   grip(x: number, y: number): Grip;
+  /** Too close to a button or to the edge of the glass to mean the ground: such a finger may move the picture, and nothing else. */
+  blind(x: number, y: number): boolean;
   /** The first finger is down: whatever still glides stands still. */
   still(): void;
   tap(x: number, y: number, twice: boolean): void;
@@ -26,8 +30,7 @@ export interface Ground {
   pinch(factor: number, x: number, y: number): void;
   box(x0: number, y0: number, x1: number, y1: number, done: boolean): void;
   carry(dx: number, dy: number, x: number, y: number, done: boolean): void;
-  aim(x: number, y: number, done: boolean): void;
-  /** A second finger, or the system, has broken off a box or an aim. */
+  /** A second finger, or the system, has broken off a box. */
   drop(): void;
 }
 
@@ -42,7 +45,7 @@ export class Gestures {
   private readonly fingers = new Map<number, Finger>();
   private state: State = 'idle';
   private grip: Grip = 'ground';
-  private from = { x: 0, y: 0, at: 0 };
+  private from = { x: 0, y: 0, at: 0, asked: false, blind: false };
   private trail: { x: number; y: number; at: number }[] = [];
   private lastTap = { x: 0, y: 0, at: -Infinity };
 
@@ -56,14 +59,13 @@ export class Gestures {
     if (this.fingers.size === 1) {
       this.ground.still();
       this.state = 'pressed';
-      this.from = { x, y, at: now };
+      this.from = { x, y, at: now, asked: false, blind: this.ground.blind(x, y) };
       this.trail = [{ x, y, at: now }];
       this.grip = this.ground.grip(x, y);
-      if (this.grip === 'aim') this.ground.aim(x, y, false);
       return;
     }
     if (this.state === 'held') this.ground.unhold();
-    if (this.grip === 'box' || this.grip === 'aim') this.ground.drop();
+    if (this.grip === 'box') this.ground.drop();
     this.state = 'pinch';
   }
 
@@ -88,7 +90,6 @@ export class Gestures {
       case 'ground': this.ground.pan(dx, dy); this.trail.push({ x, y, at: now }); if (this.trail.length > 12) this.trail.shift(); break;
       case 'box': this.ground.box(this.from.x, this.from.y, x, y, false); break;
       case 'site': this.ground.carry(dx, dy, x, y, false); break;
-      case 'aim': this.ground.aim(x, y, false); break;
     }
   }
 
@@ -104,7 +105,7 @@ export class Gestures {
     this.state = 'idle';
     switch (state) {
       case 'pressed': {
-        if (this.grip === 'aim') { this.ground.aim(x, y, true); break; }
+        if (this.from.blind || now - this.from.at > REST) break;
         const twice = now - this.lastTap.at < TWICE && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < TWICE_NEAR;
         this.lastTap = { x, y, at: twice ? -Infinity : now };
         this.ground.tap(this.from.x, this.from.y, twice);
@@ -118,7 +119,6 @@ export class Gestures {
       }
       case 'box': this.ground.box(this.from.x, this.from.y, x, y, true); break;
       case 'site': this.ground.carry(0, 0, x, y, true); break;
-      case 'aim': this.ground.aim(x, y, true); break;
     }
   }
 
@@ -132,9 +132,9 @@ export class Gestures {
 
   /** Every picture: a finger that has rested long enough asks. */
   tick(now: number): void {
-    if (this.state !== 'pressed' || this.grip === 'aim' || now - this.from.at < HOLD) return;
-    // Asked once; where there is nothing to ask about, it stays a slow tap.
-    this.from.at = Infinity;
+    if (this.state !== 'pressed' || this.from.asked || this.from.blind || now - this.from.at < HOLD) return;
+    // Asked once; where there is nothing to ask about, it stays a slow tap for a moment longer.
+    this.from.asked = true;
     if (this.ground.hold(this.from.x, this.from.y)) this.state = 'held';
   }
 

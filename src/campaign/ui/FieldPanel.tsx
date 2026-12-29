@@ -30,14 +30,17 @@ function RadioPanel({ game, shot, touch }: { game: Game; shot: boolean; touch: b
   );
 }
 
+const READ = 8000;
 /** Goals, the water and the clock of a mission. `folds`: on a small screen the goals fold away under their heading. */
 export function FieldPanel({ game, view, touch = false, folds = false }: { game: Game; view: CampaignView; touch?: boolean; folds?: boolean }): ReactElement {
   const [open, setOpen] = useState(true), closed = folds && !open;
   const { goals, gauge, countdown, shot, mission, levers } = view;
+  // On a small screen the goals are read once and then make room.
+  useEffect(() => { if (!folds || shot) return; const w = window.setTimeout(() => setOpen(false), READ); return () => clearTimeout(w); }, [folds, shot]);
   return (
     <>
       {shot && <div className="letterbox" data-testid="shot" />}
-      <aside className={shot ? 'mission shot' : 'mission'} aria-label={t('任務目標')} data-testid="mission">
+      <aside className={shot ? 'mission shot' : closed ? 'mission folded' : 'mission'} aria-label={t('任務目標')} data-testid="mission">
         <header>
           {folds && !shot ? <button type="button" className="mission-fold" data-testid="mission-fold" aria-expanded={open} onClick={() => setOpen(!open)}>{mission?.title}</button> : <h2>{mission?.title}</h2>}
           {countdown && !shot && <b className="mission-clock" data-testid="countdown">{countdown.label}{GAP}{Math.floor(countdown.seconds / 60)}:{String(countdown.seconds % 60).padStart(2, '0')}</b>}

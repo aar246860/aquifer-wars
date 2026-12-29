@@ -29,6 +29,9 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .t-rail .t-lasso { height: 64px; gap: var(--sp-4); font: 700 12px/1.2 var(--ui); }
 .t-lasso.once, .t-lasso.lock { --rim: #7BE0A0; --fill: linear-gradient(180deg, #0D3323, #1F6B47); color: #E9FFF1; }
 .t-lock { position: absolute; right: 2px; top: 2px; display: grid; place-items: center; width: 18px; height: 18px; color: #0A1A12; background: #7BE0A0; }
+.t-squads { position: absolute; z-index: 3; left: calc(var(--rail) - 4px); bottom: var(--sb); display: flex; gap: var(--sp-4); }
+.t-squads .t-key { width: 44px; height: 46px; font-size: 18px; }
+.t-squads .t-key.empty { color: #8A969D; --rim: #3A464F; }
 .t-tempo { display: flex; flex-direction: column; margin-bottom: var(--sp-4); }
 .t-tempo .t-key { height: 44px; --c: 0px; }
 .t-tempo .t-key:first-child { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px); }
@@ -38,7 +41,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .t-card { position: relative; }
 .t-card .cmd { touch-action: manipulation; }
 .t-card .cmd > img { width: 40px; height: 40px; }
-.t-price { position: absolute; z-index: 1; left: 1px; right: 1px; bottom: 1px; display: flex; justify-content: center; gap: var(--sp-4); font: 700 11px/14px var(--mono); background: rgba(5, 8, 10, 0.84); color: #9FD4F5; }
+.t-price { position: absolute; z-index: 1; left: 1px; right: 1px; bottom: 1px; display: flex; justify-content: center; gap: var(--sp-4); font: 700 13px/15px var(--mono); letter-spacing: -0.04em; background: rgba(5, 8, 10, 0.84); color: #9FD4F5; }
 .t-price .compute { color: #B9E67A; }
 .cmd.poor .t-price b { color: #FF9D91; }
 .cmd:has(.t-price) > :is(img, .glyph) { translate: 0 -5px; }
@@ -65,6 +68,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .t-site.barred .t-yes { --rim: #46535D; --fill: linear-gradient(180deg, #11171B, #1C242A); color: #7B858C; }
 .t-site p { grid-column: 1 / -1; justify-self: center; max-width: 232px; padding: 0 var(--sp-8); font-size: 13px; line-height: 18px; text-align: center; background: rgba(5, 8, 10, 0.86); color: #D8FFE6; pointer-events: none; }
 .t-site.barred p { color: #FFB3A9; }
+.t-site.away .t-yes { --rim: linear-gradient(180deg, #FFE7AE, #B98A3A); --fill: linear-gradient(180deg, #3B2A0B, #7A5A1C); color: #FFF0C8; }
 
 /* ---- time stands still ---- */
 .t-frozen { position: absolute; inset: 0; z-index: 2; pointer-events: none; box-shadow: inset 0 0 0 2px #1C7C7F, inset 0 0 54px 6px rgba(3, 40, 44, 0.85); }
@@ -82,6 +86,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout] .lesson-buttons button { min-height: 44px; }
 .shell[data-layout] .sheet.small { width: 340px; }
 .shell[data-layout] .overlay .sheet button { min-height: 44px; }
+.shell[data-layout] .sheet button.sure { --rim: #FF8A7D; --fill: linear-gradient(180deg, #5A1712, #8E2A20); color: #FFFFFF; }
 .mission-fold { display: flex; align-items: center; gap: var(--sp-4); height: 44px; font: 700 14px/1.2 var(--epic); text-align: left; }
 .mission-fold::after { content: ''; width: 7px; height: 7px; border: solid var(--gilt); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
 .mission-fold[aria-expanded=true]::after { rotate: 225deg; translate: 0 2px; }
@@ -107,12 +112,19 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=tablet] .field > .water-panel { left: auto; right: 8px; }
 .shell[data-layout=tablet] .water-panel summary { min-height: 32px; line-height: 32px; }
 .shell[data-layout=tablet] .water-panel .tool { height: 44px; }
+
+.shell[data-layout=tablet] { --rail: calc(var(--sl) + 76px); }
+.shell[data-layout=tablet] .t-squads { bottom: 12px; }
+.shell[data-layout=tablet] .t-squads .t-key { width: 48px; height: 52px; }
 .shell[data-layout=tablet] .t-rail { left: calc(var(--sl) + 4px); bottom: 12px; width: 60px; }
 .shell[data-layout=tablet] .t-rail .t-key { width: 60px; height: 56px; }
 .shell[data-layout=tablet] .t-rail .t-lasso { height: 72px; }
 .shell[data-layout=tablet] .t-rail .t-tempo .t-key { height: 48px; }
 .shell[data-layout=tablet] .t-clear { inset: 8px 8px 8px 84px; }
 .shell[data-layout=tablet] .radio { width: min(440px, calc(100% - 364px)); }
+
+/* Held upright there is no room for the face beside the numbers. */
+@media (max-width: 900px) { .shell[data-layout=tablet] .comms { display: none; } .shell[data-layout=tablet] .console { grid-template-columns: auto minmax(0, 1fr) auto; } }
 
 /* ---- phone: the ground is the whole screen ---- */
 .shell:is([data-layout=phone], [data-layout=upright]) { grid-template-rows: minmax(0, 1fr); }
@@ -153,14 +165,16 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .field:has(.t-site) > .lesson > :not(ol) { display: none; }
 .shell[data-layout=phone] .field:has(.t-site) > .mission > :not(header) { display: none; }
 /* While something is being placed, only the ground and the two buttons matter. */
+.shell[data-layout=phone] .field:has(.t-site) > .t-clear { bottom: var(--sb); }
 .shell[data-layout=phone] .field:has(.t-site) > :is(.guide, .t-info, .radio) { display: none; }
 .t-info { position: absolute; z-index: 3; left: calc(50% + (var(--rail) - var(--deck)) / 2); bottom: var(--sb); width: max-content; max-width: calc(100% - var(--rail) - var(--deck)); display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-8); translate: -50% 0; --c: 8px; }
+.shell[data-layout=phone] .t-info { padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-8); }
 .t-face { position: relative; flex: none; }
 .t-face img { display: block; image-rendering: pixelated; background: var(--ink); box-shadow: 0 0 0 1px var(--bronze); }
 .t-facts { width: 176px; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
 .t-facts h2 { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-8); font: 700 13px/16px var(--ui); white-space: nowrap; }
 .t-facts h2 small { font: 700 12px/16px var(--mono); color: #C9D3D6; }
-.t-facts p { font-size: 12px; line-height: 15px; color: #B9C4C9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-facts p { font-size: 13px; line-height: 16px; color: #B9C4C9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 740px) { .t-facts { width: 132px; } }
 .t-line { display: block; height: 5px; background: var(--ink); box-shadow: 0 0 0 1px #2F3A42; }
 .t-line span { display: block; height: 100%; background: var(--green); }
@@ -173,6 +187,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .t-line.head span { background: #2E9FE6; }
 .t-line.head.low span { background: #A97B3A; }
 .t-kinds { display: flex; gap: var(--sp-4); min-width: 0; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
+.field:has(.t-squads) > .t-info { left: calc(50% + (var(--rail) + 144px - var(--deck)) / 2); max-width: calc(100% - var(--rail) - 144px - var(--deck)); }
 .t-kinds .t-key { flex: none; width: 46px; height: 46px; }
 .t-kinds .t-line { position: absolute; left: 2px; top: 2px; width: 26px; height: 4px; }
 .t-off { flex: none; }
@@ -189,6 +204,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .guide [data-testid=guide-go] { grid-area: 1 / 2; }
 .shell[data-layout=phone] .guide [data-testid=guide-close] { grid-area: 1 / 3; }
 .shell[data-layout=phone] .guide button.plate { padding-inline: var(--sp-12); font-size: 13px; }
+:lang(en) .shell[data-layout=phone] .guide p { padding-block: var(--sp-4); font-size: 12px; line-height: 15px; }
 .shell[data-layout=phone] .field > .water-panel { display: none; }
 .shell[data-layout=phone] :is(.mission, .lesson) { top: calc(var(--st) + 36px); left: var(--rail); right: auto; width: 228px; padding: var(--sp-8) var(--sp-12); gap: var(--sp-4); }
 .shell[data-layout=phone] .mission ul { font-size: 12px; line-height: 1.35; }
@@ -196,10 +212,17 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .gauge > b { font-size: 16px; }
 .shell[data-layout=phone] .gauge-track { height: 6px; }
 .shell[data-layout=phone] .lever { min-height: 44px; padding: var(--sp-4) var(--sp-12); }
+/* Read and folded away: the title that opens it again, the gauge, the lever. */
+.shell[data-layout=phone] .mission.folded { width: 188px; padding-block: 0 var(--sp-8); }
+.shell[data-layout=phone] .mission.folded .gauge small { display: none; }
+.shell[data-layout=phone] .field:has(.mission.folded):not(:has(.t-site)) > .t-clear { left: calc(var(--rail) + 188px); }
+.shell[data-layout=phone] .mission.folded .lever { justify-content: center; }
+@media (max-width: 740px) { :lang(zh) .shell[data-layout=phone] .guide p { max-width: 136px; } }
 /* A voice needs the room of the small print. */
 .shell[data-layout=phone] .field:has(.radio) > .mission :is(.gauge small, .lever span) { display: none; }
 .shell[data-layout=phone] .lesson h2 { font-size: 14px; }
-.shell[data-layout=phone] .lesson-head span { font-size: 11px; }
+.shell[data-layout=phone] .lesson-head { gap: var(--sp-4); }
+.shell[data-layout=phone] .lesson-head span { font-size: 12px; letter-spacing: -0.03em; white-space: nowrap; }
 .shell[data-layout=phone] .lesson[data-state=running] li:not(.now) { display: none; }
 .shell[data-layout=phone] .lesson li.now { font-size: 13px; line-height: 1.35; }
 .shell[data-layout=phone] .lesson-why, .shell[data-layout=phone] .lesson-live { font-size: 12px; line-height: 1.35; }
@@ -217,13 +240,15 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .mission.shot { top: 48px; }
 .shell[data-layout=phone] .t-frozen p { bottom: auto; top: calc(var(--st) - 2px); left: calc(50% + (var(--sl) - var(--sr) + 100px) / 2); width: max-content; max-width: calc(100vw - var(--sl) - var(--sr) - 396px); justify-content: center; gap: 0 var(--sp-8); flex-wrap: wrap; padding: 0 var(--sp-12); white-space: normal; }
 .shell[data-layout=phone] .field:has(.t-map.open) > .t-frozen p { left: calc(var(--sl) + 254px); translate: none; }
-.shell[data-layout=phone] .field:has(.t-map.open) > .t-frozen span { display: none; }
+.shell[data-layout=phone] .field:has(:is(.t-map.open, .guide)) > .t-frozen span { display: none; }
+@media (max-width: 740px) { :lang(en) .shell[data-layout=phone] .t-frozen span { display: none; } }
 .shell[data-layout=phone] .t-frozen b { font-size: 13px; }
-.shell[data-layout=phone] .t-frozen span { font-size: 11px; }
+.shell[data-layout=phone] .t-frozen span { font-size: 12px; }
 .shell[data-layout=phone] .overlay { padding: var(--st) var(--sr) var(--sb) var(--sl); }
 /* A low window has no room for one long column of buttons. */
 .shell[data-layout=phone] .sheet.small { width: min(560px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-8); padding: var(--sp-16) var(--sp-24); }
-.shell[data-layout=phone] .sheet.small > :is(h1, h2, p) { grid-column: 1 / -1; }
+.shell[data-layout=phone] .sheet.small > :is(h1, h2, p, .t-sounds) { grid-column: 1 / -1; }
+.t-sounds { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--sp-8); }
 .shell[data-layout=phone] .sheet.small button { padding: var(--sp-8) var(--sp-12); font-size: 15px; }
 
 /* ---- a phone held upright ---- */

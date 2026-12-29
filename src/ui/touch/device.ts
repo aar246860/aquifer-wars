@@ -73,6 +73,35 @@ export function listenForTouch(signal: AbortSignal, first: (finger: boolean) => 
   });
   for (const k of ['pointerup', 'pointercancel'] as const) on(k, (e) => { if (finger(e)) { down.delete(e.pointerId); last = performance.now(); } });
 }
+/**
+ * Buttons under fingers. The browser makes a click of a touch only while no other finger is down, and two thumbs are the rule here:
+ * so whoever goes up from the button it came down on has pressed it, and the click that may still follow is dropped.
+ */
+export function pressByFinger(signal: AbortSignal): void {
+  const held = new Map<number, HTMLElement>(), done = { x: 0, y: 0, at: -Infinity };
+  window.addEventListener('pointerdown', (e) => {
+    const b = finger(e) && e.target instanceof Element ? e.target.closest<HTMLElement>('.shell[data-layout] button') : null;
+    if (b) held.set(e.pointerId, b);
+  }, { signal, capture: true });
+  window.addEventListener('pointercancel', (e) => held.delete(e.pointerId), { signal });
+  window.addEventListener('pointerup', (e) => {
+    const b = held.get(e.pointerId);
+    held.delete(e.pointerId);
+    if (!b?.isConnected) return;
+    const r = b.getBoundingClientRect();
+    if (e.clientX < r.left - SLIP || e.clientX > r.right + SLIP || e.clientY < r.top - SLIP || e.clientY > r.bottom + SLIP) return;
+    Object.assign(done, { x: e.clientX, y: e.clientY, at: performance.now() });
+    b.click();
+  }, { signal });
+  window.addEventListener('click', (e) => {
+    if (!e.isTrusted || e.detail === 0 || performance.now() - done.at > ECHO || Math.hypot(e.clientX - done.x, e.clientY - done.y) > 32) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, { signal, capture: true });
+}
+/** px a finger may roll off a button and still mean it. */
+const SLIP = 10;
+
 /** This event of a mouse is only the shadow of a finger. */
 export const echo = (): boolean => down.size > 0 || performance.now() - last < ECHO;
 

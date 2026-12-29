@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { WORLD_H, WORLD_W } from '../src/engine/constants';
 import { Camera } from '../src/ui/camera';
 import { densest, layoutFor } from '../src/ui/touch/device';
-import { Gestures, HOLD, SLOP, TWICE, type Grip, type Ground } from '../src/ui/touch/gestures';
+import { Gestures, HOLD, REST, SLOP, TWICE, type Grip, type Ground } from '../src/ui/touch/gestures';
 
 /** Writes down what the ground is told. */
 function hand(grip: Grip = 'ground', asks = false): { g: Gestures; said: string[]; only: (k: string) => string[] } {
   const said: string[] = [], n = Math.round, tell = (k: string) => (...a: unknown[]): void => { said.push([k, ...a.map((v) => (typeof v === 'number' ? n(v * 100) / 100 : v))].join(' ')); };
-  const ground: Ground = { grip: () => grip, still: tell('still'), tap: tell('tap'), hold: (x, y) => { tell('hold')(x, y); return asks; }, unhold: tell('unhold'), pan: tell('pan'), fling: tell('fling'), pinch: tell('pinch'), box: tell('box'), carry: tell('carry'), aim: tell('aim'), drop: tell('drop') };
+  const ground: Ground = { grip: () => grip, blind: (x) => x < 5, still: tell('still'), tap: tell('tap'), hold: (x, y) => { tell('hold')(x, y); return asks; }, unhold: tell('unhold'), pan: tell('pan'), fling: tell('fling'), pinch: tell('pinch'), box: tell('box'), carry: tell('carry'), drop: tell('drop') };
   return { g: new Gestures(ground), said, only: (k) => said.filter((s) => s.split(' ')[0] === k) };
 }
 
@@ -65,6 +65,17 @@ describe('fingers on the ground', () => {
     const no = hand();
     no.g.down(1, 10, 10, 0); no.g.tick(HOLD + 1); no.g.up(1, 10, 10, HOLD + 40);
     expect(no.only('tap')).toHaveLength(1);
+    // Whoever only rests there orders nothing.
+    no.g.down(1, 10, 10, 5000); no.g.tick(5000 + HOLD + 1); no.g.up(1, 10, 10, 5000 + REST + 1);
+    expect(no.only('tap')).toHaveLength(1);
+  });
+  it('beside a button or at the edge a finger moves the ground and orders nothing', () => {
+    const { g, only } = hand('ground', true);
+    g.down(1, 2, 50, 0); g.up(1, 2, 50, 40);
+    g.down(1, 2, 50, 1000); g.tick(1000 + HOLD + 1); g.up(1, 2, 50, 1000 + HOLD + 20);
+    expect([only('tap'), only('hold')]).toEqual([[], []]);
+    g.down(1, 2, 50, 3000); g.move(1, 60, 50, 3020); g.up(1, 60, 50, 3040);
+    expect(only('pan')).toContain('pan 58 0');
   });
   it('what the system takes away does not happen', () => {
     const { g, only } = hand('box');

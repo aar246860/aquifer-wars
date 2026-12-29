@@ -42,7 +42,7 @@ import type { Line } from '../campaign/cast';
 import { drawMarks, markMinimap } from '../campaign/marks';
 import { Campaign, type CampaignView } from '../campaign/session';
 import { NEXT, fill, t } from '../i18n';
-import { bearsLight, buzz, densest, echo, fingers, hand, keepQuality, layoutFor, lightWanted, listenForTouch, marksLight, type Layout } from './touch/device';
+import { bearsLight, buzz, densest, echo, fingers, hand, keepQuality, layoutFor, lightWanted, listenForTouch, marksLight, pressByFinger, type Layout } from './touch/device';
 import { Gestures, bindGestures, type Ground } from './touch/gestures';
 
 export type Phase = 'menu' | 'playing' | 'over';
@@ -59,7 +59,8 @@ export type Tempo = 1 | 0.5 | 0;
 /** The next drag is a box: once, or until it is switched off. */
 export type Lasso = 'off' | 'once' | 'lock';
 /** What waits for a yes: a building that is not placed yet, or an ultimate. `why` is empty where it could go right now. */
-export interface SiteView { what: 'build' | 'ultimate'; name: string; why: string }
+/** `off`: it has gone out of the picture, and nobody says yes to what they cannot see. */
+export interface SiteView { what: 'build' | 'aim'; name: string; why: string; off: boolean }
 
 /** One side as the bar above a watched match shows it. */
 export interface SideView { faction: FactionId; data: number; compute: number; units: number; workers: number; ace: AceState }
@@ -115,6 +116,8 @@ const WATCH_FURTHEST = 0.34;
 const WATCH_BUDGET = 28;
 /** Screen px around a unit in which a finger still means it. */
 const FINGER = 22;
+/** Where an order leads that waits. */
+interface Mark { x: number; y: number; w: number; h: number; kind: PingKind }
 /** The same around whatever waits to be placed, and the size at which it can always be caught. */
 const CATCH = 18, CATCH_SIZE = 84;
 /** Pictures over which the pace is measured, and ms of one at which a slow device gets fewer pixels. */
@@ -169,7 +172,6 @@ const HINT: Record<string, string> = {
 const HINT_FINGER: Record<string, string> = {
   move: t('移動：點選目的地'), amove: t('攻擊移動：點選目的地或敵人'), patrol: t('巡邏：點選折返點'),
   gather: t('採集：點選資源'), repair: t('修復：點選機械單位或建築'), rally: t('集結點：點選位置'),
-  cast: t('邊界力場牆：按住並拖曳，放開後施放'), skill: t('技能：按住並拖曳，放開後施放'),
 };
 
 export class Game {
@@ -273,15 +275,19 @@ export class Game {
   private lasso: Lasso = 'off';
   /** Place in the world of whatever waits for a yes, and of the finger that aims. */
   private at: { x: number; y: number } | null = null;
-  private aimAt: { x: number; y: number } | null = null;
   /** The buttons that stand beside it; moved with every picture. */
   private siteButtons: HTMLElement | null = null;
   private siteAbove = false;
+  private siteOff = false;
+  /** Where the two buttons were a moment ago. */
+  private shut = { r: new DOMRect(), until: 0 };
+  private asked = { id: 0, at: -Infinity };
   private clear: HTMLElement | null = null;
   private carrying = false;
   /** Orders of the tactical pause, and where they lead. */
-  private waiting = 0;
-  private waitingAt: { x: number; y: number; w: number; h: number; kind: PingKind }[] = [];
+  /** What the tactical pause holds back. A later order takes its units out of an earlier one, as it will when time goes on. */
+  private waiting: { units: Set<number> | null; mark: Mark | null }[] = [];
+  private leads: Mark | null = null;
   private strain = { n: 0, ms: 0, spared: 0 };
   private revision = 0;
 
@@ -320,7 +326,14 @@ export class Game {
   private issue(cmd: Command): void {
     if (this.sight) return;
     this.sim.issue(cmd);
-    if (this.tempo === 0) this.waiting++;
+    if (this.tempo !== 0) return;
+    const units = 'units' in cmd && cmd.c !== 'toggleMode' && cmd.c !== 'holdFire' && !('queued' in cmd && cmd.queued) ? cmd.units : null;
+    if (units) {
+      for (const w of this.waiting) for (const id of units) w.units?.delete(id);
+      this.waiting = this.waiting.filter((w) => w.units?.size !== 0);
+    }
+    this.waiting.push({ units: units && new Set(units), mark: this.leads });
+    this.leads = null;
   }
 
   /** Starts the match that was set up in the menu. */
@@ -592,8 +605,8 @@ export class Game {
     this.told = { advice: null, at: -Infinity };
     this.speed = this.tempo = 1;
     this.lasso = 'off';
-    this.at = this.aimAt = null;
-    this.waiting = 0; this.waitingAt = [];
+    this.at = null;
+    this.waiting = []; this.leads = null;
     this.seed = seed;
     this.sim = sim;
     this.hydro = new Hydro();
@@ -665,7 +678,7 @@ export class Game {
     this.layout = layout;
     this.light = quality.light = light;
     this.camera.inHand = this.byTouch;
-    if (layout === 'desk') { this.setTempo(1); this.lasso = 'off'; this.at = this.aimAt = null; }
+    if (layout === 'desk') { this.setTempo(1); this.lasso = 'off'; this.at = null; }
     // Whoever has turned the phone back in the middle of a match looks around first.
     if (turned && !this.turned && this.phase === 'playing' && !this.paused && !this.held && this.sim.tick > TICK_RATE) this.setTempo(0);
     this.fit();
@@ -785,7 +798,7 @@ export class Game {
       this.updateHover();
       this.renderer.render(this.g, this.seen, this.view(), this.fx, this.phase === 'playing' ? Math.min(1, this.acc / DT) : 1, fxDt);
       if (!this.curtain) this.drawMark(this.g, now);
-      if (this.waitingAt.length > 0) this.drawWaiting(this.g);
+      if (this.waiting.length > 0) this.drawWaiting(this.g);
       if (this.siteButtons) this.placeButtons(this.siteButtons);
       if (this.phase === 'playing' && this.campaign?.director) drawMarks(this.g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
     }
@@ -991,7 +1004,7 @@ export class Game {
       watch: this.sight && this.phase !== 'menu' ? { speed: this.speed, sides: [this.sideView(0), this.sideView(1)], scene: !!this.scene } : null,
       winner: sim.winner, gaveUp: this.gaveUp, stats: [{ ...sim.players[0].stats }, { ...sim.players[1].stats }], hydro: this.hydro.view,
       water: this.log?.view ?? null, headLines: this.headLines,
-      layout: this.layout, tempo: this.tempo, lasso: this.lasso, site: this.siteView(), waiting: this.waiting, army: this.army().length, light: this.light,
+      layout: this.layout, tempo: this.tempo, lasso: this.lasso, site: this.siteView(), waiting: this.waiting.length, army: this.army().length, light: this.light,
       revision: ++this.revision,
     };
   }
@@ -1149,9 +1162,14 @@ export class Game {
   // ---- orders ------------------------------------------------------------------------------
 
   /** Picture and sound come first, in the same frame as the click; the simulation follows on its next tick. A `target` answers itself, instead of the ground. */
+  /** What a finger's box takes: soldiers, and workers only where there are none. */
+  private boxed(d: { x0: number; y0: number; x1: number; y1: number }): number[] {
+    const ids = this.inBox(d), fighters = ids.filter((id) => { const u = this.sim.units.get(id); return !!u && UNITS[u.type].role !== 'worker'; });
+    return fighters.length > 0 ? fighters : ids;
+  }
   private feedback(x: number, y: number, kind: PingKind, target = 0): void {
     if (target) this.feel.strike(target); else this.feel.ping(x, y, kind);
-    if (this.tempo === 0) this.waitingAt.push({ x, y, w: 0, h: 0, kind });
+    if (this.tempo === 0) this.leads = { x, y, w: 0, h: 0, kind };
     this.audio.tap('order');
     this.comms.order(kind === 'attack' ? 'ATTACK' : 'MOVE', kind === 'rally' ? 'move' : kind);
     this.radio();
@@ -1234,10 +1252,11 @@ export class Game {
       }
       case 'cast': case 'skill': this.feedback(x, y, mode.m === 'cast' ? 'gather' : 'attack'); this.issue({ c: mode.m, player: ME, units, x, y, queued }); break;
       case 'ultimate': {
-        const problem = ultimateProblem(sim, ME) ?? (sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED ? 'unexplored' : null);
+        const everywhere = ULTIMATES[sim.players[ME].faction].radius === 0;
+        const problem = ultimateProblem(sim, ME) ?? (!everywhere && sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED ? 'unexplored' : null);
         if (problem) { this.showNotice(NOTICE_TEXT[problem]); return; }
-        this.feel.ping(x, y, 'attack');
-        this.issue({ c: 'ultimate', player: ME, x, y });
+        if (!everywhere) this.feel.ping(x, y, 'attack');
+        this.issue({ c: 'ultimate', player: ME, x: everywhere ? 0 : x, y: everywhere ? 0 : y });
         this.mode = { m: 'none' };
         this.publish();
         return;
@@ -1249,8 +1268,8 @@ export class Game {
         if (sim.players[ME].compute < BUILDINGS[mode.type].compute) { this.refuse('noCompute', BUILDINGS[mode.type].compute); return; }
         this.audio.place();
         this.comms.order('MOVE', null);
+        if (this.tempo === 0) this.leads = { x: p.tx * TILE, y: p.ty * TILE, w: BUILDINGS[mode.type].w * TILE, h: BUILDINGS[mode.type].h * TILE, kind: 'move' };
         this.issue({ c: 'build', player: ME, units, type: mode.type, tx: p.tx, ty: p.ty, queued });
-        if (this.tempo === 0) this.waitingAt.push({ x: p.tx * TILE, y: p.ty * TILE, w: BUILDINGS[mode.type].w * TILE, h: BUILDINGS[mode.type].h * TILE, kind: 'move' });
         break;
       }
     }
@@ -1289,7 +1308,7 @@ export class Game {
     // A finger has no right button: the same command once more puts it down again.
     if (this.touch && a.a === 'aim' && this.mode.m === a.mode) { this.mode = { m: 'none' }; this.publish(); return; }
     switch (a.a) {
-      case 'aim': this.mode = { m: a.mode }; break;
+      case 'aim': this.mode = { m: a.mode }; this.at = this.touch && (a.mode === 'cast' || a.mode === 'skill') ? this.targetFor(a.mode) : null; break;
       case 'order':
         this.comms.order('MOVE', null);
         this.issue({ c: a.c, player: ME, units });
@@ -1315,7 +1334,7 @@ export class Game {
     if (why === NOTICE_TEXT.noCompute) { this.refuse('noCompute', cost.compute); return; }
     if (why) { this.showNotice(why); return; }
     this.audio.click();
-    if (global) { this.issue({ c: 'ultimate', player: ME, x: 0, y: 0 }); return; }
+    if (global && !this.touch) { this.issue({ c: 'ultimate', player: ME, x: 0, y: 0 }); return; }
     this.mode = this.mode.m === 'ultimate' ? { m: 'none' } : { m: 'ultimate' };
     this.at = this.touch ? this.middle() : null;
     this.lasso = 'off';
@@ -1349,6 +1368,7 @@ export class Game {
     if (this.buildPage) { this.buildPage = false; return; }
     const b = this.selected()[0];
     if (b?.kind !== 'building' || b.owner !== ME) return;
+    if (!b.done && this.touch && !this.surely(b.id)) { this.showNotice(t('再按一次取消施工')); return; }
     if (!b.done) this.issue({ c: 'cancelBuild', player: ME, building: b.id });
     else if (b.queue.length > 0) this.issue({ c: 'cancelTrain', player: ME, building: b.id, index: b.queue.length - 1 });
   }
@@ -1367,7 +1387,7 @@ export class Game {
   /** The pointer in the world. */
   private under(): { x: number; y: number } { return this.camera.toWorld(this.mouse.x, this.mouse.y); }
   /** What the armed command points at: whatever waits for a yes, the finger that aims, or the pointer. */
-  private get spot(): { x: number; y: number } | null { return (this.sited ? this.at : this.aimAt) ?? (this.mouse.over ? this.under() : null); }
+  private get spot(): { x: number; y: number } | null { return (this.sited ? this.at : null) ?? (this.mouse.over ? this.under() : null); }
   private box(): { x0: number; y0: number; x1: number; y1: number } | null {
     if (!this.drag) return null;
     const { x, y } = this.under();
@@ -1404,8 +1424,8 @@ export class Game {
       const able = this.ownUnits().filter((u) => UNITS[u.type].skill), far = (u: Unit): number => (skillReady(u) ? 0 : 1e9) + Math.hypot(u.x - x, u.y - y), u = able.length > 0 ? able.reduce((a, b) => (far(b) < far(a) ? b : a)) : null, s = u && UNITS[u.type].skill;
       if (u && s) aiming = { kind: s.kind, from: { x: u.x, y: u.y }, x, y, range: s.range * TILE, radius: s.radius * TILE, ready: skillReady(u) };
     }
-    const striking = spot && this.mode.m === 'ultimate' ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
-    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, resource: this.resourceId, feel: this.feel, boxed: this.boxing ? new Set(this.inBox(this.box()!)) : undefined, drag: this.box(), bold: this.touch, placing, casting, aiming, striking };
+    const striking = spot && this.mode.m === 'ultimate' && !this.everywhere ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
+    return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, resource: this.resourceId, feel: this.feel, boxed: this.boxing ? new Set(this.touch ? this.boxed(this.box()!) : this.inBox(this.box()!)) : undefined, drag: this.box(), bold: this.touch, placing, casting, aiming, striking };
   }
 
   private updateHover(): void {
@@ -1438,6 +1458,7 @@ export class Game {
       t.addEventListener(k, f, { signal: ac.signal });
     const active = (): boolean => this.phase === 'playing' && (!this.paused || !!this.sight) && !this.held;
     if (typeof PointerEvent === 'function') {
+      pressByFinger(ac.signal);
       listenForTouch(ac.signal, (finger) => { if (finger || !fingers()) this.useTouch(finger); });
       this.bindWatching(canvas, ac.signal);
       bindGestures(canvas, ac.signal, this.gestures, () => this.touch && this.phase === 'playing' && !this.paused && !this.curtain);
@@ -1555,7 +1576,9 @@ export class Game {
   // ---- fingers -----------------------------------------------------------------------------
 
   /** Something waits for a yes. A finger never places it by itself. */
-  private get sited(): boolean { return !!this.at && (this.mode.m === 'build' || this.mode.m === 'ultimate'); }
+  private get sited(): boolean { return !!this.at && (this.mode.m === 'build' || this.mode.m === 'ultimate' || this.mode.m === 'cast' || this.mode.m === 'skill'); }
+  /** An ultimate that asks for no place. */
+  private get everywhere(): boolean { return this.mode.m === 'ultimate' && ULTIMATES[this.sim.players[ME].faction].radius === 0; }
   private middle(): { x: number; y: number } { const { x, y } = this.camera.middle; return this.camera.toWorld(x, y); }
 
   /** The middle of the picture, or the closest place around it where this could stand. */
@@ -1575,16 +1598,31 @@ export class Game {
     return from;
   }
 
+  /** For a skill the closest enemy in the picture that its bearer reaches, or the middle. */
+  private targetFor(mode: 'cast' | 'skill'): { x: number; y: number } {
+    const { left, top, w, h } = this.camera, able = mode === 'skill' ? this.ownUnits().filter((u) => UNITS[u.type].skill) : [];
+    let best: Unit | null = null, bestD = Infinity;
+    for (const u of this.sim.units.values()) {
+      if (u.owner === ME || u.x < left || u.x > left + w || u.y < top || u.y > top + h || !this.seen.canSee(ME, u)) continue;
+      for (const a of able) { const d = Math.hypot(u.x - a.x, u.y - a.y); if (d < bestD && d <= UNITS[a.type].skill!.range * TILE) { best = u; bestD = d; } }
+    }
+    return best ? { x: best.x, y: best.y } : this.middle();
+  }
+
   private siteView(): SiteView | null {
+    const off = this.siteOff;
     const { at, mode, sim } = this, p = sim.players[ME];
     if (!at || this.phase !== 'playing') return null;
     if (mode.m === 'ultimate') {
-      const why = ultimateProblem(sim, ME) ?? (sim.fog[ME].at(Math.floor(at.x / TILE), Math.floor(at.y / TILE)) === Fog.UNEXPLORED ? 'unexplored' : null);
-      return { what: 'ultimate', name: ULTIMATES[p.faction].name, why: why ? NOTICE_TEXT[why] : '' };
+      const why = ultimateProblem(sim, ME) ?? (!this.everywhere && sim.fog[ME].at(Math.floor(at.x / TILE), Math.floor(at.y / TILE)) === Fog.UNEXPLORED ? 'unexplored' : null);
+      const { name } = ULTIMATES[p.faction];
+      return { what: 'aim', name: this.everywhere ? t('{0}，全圖生效', name) : name, why: why ? NOTICE_TEXT[why] : '', off };
     }
+    if (mode.m === 'cast') return { what: 'aim', name: t('邊界力場牆'), why: '', off };
+    if (mode.m === 'skill') return { what: 'aim', name: this.ownUnits().map((u) => UNITS[u.type].skill?.name).find(Boolean) ?? '', why: '', off };
     if (mode.m !== 'build') return null;
     const d = BUILDINGS[mode.type], { problem } = this.placementAt(mode.type, at.x, at.y);
-    return { what: 'build', name: d.name, why: problem ? explain(problem, p.faction) : p.data < d.data ? NOTICE_TEXT.noData : p.compute < d.compute ? NOTICE_TEXT.noCompute : '' };
+    return { what: 'build', name: d.name, why: problem ? explain(problem, p.faction) : p.data < d.data ? NOTICE_TEXT.noData : p.compute < d.compute ? NOTICE_TEXT.noCompute : '', off };
   }
 
   /** Where that stands on the screen, in CSS px of the field. */
@@ -1604,10 +1642,15 @@ export class Game {
     const room = e.offsetParent;
     if (!this.sited || !(room instanceof HTMLElement) || !this.canvas) return;
     const f = this.canvas.getBoundingClientRect(), r = room.getBoundingClientRect(), b = this.siteBox(), w = e.offsetWidth, h = e.offsetHeight, ox = f.left - r.left, oy = f.top - r.top;
-    const x = Math.max(0, Math.min(r.width - w, (b.x0 + b.x1) / 2 + ox - w / 2)), below = b.y1 + oy + 8, above = b.y0 + oy - 8 - h;
+    const cx = (b.x0 + b.x1) / 2 + ox, cy = (b.y0 + b.y1) / 2 + oy, all = this.everywhere;
+    const off = !all && (cx < -8 || cx > r.width + 8 || cy < -8 || cy > r.height + 8);
+    if (off !== this.siteOff) { this.siteOff = off; this.publish(); }
+    // The circle of an ultimate is higher than a phone: its buttons stand at the lower edge, where they hide the least of it.
+    const docked = this.mode.m === 'ultimate';
+    const x = Math.max(0, Math.min(r.width - w, (all ? r.width / 2 : cx) - w / 2)), below = b.y1 + oy + 8, above = b.y0 + oy - 8 - h;
     // They change sides only where there is no room left, or they would jump to and fro under the finger.
     if (this.siteAbove ? above < 0 && below + h <= r.height : below + h > r.height) this.siteAbove = !this.siteAbove;
-    const y = Math.max(0, Math.min(r.height - h, this.siteAbove ? above : below));
+    const y = Math.max(0, Math.min(r.height - h, docked ? r.height : this.siteAbove ? above : below));
     e.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     e.dataset.carried = String(this.carrying);
   }
@@ -1615,16 +1658,38 @@ export class Game {
   /** Yes: it is built, or launched, where it stands. */
   confirmSite(): void {
     if (!this.sited || this.paused || this.held) return;
+    if (this.siteOff) { this.centerOn(this.at!.x, this.at!.y); return; }
+    this.closeSite();
     this.aimedOrder(this.at!.x, this.at!.y, false);
     if (this.mode.m === 'none') { this.at = null; buzz(18); this.publish(); }
   }
   /** No, and back to the choice of buildings. Also puts any other armed command down. */
-  dropSite(): void { this.audio.click(); this.mode = { m: 'none' }; this.at = this.aimAt = null; this.publish(); }
+  dropSite(): void { this.closeSite(); this.audio.click(); this.mode = { m: 'none' }; this.at = null; this.publish(); }
+  /** A second quick tap where the buttons have just been is not for the ground. */
+  private closeSite(): void { if (this.siteButtons) this.shut = { r: this.siteButtons.getBoundingClientRect(), until: performance.now() + 450 }; }
+
+  /** What cannot be undone is asked for twice, and not by a finger that trembles. */
+  private surely(id: number): boolean {
+    const now = performance.now(), since = now - this.asked.at, yes = this.asked.id === id && since > 300 && since < 3000;
+    if (yes || this.asked.id !== id || since >= 3000) this.asked = { id: yes ? 0 : id, at: now };
+    return yes;
+  }
+
+  /** Between a button and the edge of the glass, right beside a button, and at the very edge, a finger means no ground. */
+  private blind(sx: number, sy: number): boolean {
+    const f = this.canvas!.getBoundingClientRect(), x = sx + f.left, y = sy + f.top, W = innerWidth, H = innerHeight;
+    const s = getComputedStyle(this.canvas!), safe = (k: string): number => Math.max(12, parseFloat(s.getPropertyValue(k)) || 0), l = safe('--sl0'), r = safe('--sr0'), t0 = safe('--st0'), b = safe('--sb0');
+    if (x < l || x > W - r || y < t0 || y > H - b) return true;
+    const by = (q: DOMRect, m: number): boolean => q.width > 0 && x > (q.left < l + 4 ? 0 : q.left - m) && x < (q.right > W - r - 4 ? W : q.right + m) && y > (q.top < t0 + 4 ? 0 : q.top - m) && y < (q.bottom > H - b - 4 ? H : q.bottom + m);
+    if (performance.now() < this.shut.until && by(this.shut.r, 16)) return true;
+    if (this.siteButtons && by(this.siteButtons.getBoundingClientRect(), 14)) return true;
+    return [...this.canvas!.parentElement!.querySelectorAll('.t-rail, .t-squads, .t-card, .t-purse, .t-menu, .t-map, .t-info, .guide, .lesson, .mission')].some((e) => by(e.getBoundingClientRect(), 6));
+  }
 
   private setTempo(tempo: Tempo): void {
     if (this.sight || tempo === this.tempo) return;
     this.tempo = tempo;
-    if (tempo > 0) { this.waiting = 0; this.waitingAt = []; }
+    if (tempo > 0) { this.waiting = []; this.leads = null; }
     this.publish();
   }
   /** From a phone that cannot be turned: out of whatever is being played, into the title or a match between two computers. */
@@ -1641,13 +1706,20 @@ export class Game {
     if (this.lasso === lasso) return;
     this.audio.click();
     this.lasso = lasso;
-    if (lasso !== 'off') { this.mode = { m: 'none' }; this.at = this.aimAt = null; }
+    if (lasso !== 'off') { this.mode = { m: 'none' }; this.at = null; }
     this.publish();
   }
 
   private army(): Unit[] { return [...this.sim.units.values()].filter((u) => u.owner === ME && UNITS[u.type].role !== 'worker'); }
   private take(all: readonly Unit[]): void { if (all.length > 0 && !this.held) { this.audio.tap('pick'); this.select(all.map((u) => u.id)); } }
-  selectArmy(): void { this.take(this.army()); }
+  /** Once more, and the picture goes to where most of them are. */
+  selectArmy(): void {
+    const all = this.army(), near = (u: Unit): Unit[] => all.filter((v) => Math.hypot(v.x - u.x, v.y - u.y) < 8 * TILE);
+    if (all.length === 0 || this.held) return;
+    if (all.length !== this.selection.size || !all.every((u) => this.selection.has(u.id))) { this.take(all); return; }
+    const most = all.map(near).reduce((a, b) => (b.length > a.length ? b : a));
+    this.centerOn(most.reduce((s, u) => s + u.x, 0) / most.length, most.reduce((s, u) => s + u.y, 0) / most.length);
+  }
   selectIdle(): void { this.take(this.idleWorkers()); }
   /** Nobody is chosen any more. */
   deselect(): void { this.audio.click(); this.select([]); }
@@ -1657,7 +1729,12 @@ export class Game {
   /** What the finger means. Once somebody is chosen, being near one of our own is not enough to change that. */
   private meant(x: number, y: number, armed: boolean): AnyEntity | null {
     const e = this.pick(x, y);
-    if (e?.kind === 'unit') return e;
+    if (e?.kind === 'unit') {
+      if (!armed || e.owner !== ME) return e;
+      // In a melee the enemy counts, unless the finger is clearly on one of ours that is not chosen yet.
+      const foe = this.pick(x, y, FINGER / this.camera.zoom, (u) => u.owner !== ME), far = (u: Unit): number => Math.hypot(u.x - x, u.y - 6 - y);
+      return foe?.kind === 'unit' && (this.selection.has(e.id) || far(foe) < far(e)) ? foe : e;
+    }
     return this.pick(x, y, FINGER / this.camera.zoom, armed ? (u) => u.owner !== ME : undefined) ?? e;
   }
 
@@ -1672,20 +1749,22 @@ export class Game {
   private tap(sx: number, sy: number, twice: boolean): void {
     const { x, y } = this.camera.toWorld(sx, sy);
     if (this.held) { if (!this.curtain) this.campaign?.director?.hurry(); return; }
-    if (this.sited) { this.at = { x, y }; this.publish(); return; }
+    if (this.sited) { if (!this.everywhere) { this.at = { x, y }; this.publish(); } return; }
     if (this.mode.m !== 'none') { this.aimedOrder(x, y, false); return; }
     const own = this.ownUnits(), e = this.meant(x, y, own.length > 0);
+    // One of the many that are chosen already: the group stays together. A finger that rests singles one out.
+    if (!twice && e?.kind === 'unit' && this.selection.size > 1 && this.selection.has(e.id)) return;
     const chosen = !!e && e.kind !== 'resource' && e.owner === ME && (twice || e.kind === 'unit' || !this.serves(e, own));
     if (own.length > 0 && !chosen) this.smartOrder(x, y, false, e); else this.clickSelect(x, y, false, twice, e);
   }
 
   private readonly ground: Ground = {
     grip: (x, y) => {
-      if (this.held) return 'ground';
+      if (this.held || this.everywhere) return 'ground';
       if (this.sited) { const b = this.siteBox(); return x > b.x0 - CATCH && x < b.x1 + CATCH && y > b.y0 - CATCH && y < b.y1 + CATCH ? 'site' : 'ground'; }
-      if (this.mode.m === 'cast' || this.mode.m === 'skill') return 'aim';
       return this.mode.m === 'none' && this.lasso !== 'off' ? 'box' : 'ground';
     },
+    blind: (x, y) => !this.held && this.blind(x, y),
     still: () => this.camera.hold(),
     tap: (x, y, twice) => this.tap(x, y, twice),
     hold: (sx, sy) => {
@@ -1706,13 +1785,13 @@ export class Game {
       this.mouse.x = x1; this.mouse.y = y1;
       this.drag = { x: a.x, y: a.y, sx: x0, sy: y0 };
       if (!done) return;
-      const ids = this.inBox(this.box()!), fighters = ids.filter((id) => { const u = this.sim.units.get(id); return !!u && UNITS[u.type].role !== 'worker'; });
+      const ids = this.boxed(this.box()!);
       this.drag = null;
       // An empty box changes nothing, and the next drag may try again.
       if (ids.length === 0) return;
       this.audio.tap('pick');
       if (this.lasso === 'once') this.lasso = 'off';
-      this.select(fighters.length > 0 ? fighters : ids);
+      this.select(ids);
     },
     carry: (dx, dy, _x, _y, done) => {
       const { zoom } = this.camera;
@@ -1720,20 +1799,16 @@ export class Game {
       if (this.at) this.at = { x: Math.max(0, Math.min(WORLD_W, this.at.x + dx / zoom)), y: Math.max(0, Math.min(WORLD_H, this.at.y + dy / zoom)) };
       if (done) this.publish();
     },
-    aim: (sx, sy, done) => {
-      const { x, y } = this.aimAt = this.camera.toWorld(sx, sy);
-      if (!done) return;
-      this.aimedOrder(x, y, false);
-      this.aimAt = null;
-    },
-    drop: () => { this.drag = this.aimAt = null; this.carrying = false; },
+    drop: () => { this.drag = null; this.carrying = false; },
   };
   private readonly gestures = new Gestures(this.ground);
 
   /** Where the orders lead that the tactical pause holds back. */
   private drawWaiting(g: CanvasRenderingContext2D): void {
     const { camX, camY, scale } = this.view(), own = new Path2D(), foe = new Path2D();
-    for (const { x, y, w, h, kind } of this.waitingAt) {
+    for (const { mark } of this.waiting) {
+      if (!mark) continue;
+      const { x, y, w, h, kind } = mark;
       const to = kind === 'attack' ? foe : own;
       if (w > 0) { to.rect(x + 2, y + 2, w - 4, h - 4); continue; }
       to.moveTo(x + 15, y); to.ellipse(x, y, 15, 10, 0, 0, Math.PI * 2);
@@ -1824,6 +1899,7 @@ export class Game {
   }
 
   recallGroup(n: number): void { this.controlGroup(n, false, false); }
+  storeGroup(n: number): void { if (this.ownUnits().length > 0) { buzz(); this.controlGroup(n, true, false); } }
 
   // ---- minimap -----------------------------------------------------------------------------
 
@@ -1838,7 +1914,7 @@ export class Game {
       this.issue({ c: 'move', player: ME, units, x, y, queued });
       return;
     }
-    if (this.sited && this.mode.m === 'ultimate') this.at = { x, y };
+    if (this.sited && this.mode.m !== 'build') { if (!this.everywhere) this.at = { x, y }; }
     else if (first && (this.mode.m === 'amove' || this.mode.m === 'move' || this.mode.m === 'patrol' || this.mode.m === 'ultimate')) { this.aimedOrder(x, y, queued); return; }
     this.centerOn(x, y);
   }
