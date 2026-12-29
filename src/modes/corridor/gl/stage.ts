@@ -58,6 +58,8 @@ export class Stage {
   /** Place and size of the view, px of the world. */
   readonly view = new Float32Array(4);
   readonly wave = new Float32Array(4); readonly tint = new Float32Array(3); bend = 1;
+  /** The front only bends the picture and leaves ground and light as they are. */
+  clearWave = false; private readonly noWave = new Float32Array(4);
   readonly pits = new Float32Array(MAX_PITS * 4); readonly cracks = new Float32Array(MAX_PITS * 4); private readonly lens = new Float32Array(MAX_PITS * 4); private readonly dry = new Float32Array(MAX_PITS * 4);
   readonly table = new Float32Array(MAP_W * MAP_H * 4); tableNew = true;
   draws = 0;
@@ -231,7 +233,7 @@ export class Stage {
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); this.many(this.sprites); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
 
     if (this.tableNew) { this.tableNew = false; this.bind(5, this.water); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAP_W, MAP_H, gl.RGBA, gl.FLOAT, this.table); }
-    at = this.on('ground', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform3fv(at.tint, this.tint); gl.uniform1f(at.time, time);
+    at = this.on('ground', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, this.clearWave ? this.noWave : wave); gl.uniform3fv(at.tint, this.tint); gl.uniform1f(at.time, time);
     let busy = 0; for (let i = 2; i < MAX_PITS * 4; i += 4) if (this.pits[i] !== 0 || this.cracks[i] !== 0) busy = 1;
     gl.uniform1f(at.busy, busy); if (busy) { gl.uniform4fv(at.pits, this.pits); gl.uniform4fv(at.cracks, this.cracks); gl.uniform4fv(at.lens, this.lens); gl.uniform4fv(at.dry, this.dry); }
     this.bind(0, this.painting.color); this.bind(1, this.painting.form); this.bind(2, shadow.tex[0]); this.bind(3, this.marksOn.tex[0]); this.bind(4, this.none); this.bind(5, this.water); this.bind(6, this.quilt);
@@ -243,7 +245,7 @@ export class Stage {
     at = this.on('sprite', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); for (let i = 0; i < 4; i++) this.bind(i, this.atlas[i], true); this.many(this.sprites);
     gl.disable(gl.BLEND);
 
-    at = this.on('light', lit.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform1f(at.time, time); gl.uniform1i(at.count, this.lights);
+    at = this.on('light', lit.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, this.clearWave ? this.noWave : wave); gl.uniform1f(at.time, time); gl.uniform1i(at.count, this.lights);
     if (this.lights > 0) { gl.uniform4fv(at.P, this.lightP); gl.uniform3fv(at.K, this.lightK); }
     for (let i = 0; i < 4; i++) this.bind(i, g.tex[i]); this.bind(4, this.quilt); this.full();
     if (this.puffs.n > 0) { at = this.on('puff', lit.fb, w, h); gl.uniform4fv(at.view, view); this.bind(0, g.tex[3]); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(this.puffs); gl.disable(gl.BLEND); }

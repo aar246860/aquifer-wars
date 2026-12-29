@@ -69,8 +69,7 @@ export class Sparks {
     this.light(x, y, 26, r * 2.2, hue, Math.min(2.2, 1.7 * k), 0.24);
     this.add(P.ring, x, y, 0, 0, 0, 0, 0.34, r * 0.5, r * 1.7, 0, 0, side, 1.1, 0.9);
     if (hue === HUE.analyticals) {
-      // Water that stands up in rings, gold sparks on its crest.
-      this.add(P.surge, x, y, 0, 0, 0, 0, 0.4, r * 0.6, r * 1.2, 0, 0, side, 0.3, r > 100 ? 0.45 : 0.7);
+      // The rings of a well on the ground, gold sparks on the outermost.
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rnd(-0.1, 0.1), v = r * rnd(1.2, 2.1); this.add(P.streak, x + Math.cos(a) * r * 0.35, y + Math.sin(a) * r * 0.35, 4, Math.cos(a) * v + wx, Math.sin(a) * v + wy, rnd(40, 130), rnd(0.2, 0.42), rnd(1.2, 2.2), 0, 0, 260, hue + (i % 3 === 0 ? 1 : 0), 1.7, 1); }
     } else if (hue === HUE.numerics) {
       // Molten: embers thrown on along the blow, black smoke along the border. The middle stays clear, there stand the heroes.

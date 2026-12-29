@@ -116,7 +116,7 @@ export class View {
   // ---- camera ------------------------------------------------------------------------------
 
   /** A front that runs over the ground, in the colour of whoever sent it, about as far as it was meant to reach. */
-  private surge(x: number, y: number, hue: number, on: number, far: number): void { const t = this.stage.tint; this.waveT = 0; this.waveX = x; this.waveY = y; this.waveOn = on; this.waveV = far / 0.75; t[0] = HUES[hue * 3] * 0.9; t[1] = HUES[hue * 3 + 1] * 0.9; t[2] = HUES[hue * 3 + 2] * 0.9; }
+  private surge(x: number, y: number, hue: number, on: number, far: number, clear = false): void { this.stage.clearWave = clear; const t = this.stage.tint; this.waveT = 0; this.waveX = x; this.waveY = y; this.waveOn = on; this.waveV = far / 0.75; t[0] = HUES[hue * 3] * 0.9; t[1] = HUES[hue * 3 + 1] * 0.9; t[2] = HUES[hue * 3 + 2] * 0.9; }
   private camera(me: Unit, k: number, dt: number, resting: boolean): void {
     const { stage } = this, hx = mix(me.px, me.x, k), hy = mix(me.py, me.y, k);
     // It leans towards the pointer and hangs a little behind.
@@ -317,7 +317,8 @@ export class View {
     }
     // A skill in flight says whose it is with a rim in the colour of the side, and how wide it is with its true width.
     const t = foe ? HUE.foe : HUE.ally, wide = s.r, tr = HUES[t * 3], tg = HUES[t * 3 + 1], tb = HUES[t * 3 + 2];
-    stage.mark(MARK.field, FORM.bar, x - ux * 16, y + 9 - uy * 16, 24, wide + 3, Math.atan2(uy, ux), 1, tr, tg, tb, foe ? 0.75 : 0.4);
+    // On the ground below it lies the colour of its side, twice as strong for what is meant for the player.
+    stage.puff(x, y + 9, ux * wide * 2.4, uy * wide * 2.4, wide * 1.5, P.flash, 0, 0, tr, tg, tb, foe ? 0.95 : 0.16);
     if (wide > 30) {
       // A wave: one sharp crest as wide as what it covers, two fainter ones behind, and a broad wake.
       if (this.tail[n] < 0) this.tail[n] = this.ribbons.begin(hue, wide * 0.85, 0.22, 0.4); this.ribbons.push(this.tail[n], x - ux * wide * 0.4, y - uy * wide * 0.4);
@@ -326,8 +327,8 @@ export class View {
       stage.light(x, y, 26, wide * 3.4, r * 1.5, g * 1.5, b * 1.5); return;
     }
     // A white-hot head shaped like an arrow, the glow of the faction around it, and a ribbon that narrows behind.
-    const fat = Math.max(5.5, wide * 0.6); if (this.tail[n] < 0) this.tail[n] = this.ribbons.begin(hue, fat, 0.19, 1.15); this.ribbons.push(this.tail[n], x, y);
-    stage.puff(x, y, ux * wide * 2.1, uy * wide * 2.1, wide * 1.25, P.flash, 0, 0, r * 0.9, g * 0.9, b * 0.9, 0.85); stage.puff(x - ux * 5, y - uy * 5, ux * 17, uy * 17, Math.max(3.4, wide * 0.36), P.streak, 0, 0, mix(r2, 1, 0.7) * 2.2, mix(g2, 1, 0.7) * 2.2, mix(b2, 1, 0.7) * 2.2, 1);
+    const fat = Math.max(5.5, wide * 0.6); if (this.tail[n] < 0) this.tail[n] = this.ribbons.begin(hue, fat, 0.19, 0.95); this.ribbons.push(this.tail[n], x, y);
+    stage.puff(x, y, ux * wide * 2.1, uy * wide * 2.1, wide * 1.25, P.flash, 0, 0, r * 0.9, g * 0.9, b * 0.9, 0.5); stage.puff(x - ux * 5, y - uy * 5, ux * 17, uy * 17, Math.max(3.4, wide * 0.36), P.streak, 0, 0, mix(r2, 1, 0.55) * 1.6, mix(g2, 1, 0.55) * 1.6, mix(b2, 1, 0.55) * 1.6, 1);
     if (FEEL.trails && Math.random() < 0.35 * FEEL.density) this.sparks.add(P.streak, x, y, 6, -ux * 40 + rnd(-24, 24), -uy * 40 + rnd(-24, 24), rnd(0, 40), 0.25, 1.4, 0, 0, 90, hue, 1.1, 0.9);
     stage.light(x, y, 20, 95, r * 1.2, g * 1.2, b * 1.2);
   }
@@ -384,14 +385,15 @@ export class View {
         const hue = this.hueOf(b), big = b % 4 === 3, who = b >> 2, side = this.sideOf(c), s = ROSTER[who].skills[b % 4]; let from: Unit | null = null; for (let i = 0; i < HEROES; i++) if (w.units[i].who === who) from = w.units[i];
         const way = from && len(x - from.x, y - from.y) > 30 ? Math.atan2(y - from.y, x - from.x) : NaN;
         if (d === FORM.bar) { this.strip(hue, x, y, a, e); sparks.sign(MARK.cut, FORM.bar, x, y, a, Math.max(9, s.aim === 'line' ? s.size : 9), e, hue, 1.3, 0.24); }
-        else if (d === FORM.cone) { sparks.sign(MARK.wedge, FORM.cone, x, y, a, s.size, e, hue, 1.5, 0.3); sparks.slash(x, y, e, a * 0.62, Math.min(0.42, s.size / Math.PI + 0.04), (this.hand[from?.id ?? 0] *= -1), hue, 1.3, 0.2); sparks.light(x + Math.cos(e) * a * 0.5, y + Math.sin(e) * a * 0.5, 22, a * 1.4, hue, 1.6, 0.2); for (let i = 0; i < 12; i++) { const q = e + rnd(-1, 1) * s.size, v = rnd(0.9, 2) * a; sparks.add(i % 4 ? P.streak : P.shard, x + Math.cos(q) * a * 0.3, y + Math.sin(q) * a * 0.3, 6, Math.cos(q) * v, Math.sin(q) * v, rnd(20, 90), rnd(0.16, 0.3), rnd(1.2, 2.2), 0, i % 4 ? 0 : 6, 260, hue, 1.6, 1); } }
+        else if (d === FORM.cone) { sparks.sign(MARK.wedge, FORM.cone, x, y, a, s.size, e, hue, 1, 0.26); sparks.light(x + Math.cos(e) * a * 0.5, y + Math.sin(e) * a * 0.5, 22, a * 1.4, hue, 1.6, 0.2); for (let i = 0; i < 12; i++) { const q = e + rnd(-1, 1) * s.size, v = rnd(0.9, 2) * a; sparks.add(i % 4 ? P.streak : P.shard, x + Math.cos(q) * a * 0.3, y + Math.sin(q) * a * 0.3, 6, Math.cos(q) * v, Math.sin(q) * v, rnd(20, 90), rnd(0.16, 0.3), rnd(1.2, 2.2), 0, i % 4 ? 0 : 6, 260, hue, 1.6, 1); } }
+        else if (s.aim === 'dash') sparks.dust(x, y, 2, 0, 0, 0.4, 12, 40, 0.1, 0.3, 0.4);
         else sparks.blast(hue, x, y, a, big ? 1.5 : 0.85, side, way);
-        if (big) { this.trauma.add(0.62 * near); this.darken(x, y, Math.max(90, a), 0.16, from?.id === this.me); stage.decal(x, y, a * 0.5, 0.12); this.surge(x, y, side, 0.85, a * 1.7); } else this.trauma.add((from?.id === this.me ? 0.24 : 0.14) * near);
+        if (big) { this.trauma.add(0.62 * near); this.darken(x, y, Math.max(90, a), 0.16, from?.id === this.me); stage.decal(x, y, a * 0.5, 0.12); this.surge(x, y, side, 0.85, a * 1.7, true); } else this.trauma.add((from?.id === this.me ? 0.24 : 0.14) * near);
         break;
       }
       case NEWS.shoot: if (b >= 0) sparks.light(x, y, 18, 90, this.hueOf(b), 1.2, 0.1); break;
       case NEWS.land: if (b >= 0) { sparks.hit(x, y, a, this.hueOf(b), 1); sparks.light(x, y, 18, 110, this.hueOf(b), 1.5, 0.16); } else if (b === -2) sparks.hit(x, y, a, HUE.foe, 0.6); break;
-      case NEWS.strike: { const u = w.units[a], near_ = u.shot <= 0; this.bodies.strike(a, u.face, near_, near_ ? 1 : 0.7); if (near_) { const hue = this.hues[u.id], rush = u.who === WHO.null && u.away > 0; sparks.slash(x, y, u.face, rush ? 34 : Math.min(46, u.reach * 0.55 + 14), 0.4, (this.hand[a] *= -1), hue, 1.05, 0.15); } break; }
+      case NEWS.strike: { const u = w.units[a], near_ = u.shot <= 0; this.bodies.strike(a, u.face, near_, near_ ? 1 : 0.7); if (near_) { const hue = this.hues[u.id], rush = u.who === WHO.null && u.away > 0; sparks.slash(x + Math.cos(u.face) * 7, y + Math.sin(u.face) * 7, u.face, rush ? 38 : Math.min(62, u.reach * 0.7 + 18), 0.46, (this.hand[a] *= -1), hue, 1.5, 0.17); } break; }
       case NEWS.kill: { sparks.blast(b >= 0 && b < HEROES ? this.hues[b] : HUE.foe, x, y, 62, 1.6); sparks.light(x, y, 30, 240, HUE.foe, 2.5, 0.4); stage.decal(x, y, 26, 0); this.trauma.add((a === this.me || b === this.me ? 0.55 : 0.3) * near); break; }
       case NEWS.fall: { const n = 6; for (let i = 0; i < n; i++) { const q = rnd(0, TAU); sparks.add(P.shard, x, y, 8, Math.cos(q) * rnd(30, 90), Math.sin(q) * rnd(30, 90), rnd(60, 160), rnd(0.3, 0.5), rnd(1.6, 2.6), 0, 5, 420, c === 0 ? HUE.analyticals : HUE.numerics, 0.7, 1); } sparks.dust(x, y, 6, 0, -8, 0.6, 12, 22, 0.07, 0.2, 0.4); break; }
       case NEWS.level: sparks.spring(HUE.analyticals + 1, x, y, 20, 14); sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.45, 12, 90, 0, 0, HUE.analyticals + 1, 0.9, 0.8); break;
