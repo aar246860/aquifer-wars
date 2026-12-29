@@ -4,6 +4,7 @@ import { SIDE } from '../sim/field';
 import { HERO_IDS, ROSTER } from '../sim/roster';
 import { HEROES_SAID, ROLE_SAID, t } from '../words';
 import { KEYS } from '../input';
+import { stageOf } from '../gl/workshop';
 import { faceOf } from './faces';
 import { Hall } from './Hall';
 import { Icon, skillSign } from './icons';
@@ -21,6 +22,8 @@ export function Choose({ kept, onKeep, onStart, onLeave, onHelp }: { kept: Kept;
   const again = (): void => { if (left < 1) return; gone.current.add(six[0]); setDrawn(redraw(six, Math.random, shut, gone.current)); setLeft(left - 1); };
   const take = (h: number): void => { if (!shut.has(h)) setFree(fillUp(put(freeSix, place, h), Math.random, shut)); };
   const start = (): void => onStart([...six]);
+  // The stage is built while the player reads.
+  useEffect(() => { const id = setTimeout(() => { stageOf().catch(() => undefined); }, 600); return () => clearTimeout(id); }, []);
   useEffect(() => { const key = (e: KeyboardEvent): void => { if (e.code === 'Escape' && !document.querySelector('dialog[open]')) onLeave(); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, [onLeave]);
   return (
     <form className="cw-choose shell" data-side={hero.faction} data-testid="corridor-choose" data-way={kept.way} onSubmit={(e) => { e.preventDefault(); start(); }}>

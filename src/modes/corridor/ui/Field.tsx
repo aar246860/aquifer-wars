@@ -20,7 +20,7 @@ export const THUMBS = '(pointer: coarse), (max-height: 480px)';
 
 /** The match and everything that lies over it. */
 export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup: Setup; sound: Sound; scheme: Scheme; paused: boolean; onPause: () => void; onEnd: (m: Match) => void }): ReactElement {
-  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), hud = useRef<HTMLDivElement>(null), dials = useRef<Dials | null>(null), latest = useRef({ onPause, onEnd }), count = useRef(0);
+  const box = useRef<HTMLDivElement>(null), hud = useRef<HTMLDivElement>(null), dials = useRef<Dials | null>(null), latest = useRef({ onPause, onEnd }), count = useRef(0);
   const [match, setMatch] = useState<Match | null>(null), [share, setShare] = useState(0), [broken, setBroken] = useState(false), [thumbs, setThumbs] = useState(() => matchMedia(THUMBS).matches);
   const [offer, setOffer] = useState<Offer | null>(null), [marked, setMarked] = useState(0), [fells, setFells] = useState<readonly Fell[]>([]), [call, setCall] = useState<{ id: number; text: string; bad: boolean } | null>(null), [hint, setHint] = useState(true);
   const live = useRef({ offer, marked }), hero = ROSTER[setup.picks[setup.me]], said = HEROES_SAID[hero.id], idOf = (unit: number): (typeof HERO_IDS)[number] => HERO_IDS[setup.picks[unit]], nameOf = (unit: number): string => HEROES_SAID[idOf(unit)].name;
@@ -30,7 +30,7 @@ export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup:
   useEffect(() => {
     let made: Match | null = null, gone = false;
     const size = new ResizeObserver(() => made?.fit());
-    void Match.open(canvas.current!, box.current!, setup, sound, (s) => { if (!gone) setShare(s); }).then((m) => {
+    void Match.open(box.current!, setup, sound, (s) => { if (!gone) setShare(s); }).then((m) => {
       if (gone) { m.close(); return; }
       made = m; size.observe(box.current!); window.__CORRIDOR__ = m;
       m.view.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -78,7 +78,7 @@ export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup:
   const small = (i: number): ReactElement => <img src={faceOf(idOf(i))} alt={nameOf(i)} />;
   return (
     <div className="cw-play" data-thumbs={thumbs} data-testid="corridor-play" data-ready={!!match} onContextMenu={(e) => e.preventDefault()}>
-      <div ref={box} className="cw-field"><canvas ref={canvas} data-testid="corridor-canvas" /></div>
+      <div ref={box} className="cw-field" />
       {match && (
         <div ref={hud} className="cw-hud">
           <div className="cw-top">

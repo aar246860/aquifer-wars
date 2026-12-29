@@ -21,13 +21,20 @@ export class List {
   constructor(readonly fields: number, readonly most: number) { this.data = new Float32Array(fields * 4 * most); }
 }
 
+const SOURCES = { shadow: [SPRITE_VS, SHADOW_FS], decal: [DECAL_VS, DECAL_FS], ground: [FULL_VS, TINTED_FS], mark: [MARK_VS, MARK_FS], sprite: [SPRITE_VS, SPRITE_FS], light: [FULL_VS, LIGHT_FS], tuft: [TUFT_VS, TUFT_FS], puff: [PUFF_VS, PUFF_FS], down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], final: [FULL_VS, FINAL_FS], tag: [TAG_VS, TAG_FS] } as const;
+type Pass = keyof typeof SOURCES;
+function link(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
+  const p = gl.createProgram();
+  for (const [kind, source] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) { const s = gl.createShader(kind)!; gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(p, s); }
+  gl.linkProgram(p); return p;
+}
 /**
  * Draws a match of the corridor. The programs for ground, bodies and light are those of the big maps, read and never changed;
  * what surrounds them is made for one thing: after `ready` not a single object is created for a picture.
  */
 export class Stage {
   readonly gl: GL;
-  private readonly programs: Record<'shadow' | 'decal' | 'ground' | 'mark' | 'sprite' | 'light' | 'tuft' | 'puff' | 'down' | 'up' | 'final' | 'tag', Program>;
+  private readonly programs: Record<Pass, Program>;
   private readonly atlas: WebGLTexture[] = [];
   private painting!: Painting;
   private readonly quilt: WebGLTexture; private readonly water: WebGLTexture; private readonly none: WebGLTexture; private readonly glyphs: WebGLTexture;
@@ -55,7 +62,7 @@ export class Stage {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: false, powerPreference: 'high-performance', desynchronized: false });
     if (!gl || (!gl.getExtension('EXT_color_buffer_float') && !force)) throw new Error('webgl2');
     this.gl = gl;
-    this.programs = { shadow: this.link(SPRITE_VS, SHADOW_FS), decal: this.link(DECAL_VS, DECAL_FS), ground: this.link(FULL_VS, TINTED_FS), mark: this.link(MARK_VS, MARK_FS), sprite: this.link(SPRITE_VS, SPRITE_FS), light: this.link(FULL_VS, LIGHT_FS), tuft: this.link(TUFT_VS, TUFT_FS), puff: this.link(PUFF_VS, PUFF_FS), down: this.link(FULL_VS, DOWN_FS), up: this.link(FULL_VS, UP_FS), final: this.link(FULL_VS, FINAL_FS), tag: this.link(TAG_VS, TAG_FS) };
+    this.programs = Object.fromEntries(Object.entries(SOURCES).map(([name, [vs, fs]]) => [name, { p: link(gl, vs, fs), at: {} }])) as Record<Pass, Program>;
     const corner = gl.createBuffer(), corners = (): void => { gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); };
     gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     this.plain = gl.createVertexArray(); gl.bindVertexArray(this.plain); corners();
@@ -75,9 +82,29 @@ export class Stage {
     this.glyphs = this.texture(true); gl.texStorage2D(gl.TEXTURE_2D, 4, gl.RGBA8, glyphs.width, glyphs.height); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, glyphs.width, glyphs.height, gl.RGBA, gl.UNSIGNED_BYTE, glyphs); gl.generateMipmap(gl.TEXTURE_2D);
   }
 
-  /** Brings the pictures onto the card, paints the ground, and has every program draw once, far outside: behind the curtain, so that the first great blow of a match costs nothing. */
-  async ready(pack: Pack, tell: (share: number) => void): Promise<void> {
+  /** The ground and the programs: the same for every match. Ends with a small picture that nobody sees, for which the card finishes its programs. */
+  async ground(tell: (share: number) => void): Promise<void> {
     const { gl } = this, step = (): Promise<void> => new Promise((done) => { setTimeout(done); });
+    this.painting = await paint(gl, this.land, this.plain, step); tell(0.6);
+    const parallel = gl.getExtension('KHR_parallel_shader_compile'), all = Object.values(this.programs);
+    for (let i = 0; parallel && i < 1200 && !all.every(({ p }) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)); i++) await new Promise((done) => { setTimeout(done, 8); });
+    for (const q of all) {
+      if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(q.p) || 'program');
+      const n = gl.getProgramParameter(q.p, gl.ACTIVE_UNIFORMS) as number;
+      for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(q.p, i)!.name.replace('[0]', ''); q.at[name] = gl.getUniformLocation(q.p, name); }
+    }
+    this.settle(); tell(0.8); await step();
+    this.resize(64, 40); this.begin(); this.view.set([0, 0, 640, 400]); this.wave[3] = 0.5; this.cracks[2] = 20; this.decal(-900, -900, 10, 0.1);
+    this.puff(9, 9, 5, 0, 5, 0, 0, 0, 1, 1, 1, 1); this.mark(0, 0, 9, 9, 5, 0, 0, 1, 1, 1, 1, 1); for (const l of [this.sprites, this.tags]) { l.data.fill(0, 0, 16); l.n = 1; }
+    this.render(0); this.finish(); this.wipe(); tell(1); await step();
+  }
+  /** As new, for the next match. */
+  wipe(): void { const { gl } = this; this.begin(); this.decals.n = 0; this.wave.fill(0); this.table.fill(0); this.tableNew = true; gl.bindFramebuffer(gl.FRAMEBUFFER, this.marksOn.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+
+  /** Brings the pictures onto the card, paints the ground, and has every program draw once, far outside: behind the curtain, so that the first great blow of a match costs nothing. */
+  async cast(pack: Pack, tell: (share: number) => void): Promise<void> {
+    const { gl } = this, step = (): Promise<void> => new Promise((done) => { setTimeout(done); });
+    this.wipe(); for (const t of this.atlas) gl.deleteTexture(t); this.atlas.length = 0;
     for (let c = 0; c < CHANNELS.length; c++) {
       const name = CHANNELS[c], t = this.texture(true, gl.TEXTURE_2D_ARRAY), few = name === 'emissive', k = name === 'shadow' ? 2 : 1;
       gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 4 - (k - 1), few ? gl.RGB565 : name === 'diffuse' ? gl.SRGB8_ALPHA8 : gl.RGBA8, PAGE.w / k, PAGE.h / k, pack.pages);
@@ -90,19 +117,9 @@ export class Stage {
         images[name].close();
       }
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-      this.atlas.push(t); tell((c + 1) / 8);
+      this.atlas.push(t); tell((c + 1) / 4);
     }
     this.cuts = new Float32Array(pack.cuts);
-    this.painting = await paint(gl, this.land, this.plain, step); tell(0.8);
-    const parallel = gl.getExtension('KHR_parallel_shader_compile'), all = Object.values(this.programs);
-    for (let i = 0; parallel && i < 1200 && !all.every(({ p }) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)); i++) await new Promise((done) => { setTimeout(done, 8); });
-    for (const q of all) {
-      if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(q.p) || 'program');
-      const n = gl.getProgramParameter(q.p, gl.ACTIVE_UNIFORMS) as number;
-      for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(q.p, i)!.name.replace('[0]', ''); q.at[name] = gl.getUniformLocation(q.p, name); }
-    }
-    this.settle(); tell(0.95);
-    await step();
   }
 
   /** What never changes is told to the programs once. */
@@ -122,12 +139,6 @@ export class Stage {
     }
   }
 
-  private link(vs: string, fs: string): Program {
-    const { gl } = this, p = gl.createProgram();
-    for (const [kind, source] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) { const s = gl.createShader(kind)!; gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(p, s); }
-    gl.linkProgram(p);
-    return { p, at: {} };
-  }
   private texture(mips = false, kind: number = this.gl.TEXTURE_2D): WebGLTexture {
     const { gl } = this, t = gl.createTexture();
     gl.bindTexture(kind, t); gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
@@ -241,5 +252,4 @@ export class Stage {
   /** Waits for the card. While loading and for measurements only. */
   finish(): void { const { gl } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
   get error(): number { return this.gl.getError(); }
-  close(): void { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }

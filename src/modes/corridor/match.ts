@@ -1,8 +1,7 @@
-import { glyphSheet } from './gl/glyphs';
 import { loadPack, present, type Pack } from './gl/pack';
-import { Stage } from './gl/stage';
-import { corridorLand } from './gl/terrain';
+import type { Stage } from './gl/stage';
 import { View } from './gl/view';
+import { stageOf } from './gl/workshop';
 import { Input } from './input';
 import { Minds } from './sim/ai';
 import { HEROES, STEP } from './sim/field';
@@ -44,9 +43,9 @@ export class Match {
   get me(): number { return this.setup.me; }
 
   /** Everything that costs time happens here, and none of it later. */
-  static async open(canvas: HTMLCanvasElement, field: HTMLElement, setup: Setup, sound: Sound, tell: (share: number) => void): Promise<Match> {
-    const sets = ['field', ...new Set(setup.picks.map((p) => HERO_IDS[p]))].filter(present), [pack, glyphs] = await Promise.all([loadPack(sets, (s) => tell(s * 0.45)), glyphSheet(), sound.ready()]);
-    const stage = new Stage(canvas, corridorLand(), glyphs); await stage.ready(pack, (s) => tell(0.45 + s * 0.5));
+  static async open(field: HTMLElement, setup: Setup, sound: Sound, tell: (share: number) => void): Promise<Match> {
+    const sets = ['field', ...new Set(setup.picks.map((p) => HERO_IDS[p]))].filter(present), [pack, stage] = await Promise.all([loadPack(sets, (s) => tell(s * 0.6)), stageOf(), sound.ready()]);
+    await stage.cast(pack, (s) => tell(0.6 + s * 0.35)); field.prepend(stage.canvas);
     const m = new Match(setup, stage, pack, sound, field); m.fit(); m.rehearse(); void sound.playTune(ROSTER[setup.picks[setup.me]].faction); tell(1);
     return m;
   }
@@ -89,6 +88,6 @@ export class Match {
     const mean = this.sum / this.count; this.sum = this.count = 0; if (this.frames > 90 && mean > 19.5 && this.quality > this.least) { this.quality = Math.max(this.least, this.quality * 0.84); this.fit(); }
   }
 
-  close(): void { this.stop(); this.input.close(); this.stage.close(); }
+  close(): void { this.stop(); this.input.close(); this.stage.canvas.remove(); }
 }
 export { HEROES };
