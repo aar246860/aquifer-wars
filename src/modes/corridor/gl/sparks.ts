@@ -57,7 +57,7 @@ export class Sparks {
 
   /** A blow lands: hard streaks in a narrow fan along its way, one long and flat flash across the point. Never a ball. By hand there is a short one across as well. */
   hit(x: number, y: number, a: number, hue: number, k: number, cross = true): void {
-    const n = Math.round(Math.min(13, 4 + k * 6) * (FEEL.trails ? FEEL.density : 0)), c = Math.cos(a), s = Math.sin(a);
+    const n = Math.round(Math.min(11, 4 + k * 5) * (FEEL.trails ? FEEL.density : 0)), c = Math.cos(a), s = Math.sin(a);
     for (let i = 0; i < n; i++) { // The middle of the fan flies fastest and farthest; every fourth goes astray.
       const w = i % 4 === 3 ? rnd(-1.1, 1.1) : rnd(-0.34, 0.34), b = a + w, v = rnd(260, 520) * (0.7 + k * 0.35) * (1 - Math.abs(w) * 0.5); this.add(P.streak, x + c * 14, y + s * 14, 14, Math.cos(b) * v, Math.sin(b) * v, rnd(0, 60), rnd(0.1, 0.24), rnd(1, 1.9), 0, 0, 160, hue + (i & 1), 2, 1); }
     this.add(P.streak, x, y, 14, c * 0.01, s * 0.01, 0, 0.07, 2.6 + k * 1.4, 0, 22 + 12 * k, 0, hue + 1, 2.4, 1); if (cross) this.add(P.streak, x, y, 14, -s * 0.01, c * 0.01, 0, 0.05, 2 + k, 0, 10 + 7 * k, 0, hue + 1, 2, 1);

@@ -91,9 +91,12 @@ describe('corridor feel: orders and recovery', () => {
 
 describe('corridor feel: weight', () => {
   it('moves in the first step, is at full speed in 60 to 90 ms, and stands in as short a time', () => {
-    const { w, me } = two(WHO.lin, WHO.zhou, 500), x = me.x; me.mx = 1; w.step(); expect(me.x).toBeGreaterThan(x); for (let i = 0; i < 30; i++) w.step(); const full = pace(me);
-    me.mx = 0; const stop = until(w, () => pace(me) === 0, 60) * STEP; me.mx = 1; const start = until(w, () => pace(me) >= full * 0.99, 60) * STEP;
-    for (const s of [start, stop]) { expect(s).toBeGreaterThanOrEqual(0.06 - 1e-6); expect(s).toBeLessThanOrEqual(0.09); }
+    const took = [WHO.lin, WHO.zhou].map((who) => {
+      const { w, me } = two(who, WHO.mist, 500), x = me.x; me.mx = 1; w.step(); expect(me.x).toBeGreaterThan(x); for (let i = 0; i < 30; i++) w.step(); const full = pace(me);
+      me.mx = 0; const stop = until(w, () => pace(me) === 0, 60) * STEP; me.mx = 1; const start = until(w, () => pace(me) >= full * 0.99, 60) * STEP;
+      for (const s of [start, stop]) { expect(s).toBeGreaterThanOrEqual(0.06 - 1e-6); expect(s).toBeLessThanOrEqual(0.09); } return start + stop;
+    });
+    expect(took[1]).toBeGreaterThan(took[0]);
   });
   it('turns round without losing a tenth of a second', () => {
     const { w, me } = two(WHO.lin, WHO.zhou, 500); me.mx = 1; for (let i = 0; i < 30; i++) w.step(); const full = pace(me);
@@ -111,10 +114,10 @@ describe('corridor feel: a hit by its weight', () => {
   it('lights the body for one picture or two, the harder the whiter', () => {
     const { w, foe } = two(WHO.lin, WHO.zhou, 400); void w; const seen: number[][] = [];
     for (let grade = 0; grade < 4; grade++) { const b = new Bodies(), row: number[] = []; b.struck(0, 0, 0.5, grade); for (let i = 0; i < 4; i++) { b.step(foe, 0, 1 / 60); row.push(b.flash); } seen.push(row); }
-    expect(seen).toEqual([[0.6, 0, 0, 0], [1, 0.35, 0, 0], [1, 0.5, 0, 0], [1, 1, 0, 0]]);
+    expect(seen).toEqual([[0.6, 0, 0, 0], [1, 0.18, 0, 0], [1, 0.35, 0, 0], [1, 0.8, 0, 0]].map((r) => r.map((x) => expect.closeTo(x, 5))));
   });
   it('a body is coiled as long as its blow is on the way', () => {
-    const { foe } = two(WHO.lin, WHO.zhou, 400), b = new Bodies(); b.due[0] = 0.42; for (let i = 0; i < 20; i++) b.step(foe, 0, 1 / 60); expect(b.sy).toBeLessThan(0.9);
+    const { foe } = two(WHO.lin, WHO.zhou, 400), b = new Bodies(); b.await(0, 0.42); for (let i = 0; i < 20; i++) b.step(foe, 0, 1 / 60); expect(b.sy).toBeLessThan(0.9);
     b.strike(0, 0, true, 1.5); b.step(foe, 0, 1 / 60); expect(b.ox).toBeGreaterThan(4);
   });
 });

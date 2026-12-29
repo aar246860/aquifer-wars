@@ -17,6 +17,8 @@ const HOLD = 2.2;
 
 /** Seconds from standing to full speed, and from full speed to standing; share of the speed that the first step has at once. */
 const LEGS = { start: 0.075, stop: 0.065, first: 0.3 } as const;
+/** Whoever carries armour needs longer for both. */
+const HEFT = ROSTER.map((h) => (h.role === 'vanguard' ? 1.2 : 1));
 /** Seconds of a plain attack: before the blow, with it, after it. The last part is given up for a step. */
 export const BLOW = { near: 0.13, far: 0.12, act: 0.034, after: 0.15 } as const;
 /** The same after a skill has gone off, by slot; what needs no preparation is over at once. */
@@ -481,12 +483,12 @@ export class World {
     if (!this.feel.legs) { u.gx = tx; u.gy = ty; } else {
       if (go && u.gx * u.gx + u.gy * u.gy < (full * 0.12) ** 2) { u.gx = tx * LEGS.first; u.gy = ty * LEGS.first; }
       // Against the way it is going it brakes and starts at once.
-      const back = u.gx * tx + u.gy * ty < 0 ? 2 : 1, most = ((full * STEP) / (go ? LEGS.start : LEGS.stop)) * back, dx = tx - u.gx, dy = ty - u.gy, d = len(dx, dy), q = d > most ? most / d : 1;
+      const back = u.gx * tx + u.gy * ty < 0 ? 2 : 1, most = ((full * STEP) / ((go ? LEGS.start : LEGS.stop) * HEFT[u.who])) * back, dx = tx - u.gx, dy = ty - u.gy, d = len(dx, dy), q = d > most ? most / d : 1;
       u.gx += dx * q; u.gy += dy * q;
     }
     if (u.gx === 0 && u.gy === 0) return;
     u.x += u.gx * STEP; u.y += u.gy * STEP; u.stride += len(u.gx, u.gy) * STEP; this.keep(u);
-    if (go && u.swing <= 0 && u.slot < 0 && u.act <= 0) u.face = turnTo(u.face, Math.atan2(u.my, u.mx), 19 * STEP);
+    if (go && u.swing <= 0 && u.slot < 0 && u.act <= 0) u.face = turnTo(u.face, Math.atan2(u.my, u.mx), 42 * STEP);
   }
 
   private walk(u: Unit, mx: number, my: number, k: number): void {

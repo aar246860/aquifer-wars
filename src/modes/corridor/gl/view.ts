@@ -19,6 +19,8 @@ const TAU = Math.PI * 2, TURNS = 16, FRAMES = { idle: 1, walk: 6, strike: 3, cas
 /** Frames of a body in one row of numbers: idle, walk, strike, cast. */
 const AT = { idle: 0, walk: 1, strike: 7, cast: 10 } as const;
 const NUMBERS = 44;
+/** Px of the way for each of the six pictures of walking; three of them are one step. */
+const PACE = 6.6;
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 
@@ -127,7 +129,7 @@ export class View {
     eye.goal[0] = goal; eye.goal[1] = ty; eye.run(0, 2, dt); this.x = eye.y[0]; this.y = eye.y[1];
     trauma.step(dt, this.calm || !FEEL.shake ? 0 : FEEL.trauma); const ox = trauma.x, oy = trauma.y;
     // It comes within three pictures, stays while the blow lasts, and goes slowly.
-    this.duskT += dt; this.duskWait -= dt; stage.dusk[3] = this.duskMuch * (this.duskT < this.duskFor ? Math.min(1, this.duskT / 0.033) : Math.max(0, 1 - (this.duskT - this.duskFor) / 0.25));
+    this.duskT += dt; this.duskWait -= dt; stage.dusk[3] = this.duskMuch * (this.duskT < this.duskFor ? Math.min(1, this.duskT / 0.066) : Math.max(0, 1 - (this.duskT - this.duskFor) / 0.25));
     const v = stage.view; v[2] = this.w; v[3] = this.h; v[0] = Math.max(0, Math.min(W - this.w, this.x + ox - this.w / 2)); v[1] = Math.max(0, Math.min(H - this.h, this.y + oy - this.h / 2));
     const wave = stage.wave;
     if (this.waveT >= 0) { this.waveT += dt; const r = 26 + this.waveT * this.waveV; wave[0] = this.waveX; wave[1] = this.waveY; wave[2] = r; wave[3] = Math.max(0, 1 - this.waveT / 0.75) * this.waveOn; if (this.waveT > 0.75) this.waveT = -1; } else wave[3] = 0;
@@ -172,7 +174,9 @@ export class View {
     // A trap is only shown to those who set it.
     if (!z.open && !ally && (z.first - z.delay > 0.45 || z.fired)) return;
     // What goes off around a hero was announced while it was prepared; the filling goes on from there.
-    if (z.delay > 0) { const s = z.fx.skill >= 0 ? ROSTER[z.fx.skill >> 2].skills[z.fx.skill & 3] : null, before = s && z.fx.skill >= 0 && this.around(s) ? s.wind : 0; if (z.first > 0.025) this.warn(z.form, z.x, z.y, z.r, z.r2, z.turn, (before + z.first - z.delay) / (before + z.first), ally, mine, hue); return; }
+    if (z.delay > 0) { const s = z.fx.skill >= 0 ? ROSTER[z.fx.skill >> 2].skills[z.fx.skill & 3] : null, before = s && z.fx.skill >= 0 && this.around(s) ? s.wind : 0; if (z.first > 0.025) this.warn(z.form, z.x, z.y, z.r, z.r2, z.turn, (before + z.first - z.delay) / (before + z.first), ally, mine, hue);
+      // Just before a great skill lands everything around it goes dark.
+      if (z.delay < 0.17 && z.fx.damage > 0 && z.fx.skill >= 0 && z.fx.skill % 4 === 3) this.darken(z.x, z.y, Math.max(90, z.r * 0.9), z.delay + 0.15, mine); return; }
     if (z.life <= 0 || (z.whole < 0.4 && z.trait === TRAIT.none)) return;
     const fade = Math.min(1, z.life * 3) * (mine ? 0.4 : ally ? 0.5 : 0.85), hr = HUES[hue * 3], hg = HUES[hue * 3 + 1], hb = HUES[hue * 3 + 2];
     if (z.trait === TRAIT.wall) {
@@ -197,8 +201,8 @@ export class View {
     this.fallen[u.id] = u.live ? 0 : this.fallen[u.id] + dt;
     if (!u.live) return;
     const o = (u.team * 2 + (core ? 1 : 0)) * 16, frames = core ? (u.team === 0 ? 8 : 5) : 10, f = Math.floor(this.time * 9 + u.id * 3) % frames, edge = ally ? -2.3 : -6.35, flash = u.flash * 0.12, shut = !w.open(u);
-    stage.sprite(this.stones[o], u.x, u.y, u.y + u.r * 0.35, flash, shut ? 0.35 : 1.1, 0, 1, edge); stage.sprite(this.stones[o + 1 + f], u.x, u.y, u.y + u.r * 0.35 + 0.1, flash, shut ? 0.35 : u.lock >= 0 ? 1.3 : 0.8, 0, 1, 0);
-    const hue = u.team === 0 ? HUE.analyticals : HUE.numerics; stage.light(u.x, u.y, 44, 150, HUES[hue * 3] * 0.42, HUES[hue * 3 + 1] * 0.42, HUES[hue * 3 + 2] * 0.42);
+    stage.sprite(this.stones[o], u.x, u.y, u.y + u.r * 0.35, flash, shut ? 0.35 : 0.8, 0, 1, edge); stage.sprite(this.stones[o + 1 + f], u.x, u.y, u.y + u.r * 0.35 + 0.1, flash, shut ? 0.35 : u.lock >= 0 ? 1.2 : 0.6, 0, 1, 0);
+    const hue = u.team === 0 ? HUE.analyticals : HUE.numerics; stage.light(u.x, u.y, 44, 150, HUES[hue * 3] * 0.32, HUES[hue * 3 + 1] * 0.32, HUES[hue * 3 + 2] * 0.32);
     // Where its reach begins, as soon as the player comes near an enemy one.
     const me = w.units[this.me], d = len(me.x - u.x, me.y - u.y);
     if (!ally && me.live && d < u.reach + 120) { const near = Math.min(1, (u.reach + 120 - d) / 90), hot = u.lock === this.me ? 1 : 0.45; stage.mark(MARK.ring, FORM.circle, u.x, u.y, u.reach, 0, 0, 1, 1, 0.16, 0.08, near, 0, hot); }
@@ -237,14 +241,15 @@ export class View {
     const seen = ally || w.shown(u, me.team), want = u.away > 0 ? (ally ? 0.24 : 0) : !seen ? 0 : u.veil > 0 ? (ally ? 0.42 : 0.7) : 1; this.shown[u.id] += (want - this.shown[u.id]) * Math.min(1, dt * 14);
     b0.step(u, u.id, dt); const here = this.shown[u.id]; this.legs(u, x, y, hue, here); if (here < 0.04) return;
     let frame: number = AT.idle; const t = turn(u.face);
-    if (u.pose === POSE.walk || (u.pose === POSE.idle && u.push > 0 && u.dash)) frame = AT.walk + (Math.floor(u.stride / 10.5) % 6);
+    if (u.pose === POSE.walk || (u.pose === POSE.idle && u.push > 0 && u.dash)) frame = AT.walk + (Math.floor(u.stride / PACE) % 6);
     else if (u.pose === POSE.strike) frame = AT.strike + (u.swing > 0 ? 0 : u.poseT < 0.1 ? 1 : 2);
     else if (u.pose === POSE.cast) frame = AT.cast + (u.slot >= 0 ? 0 : 1);
     if (u.hold <= 0) this.late[u.id] = Math.max(0, this.late[u.id] - dt);
-    if (this.late[u.id] > 0) frame = this.lateIs[u.id]; else if (b0.due[u.id] > 0) frame = AT.cast;
+    if (this.late[u.id] > 0) frame = this.lateIs[u.id]; else if (u.dash && u.push > 0 && (u.who === WHO.zhou || u.who === WHO.null)) frame = AT.strike; else if (b0.due[u.id] > 0) frame = b0.near(u.id) < 0.4 ? AT.cast : AT.strike;
     if (u.slot >= 0) { const s = ROSTER[u.who].skills[u.slot]; if (s.wind > 0.05 && this.around(s)) this.warn(s.aim === 'cone' ? FORM.cone : FORM.circle, x, y, s.aim === 'cone' ? s.range : sizeOf(u, u.slot), s.aim === 'cone' ? s.size : 0, u.face, (s.wind - u.wind) / (s.wind + s.delay), ally, own, hue); }
     const high = u.air > 0 ? Math.sin(Math.min(1, u.air / 0.7) * Math.PI) * 34 : u.dash && (u.who === WHO.pinn || u.who === WHO.lurker) ? 22 : 0;
-    const charge = u.slot >= 0 ? 1 + 1.4 * (1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind)) : 1, edge = ally ? (own ? -2.92 : -2.62) : -6.72, cut = this.cuts[o + frame * TURNS + t], { sx, sy, lx, ly } = b0, bx = x + b0.ox, by = y + b0.oy;
+    const charge = u.slot >= 0 ? 1 + 1.4 * (1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind)) : 1, edge = ally ? (own ? -2.92 : -2.62) : -6.72, cut = this.cuts[o + frame * TURNS + t], { sx, sy, lx, ly } = b0, bx = x + b0.ox, by = y + b0.oy - (frame >= AT.walk && frame < AT.strike && u.push <= 0 ? Math.abs(Math.sin((u.stride / (PACE * 3)) * Math.PI)) * 2.2 : 0);
+    if (u.slot >= 0) this.taking(u, x, y, hue, here);
     if (u.dash && u.push > 0) for (let i = 1; i < 3; i++) stage.sprite(cut, x - u.vx * i * 0.026, y - u.vy * i * 0.026, y - i, 0, 1, high, 0.3 - i * 0.09, 0, 1, hue / 2, sx, sy, lx, ly);
     stage.sprite(cut, bx, by, y, b0.flash, 1.15 * charge, high, here, edge, 0, 0, sx, sy, lx, ly);
     const r = HUES[(ally ? HUE.ally : HUE.foe) * 3], g = HUES[(ally ? HUE.ally : HUE.foe) * 3 + 1], b = HUES[(ally ? HUE.ally : HUE.foe) * 3 + 2];
@@ -265,9 +270,17 @@ export class View {
     this.bar(x, y - 58 - high * LIFT - this.raise[u.id], own ? 34 : 30, own ? 5 : 4.2, u, ally, here, true);
   }
 
+  /** A shot that takes long to prepare gathers at the hand, and its line grows and narrows until it goes off. */
+  private taking(u: Unit, x: number, y: number, hue: number, here: number): void {
+    const s = ROSTER[u.who].skills[u.slot]; if (s.speed <= 0 || s.wind < 0.2) return;
+    const { stage } = this, q = 1 - u.wind / s.wind, c = Math.cos(u.face), z = Math.sin(u.face), h = hue * 3, far = 20 + 65 * q, size = 3 + 8 * q, lit = (0.25 + 0.75 * q) * here;
+    stage.puff(x + c * (16 + far), y - 12 + z * (16 + far), c * far, z * far, 5.5 - 4.2 * q, P.beam, 0, 0, HUES[h] * lit, HUES[h + 1] * lit, HUES[h + 2] * lit, 0.7 * lit);
+    stage.puff(x + c * 18, y - 12 + z * 18, size, 0, size, P.flash, 0, 0, HUES[h + 3] * lit, HUES[h + 4] * lit, HUES[h + 5] * lit, lit);
+  }
+
   /** What the feet and a leap leave behind: a little dust with every step, more where it starts and stops, drops where the ground is wet. */
   private legs(u: Unit, x: number, y: number, hue: number, here: number): void {
-    const { sparks, ribbons } = this, i = u.id, v = u.push > 0 ? 0 : len(u.gx, u.gy), was = this.gait[i], step = Math.floor(u.stride / 31.5); this.gait[i] += (v - was) * Math.min(1, this.dt * 22);
+    const { sparks, ribbons } = this, i = u.id, v = u.push > 0 ? 0 : len(u.gx, u.gy), was = this.gait[i], step = Math.floor(u.stride / (PACE * 3)); this.gait[i] += (v - was) * Math.min(1, this.dt * 22);
     const leaping = u.dash && u.push > 0 && here > 0.3; if (leaping && this.wake[i] < 0) this.wake[i] = ribbons.begin(hue, 9, 0.2, 0.85); else if (!leaping && this.wake[i] >= 0) { ribbons.end(this.wake[i]); this.wake[i] = -1; }
     if (leaping) ribbons.push(this.wake[i], x, y - 12);
     const up = u.air > 0 || (u.push > 0 && u.dash) ? 1 : 0; if (this.aloft[i] && !up && here > 0.4) { this.bodies.land(i); for (let j = 0; j < 5; j++) { const a = rnd(0, TAU); sparks.dust(x, y + 2, 1, Math.cos(a) * 52, Math.sin(a) * 34, rnd(0.25, 0.4), 5, 26, 0.13, 0.4, 0.3); } } this.aloft[i] = up;
@@ -372,7 +385,7 @@ export class View {
     const { sparks, world: w, stage } = this, near = this.near(x, y);
     switch (kind) {
       case NEWS.hurt: {
-        const mine = c === this.me, me = b === this.me; if (b < HEROES || mine) this.say(b, x + (c >= 0 && x < w.units[c].x ? -26 : 26), y - 16, a, me ? 1 : mine ? 0 : 3);
+        const mine = c === this.me, me = b === this.me; if (b < HEROES || mine) this.say(b, x + (c >= 0 && x < w.units[c].x ? -26 : 26), y - 28, a, me ? 1 : mine ? 0 : 3);
         if (me && a > 40) this.trauma.add(Math.min(0.5, 0.16 + a / 500)); else if (mine && b < HEROES && d >= 0 && a > 25) this.trauma.add(0.2);
         if (b < HEROES && a >= 10) { const p = c >= 0 ? w.units[c] : null, q = p ? Math.atan2(y - p.y, x - p.x) : 0; const s = d >= 0 ? ROSTER[d >> 2].skills[d & 3] : null, flown = s ? s.speed > 0 : p !== null && p.shot > 0; this.bodies.struck(b, q, Math.min(1, a / 130), d >= 0 ? (d % 4 === 3 ? 3 : 2) : flown ? 0 : 1);
           // Several pieces of one skill are one hit to the eye.
@@ -391,7 +404,7 @@ export class View {
       }
       case NEWS.fire: {
         // The instant between preparing and doing: the body snaps, and what leaves the hand leaves it in one direction.
-        const u = w.units[a], hue = this.hues[u.id], s = ROSTER[u.who].skills[b], q = u.face, c0 = Math.cos(q), s0 = Math.sin(q), aimed = s.aim !== 'self' && s.wind > 0.02; if (s.delay > 0.05 && this.around(s)) { this.bodies.due[a] = s.delay + 0.05; break; } if (!aimed) { if (b < 3) sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.24, 16, 130, 0, 0, hue, 1, 0.9); break; }
+        const u = w.units[a], hue = this.hues[u.id], s = ROSTER[u.who].skills[b], q = u.face, c0 = Math.cos(q), s0 = Math.sin(q), aimed = s.aim !== 'self' && s.wind > 0.02; if (s.delay > 0.05 && this.around(s)) { this.bodies.await(a, s.delay + 0.05); break; } if (!aimed) { if (b < 3) sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.24, 16, 130, 0, 0, hue, 1, 0.9); break; }
         this.bodies.strike(a, q, s.aim === 'cone' || s.aim === 'dash' || u.shot <= 0, b === 3 ? 1.5 : 1.1); if (a === this.me) this.trauma.add(b === 3 ? 0.3 : 0.1);
         for (let i = 0; i < 7; i++) { const t = q + rnd(-0.28, 0.28), v = rnd(240, 460); sparks.add(P.streak, x + c0 * 18, y + s0 * 18, 14, Math.cos(t) * v, Math.sin(t) * v, rnd(0, 30), rnd(0.08, 0.16), 1.4, 0, 0, 0, hue + (i & 1), 1.8, 1); }
         sparks.add(P.streak, x + c0 * 24, y + s0 * 24, 14, c0 * 0.01, s0 * 0.01, 0, 0.06, 4, 0, 26, 0, hue + 1, 2.2, 1); break;

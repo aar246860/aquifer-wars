@@ -21,7 +21,7 @@ void blade() {
   float body = f.y > 9.5 ? sqrt(max(0., 1. - pow(abs(along * 2. - 1.), 2.))) : pow(along, .7) * smoothstep(1., .93, along), in_ = .97 - .40 * body, a = smoothstep(in_ - px, .95, r) * smoothstep(.985, .985 - px * 1.5, r) * body, edge = smoothstep(.86, .93, r) * smoothstep(.985, .985 - px * 1.5, r) * body;
   vec3 c = (k.rgb * a * a * .8 + mix(k.rgb, vec3(1.), .8) * edge * 1.1) * (f.y > 9.5 ? 1. : 1. - f.z * f.z) * k.a; o = vec4(c, a * .25 * k.a); glow = vec4(c * .7, 0.);
 }
-void main() { if (f.y > 8.5) blade(); else paint(); float much = (f.y > .5 && f.y < 2.5) || f.y > 5.5 ? .74 : f.y < 3.5 ? .68 : 0., s = 1. - much * smoothstep(.03, .12, texelFetch(M, ivec2(gl_FragCoord.xy), 0).b); o *= s; glow *= s; }`;
+void main() { if (f.y > 8.5) blade(); else paint(); float much = (f.y > .5 && f.y < 2.5) || f.y > 5.5 ? .78 : f.y < 3.5 ? .76 : 0., s = 1. - much * smoothstep(.03, .12, texelFetch(M, ivec2(gl_FragCoord.xy), 0).b); o *= s; glow *= s; }`;
 
 /** Marks on the ground: warnings before a blow, fields that last, the aim of the player, rings under heroes. Written into colour and glow of the ground before anything stands on it. */
 export const MARK = { warn: 0, field: 1, aim: 2, ring: 3, spring: 4, wall: 5, sign: 6, wedge: 7, cut: 8 } as const;
@@ -44,7 +44,7 @@ void main() {
   if (kind == 0) {
     // It fills from where it begins; full means now. Stripes run through the side that is not yours.
     float full = smoothstep(px * 1.5 / max(r, 1.), -px * 1.5 / max(r, 1.), go - h.z), front = smoothstep(.06, 0., abs(go - h.z)) * step(.02, h.z), hatch = m.x * smoothstep(.36, .5, abs(fract((w.x + w.y) / 17. - time * .7) - .5)), soft = smoothstep(26., 0., d);
-    float mine = m.x < -.5 ? .45 : 1.; light = rim * mine + front * .55 * mine + full * mix(.13, .17, max(m.x, 0.)) + max(hatch, 0.) * .15 + soft * .16 + .05; dark = .34 + .3 * rim;
+    float mine = m.x < -.5 ? .45 : 1.; if (form == 1 && m.x < .5) rim = smoothstep(2.6 + px, 2.6 - px, r - l); light = rim * mine + front * .55 * mine + full * mix(.13, .17, max(m.x, 0.)) + max(hatch, 0.) * .15 + soft * .16 + .05; dark = .34 + .3 * rim;
   } else if (kind == 1) {
     float wave = .5 + .5 * sin(l * .16 - time * 4. + noise(w * .04) * 3.), cloud = noise(w * .035 + time * .25);
     light = (m.x > 1.5 ? 0. : rim) * (.5 + .3 * sin(time * 5.)) + smoothstep(20., 0., d) * .16 + .07 * wave + .06 * cloud; dark = .2;
@@ -62,7 +62,7 @@ void main() {
     if (way == 0) { float u = -log(max(s, .02)) / .42, line = smoothstep(.10 + px / r * 3., .03, abs(fract(u + .5) - .5)) * exp(-u * .42), tick = step(.55, fract(at * 48.)) * smoothstep(.10, .02, abs(s - .86)); light = line * 1.3 + tick * .7; dark = .42 * gone; }
     else if (way == 1) { vec2 c = plate(w / 23. + seed); float out_ = .70 + .30 * c.y; if (s > out_) discard; float crack = smoothstep(.13, .02, c.x), late = smoothstep(.25, .95, s); light = crack * mix(.4, 1.25, late) * (.4 + .6 * c.y) + smoothstep(.12, 0., out_ - s) * .55 * late; dark = mix(.88, .72, crack) * gone; }
     else if (way == 2) { float c = cos(m.z), z = sin(m.z); vec2 v = vec2(c * p.x + z * p.y, -z * p.x + c * p.y); float tall = max(9., r * .15), row = floor(v.y / tall), run = v.x / r - mix(-1.3, 1.3, min(1., q * 1.9 + hash(vec2(row, seed)) * .35)), line = smoothstep(1.4 + px, .6, abs(fract(v.y / tall) * tall)) , lead = smoothstep(.10, 0., abs(run)); light = (line * .75 + .10 * step(.5, fract(v.x / 9.))) * step(run, 0.) + lead * 1.3; dark = .5 * gone * step(run, 0.); }
-    else { float n = 7., cell = floor(at * n + seed * n), bend = (noise(vec2(l * .07, cell * 9.)) - .5) * .5, off = abs(fract(at * n + seed * n) - .5 - bend) * 6.28318 / n * l, thick = 5.5 * (1. - s) + 1.2, rift = smoothstep(thick + px, thick - px, off), lip = smoothstep(2.6 + px, .6, abs(off - thick)); light = lip * 1.2 + rift * .35 + smoothstep(.16, 0., s) * .8; dark = max(rift * .92, .25) * gone; if (light + rift < .02) discard; }
+    else { float n = 7., cell = floor(at * n + seed * n), bend = (noise(vec2(l * .07, cell * 9.)) - .5) * .5, off = abs(fract(at * n + seed * n) - .5 - bend) * 6.28318 / n * l, thick = 5.5 * (1. - s) + 1.2, rift = smoothstep(thick + px, thick - px, off), lip = smoothstep(2.6 + px, .6, abs(off - thick)); light = lip * .8 + rift * .22 + smoothstep(.16, 0., s) * .4; dark = max(rift * .92, .25) * gone; if (light + rift < .02) discard; }
     // The middle, where the heroes stand, goes dark first; the border tells how far it reached.
     light *= gone * mix(max(0., 1. - q * 3.2), 1., smoothstep(.45, .85, s));
   } else if (kind == 7) {
