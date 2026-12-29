@@ -2,7 +2,7 @@
 // node scripts/corridor/speed.mjs [w>x<h] [slowdown of the processor] [picks] [scale of the display]
 import { chromium } from 'playwright';
 import { writeFileSync } from 'node:fs';
-const [size = '1440x900', slow = '1', picks = '', dpr = '1'] = process.argv.slice(2), [width, height] = size.split('x').map(Number);
+const [size = '1440x900', slow = '1', picks = 'eos,zhou,mesh,null,pinn,mist', dpr = '1'] = process.argv.slice(2), [width, height] = size.split('x').map(Number);
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] }), page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(dpr) }), cdp = await page.context().newCDPSession(page);
 page.on('pageerror', (e) => console.log('page error', e.message));
 await page.goto(`http://localhost:${process.env.AW_PORT ?? 5207}/?corridor&debug&unlock${picks ? `&picks=${picks}` : ''}`);

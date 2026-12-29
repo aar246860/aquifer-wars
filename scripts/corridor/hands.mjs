@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.on('pageerror', (e) => console.log('page error', e.message));
-await page.goto(`http://localhost:${process.env.AW_PORT ?? 5207}/?corridor&debug`); await page.waitForFunction(() => window.__CORRIDOR__?.frames > 3, null, { timeout: 60000 });
+await page.goto(`http://localhost:${process.env.AW_PORT ?? 5207}/?corridor&debug&picks=eos,zhou,mesh,null,pinn,mist`); await page.waitForFunction(() => window.__CORRIDOR__?.frames > 3, null, { timeout: 60000 });
 const say = (name, v) => console.log(name, JSON.stringify(v)), shot = (n) => page.screenshot({ path: `artifacts/corridor/hands-${n}.png` });
 const me = () => page.evaluate(() => { const m = window.__CORRIDOR__, u = m.world.units[m.me]; return { t: +m.world.t.toFixed(2), x: Math.round(u.x), y: Math.round(u.y), hp: Math.round(u.hp), cd: [...u.cd].map((v) => +v.toFixed(1)), slot: u.slot }; });
 const a = await me(); await page.keyboard.down('d'); await page.waitForTimeout(1000); const b = await me(); await page.keyboard.up('d'); await page.waitForTimeout(200); const c = await me();
