@@ -17,6 +17,8 @@ export interface Ground {
   grip(x: number, y: number): Grip;
   /** Too close to a button or to the edge of the glass to mean the ground: such a finger may move the picture, and nothing else. */
   blind(x: number, y: number): boolean;
+  /** A tap that was not counted: the player should see that. */
+  missed(x: number, y: number): void;
   /** The first finger is down: whatever still glides stands still. */
   still(): void;
   tap(x: number, y: number, twice: boolean): void;
@@ -105,7 +107,7 @@ export class Gestures {
     this.state = 'idle';
     switch (state) {
       case 'pressed': {
-        if (this.from.blind || now - this.from.at > REST) break;
+        if (this.from.blind || now - this.from.at > REST) { this.ground.missed(x, y); break; }
         const twice = now - this.lastTap.at < TWICE && Math.hypot(x - this.lastTap.x, y - this.lastTap.y) < TWICE_NEAR;
         this.lastTap = { x, y, at: twice ? -Infinity : now };
         this.ground.tap(this.from.x, this.from.y, twice);

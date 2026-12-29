@@ -279,8 +279,11 @@ export class Game {
   private siteButtons: HTMLElement | null = null;
   private siteAbove = false;
   private siteOff = false;
+  private miss = { x: 0, y: 0, at: -1e9 };
   /** The enemy that an armed skill keeps to, until the player moves the marker. */
   private follow = 0;
+  /** The marker has come where it is with an enemy, not by the player's hand. */
+  private led = false;
   /** What was chosen and armed when the finger came down: a tap that ends in another state was meant for the old one. */
   private meantFor: { mode: CursorMode; turn: number } | null = null;
   private turn = 0;
@@ -805,6 +808,7 @@ export class Game {
       this.renderer.render(this.g, this.seen, this.view(), this.fx, this.phase === 'playing' ? Math.min(1, this.acc / DT) : 1, fxDt);
       if (!this.curtain) this.drawMark(this.g, now);
       if (this.waiting.length > 0) this.drawWaiting(this.g);
+      if (this.touch) this.drawMissed(this.g, now);
       if (this.siteButtons) this.placeButtons(this.siteButtons);
       if (this.phase === 'playing' && this.campaign?.director) drawMarks(this.g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
     }
@@ -897,6 +901,19 @@ export class Game {
   }
 
   /** Four corners around that place. */
+  /** A small cross that fades: this tap was not counted. */
+  private drawMissed(g: CanvasRenderingContext2D, now: number): void {
+    const left = 1 - (now - this.miss.at) / 450, r = 7;
+    if (left <= 0) return;
+    const p = new Path2D(), { camX, camY, scale } = this.view(), s = scale / this.camera.zoom;
+    p.moveTo(-r, -r); p.lineTo(r, r); p.moveTo(r, -r); p.lineTo(-r, r);
+    g.save();
+    g.globalAlpha = left;
+    g.setTransform(s, 0, 0, s, (this.miss.x - camX) * scale, (this.miss.y - camY) * scale);
+    cased(g, p, '#E6EEF2', 2.5, 1);
+    g.restore();
+  }
+
   private drawMark(g: CanvasRenderingContext2D, now: number): void {
     const m = this.mark;
     if (!m) return;
@@ -1607,21 +1624,32 @@ export class Game {
 
   /** For a skill the closest enemy in the picture that its bearer reaches, or the middle. */
   private targetFor(mode: 'cast' | 'skill'): { x: number; y: number } {
-    const { left, top, w, h } = this.camera, able = mode === 'skill' ? this.ownUnits().filter((u) => UNITS[u.type].skill) : [];
+    const { left, top, w, h } = this.camera, inner = Math.min(w, h) * 0.12, able = mode === 'skill' ? this.ownUnits().filter((u) => UNITS[u.type].skill) : [];
     let best: Unit | null = null, bestD = Infinity;
     for (const u of this.sim.units.values()) {
       if (u.owner === ME || u.x < left || u.x > left + w || u.y < top || u.y > top + h || !this.seen.canSee(ME, u)) continue;
-      for (const a of able) { const d = Math.hypot(u.x - a.x, u.y - a.y); if (d < bestD && d <= UNITS[a.type].skill!.range * TILE) { best = u; bestD = d; } }
+      for (const a of able) { const way = Math.hypot(u.x - a.x, u.y - a.y), rim = Math.min(u.x - left, left + w - u.x, u.y - top, top + h - u.y) < inner, d = way + (rim ? 1e4 : 0); if (d < bestD && way <= UNITS[a.type].skill!.range * TILE) { best = u; bestD = d; } }
     }
     this.follow = best?.id ?? 0;
+    this.led = !!best;
     return best ? { x: best.x, y: best.y } : this.middle();
   }
 
   /** Every picture: the marker goes with the enemy it is on, and nothing stays armed for units that are gone. */
   private keepAim(): void {
     if (this.follow) {
-      const e = this.sim.units.get(this.follow);
-      if (!e || !this.at || this.mode.m !== 'skill' || !this.seen.canSee(ME, e)) this.follow = 0; else this.at = { x: e.x, y: e.y };
+      let e = this.sim.units.get(this.follow);
+      if (!this.at || this.mode.m !== 'skill') this.follow = 0;
+      else {
+        // It has fallen or gone out of sight: on to the closest one beside it, or the marker stays where it is.
+        if (!e || !this.seen.canSee(ME, e)) {
+          let near = 4 * TILE;
+          e = undefined;
+          for (const u of this.sim.units.values()) { const d = Math.hypot(u.x - this.at.x, u.y - this.at.y); if (u.owner !== ME && d < near && this.seen.canSee(ME, u)) { e = u; near = d; } }
+          this.follow = e?.id ?? 0;
+        }
+        if (e) this.at = { x: e.x, y: e.y };
+      }
     }
     if (!this.touch || this.phase !== 'playing' || this.canDo()) return;
     this.mode = { m: 'none' }; this.at = null; this.buildPage = false;
@@ -1683,7 +1711,8 @@ export class Game {
     if (!this.sited || !(room instanceof HTMLElement) || !this.canvas) return;
     const f = this.canvas.getBoundingClientRect(), r = room.getBoundingClientRect(), b = this.siteBox(), w = e.offsetWidth, h = e.offsetHeight, ox = f.left - r.left, oy = f.top - r.top;
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-    const off = !this.everywhere && (cx < 8 || cx > f.width - 8 || cy < 8 || cy > f.height - 8);
+    // An enemy that the marker keeps to may step over the edge of the picture before the thumb is down.
+    const m = this.led ? -120 : 8, off = !this.everywhere && (cx < m || cx > f.width - m || cy < m || cy > f.height - m);
     if (off !== this.siteOff) { this.siteOff = off; this.publish(); }
     // Aims move and are wide: their buttons stand still at the lower edge, where they hide the least and the thumb finds them.
     const docked = this.mode.m !== 'build';
@@ -1804,6 +1833,7 @@ export class Game {
       if (this.everywhere) return;
       const foe = this.mode.m === 'skill' ? this.pick(x, y, FINGER / this.camera.zoom, (u) => u.owner !== ME) : null;
       this.follow = foe?.kind === 'unit' ? foe.id : 0;
+      this.led = this.follow > 0;
       this.at = foe?.kind === 'unit' ? { x: foe.x, y: foe.y } : { x, y };
       this.publish();
       return;
@@ -1823,6 +1853,7 @@ export class Game {
       return this.mode.m === 'none' && this.lasso !== 'off' ? 'box' : 'ground';
     },
     blind: (x, y) => !this.held && this.blind(x, y),
+    missed: (sx, sy) => { if (this.phase === 'playing' && !this.held && (this.sited || this.selection.size > 0)) this.miss = { ...this.camera.toWorld(sx, sy), at: performance.now() }; },
     still: () => { this.camera.hold(); this.meantFor = { mode: this.mode, turn: this.turn }; },
     tap: (x, y, twice) => this.tap(x, y, twice),
     hold: (sx, sy) => {
@@ -1854,7 +1885,7 @@ export class Game {
     carry: (dx, dy, _x, _y, done) => {
       const { zoom } = this.camera;
       this.carrying = !done;
-      this.follow = 0;
+      this.follow = 0; this.led = false;
       if (this.at) this.at = { x: Math.max(0, Math.min(WORLD_W, this.at.x + dx / zoom)), y: Math.max(0, Math.min(WORLD_H, this.at.y + dy / zoom)) };
       if (done) this.publish();
     },
@@ -1978,7 +2009,7 @@ export class Game {
       this.issue({ c: 'move', player: ME, units, x, y, queued });
       return;
     }
-    if (this.sited && this.mode.m !== 'build') { this.follow = 0; if (!this.everywhere) this.at = { x, y }; }
+    if (this.sited && this.mode.m !== 'build') { this.follow = 0; this.led = false; if (!this.everywhere) this.at = { x, y }; }
     else if (first && (this.mode.m === 'amove' || this.mode.m === 'move' || this.mode.m === 'patrol' || this.mode.m === 'ultimate')) { this.aimedOrder(x, y, queued); return; }
     this.centerOn(x, y);
   }

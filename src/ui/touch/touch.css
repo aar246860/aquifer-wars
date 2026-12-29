@@ -284,3 +284,5 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
   .versus { bottom: env(safe-area-inset-bottom); }
 }
 .shell[data-layout=tablet] .messages { bottom: 56px; }
+/* The buttons of an aim stand at the lower edge: what is said goes above them. */
+.shell[data-layout=tablet] .messages:has(~ * .t-site), .shell[data-layout=tablet] :has(.t-site) > .messages { bottom: 112px; }

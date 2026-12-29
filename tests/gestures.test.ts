@@ -7,7 +7,7 @@ import { Gestures, HOLD, REST, SLOP, TWICE, type Grip, type Ground } from '../sr
 /** Writes down what the ground is told. */
 function hand(grip: Grip = 'ground', asks = false): { g: Gestures; said: string[]; only: (k: string) => string[] } {
   const said: string[] = [], n = Math.round, tell = (k: string) => (...a: unknown[]): void => { said.push([k, ...a.map((v) => (typeof v === 'number' ? n(v * 100) / 100 : v))].join(' ')); };
-  const ground: Ground = { grip: () => grip, blind: (x) => x < 5, still: tell('still'), tap: tell('tap'), hold: (x, y) => { tell('hold')(x, y); return asks; }, unhold: tell('unhold'), pan: tell('pan'), fling: tell('fling'), pinch: tell('pinch'), box: tell('box'), carry: tell('carry'), drop: tell('drop') };
+  const ground: Ground = { grip: () => grip, blind: (x) => x < 5, still: tell('still'), missed: () => undefined, tap: tell('tap'), hold: (x, y) => { tell('hold')(x, y); return asks; }, unhold: tell('unhold'), pan: tell('pan'), fling: tell('fling'), pinch: tell('pinch'), box: tell('box'), carry: tell('carry'), drop: tell('drop') };
   return { g: new Gestures(ground), said, only: (k) => said.filter((s) => s.split(' ')[0] === k) };
 }
 
