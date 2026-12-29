@@ -291,6 +291,7 @@ html[lang=en] .cw-choose[data-way=lot] .cw-slot { flex-basis: auto; flex-shrink:
   .cw-choose .cw-tray { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--sp-8) var(--sp-12); padding: var(--sp-8) var(--sp-12); }
   .cw-slot { min-width: 0; }
   .cw-slot img { width: 40px; height: 43px; }
+  .cw .cw-choose[data-way=lot] .cw-slot { flex: 0 0 148px; }
   html[lang=en] .cw-choose[data-way=lot] .cw-slot { width: 148px; }
   .cw-slot b { font-size: 14px; }
   .cw-slot small { font-size: 12px; }
