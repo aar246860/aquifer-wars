@@ -22,6 +22,8 @@ export class Input {
   /** Skill that is being aimed with a key, and with a thumb. */
   private held = -1; private thumb = -1; private thumbX = 0; private thumbY = 0; private thumbFar = 0;
   onCard: (i: number) => void = () => undefined;
+  /** The space bar takes the card that is marked, if there is one. */
+  onSpace: () => void = () => undefined;
   onPause: () => void = () => undefined;
   onFirst: () => void = () => undefined;
   onRefused: () => void = () => undefined;
@@ -49,6 +51,7 @@ export class Input {
     if (e.repeat) return;
     this.onFirst(); this.down.add(e.code);
     if (e.code === 'Escape') { if (this.held >= 0) { this.held = -1; this.view.aim.slot = -1; } else this.onPause(); return; }
+    if (e.code === 'Space') { this.onSpace(); return; }
     if (/^Digit[123]$/.test(e.code)) { this.onCard(Number(e.code[5]) - 1); return; }
     const slot = this.slotOf(e.code); if (slot >= 0) this.press(slot);
   }
@@ -75,6 +78,8 @@ export class Input {
     if (cancel || !u.live) return; if (!this.world.ready(u, slot) && u.cd[slot] > 0.32) { this.onRefused(); return; }
     this.world.ask(u, slot, x, y);
   }
+  /** A finger on an enemy: strike that one first. */
+  tap(clientX: number, clientY: number): void { const r = this.field.getBoundingClientRect(), p = this.nearest(this.view.worldX((clientX - r.left) / r.width), this.view.worldY((clientY - r.top) / r.height), 150); if (p >= 0) this.world.units[this.me].want = p; }
   private aimThumb(): void {
     const u = this.world.units[this.me], s = ROSTER[u.who].skills[this.thumb], { aim } = this.view; aim.slot = this.thumb;
     if (this.thumbFar < 14) {

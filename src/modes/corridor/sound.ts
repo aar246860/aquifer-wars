@@ -110,6 +110,9 @@ export class Sound {
   setVolume(v: number): void { this.volume = v; if (this.ctx) this.main.gain.setTargetAtTime(v * 0.62, this.ctx.currentTime, 0.02); }
   setMusic(on: boolean): void { this.music = on; if (this.ctx) this.tune.gain.setTargetAtTime(on ? 0.3 : 0, this.ctx.currentTime, 0.2); if (on) this.wake(); }
 
+  /** The match is over or left. */
+  hush(): void { this.song?.pause(); this.song = null; }
+
   async playTune(id: string): Promise<void> {
     if (!this.ctx) return;
     const load = Object.entries(TUNES).find(([p]) => p.endsWith(`/${id}.mp3`))?.[1]; if (!load) return;
