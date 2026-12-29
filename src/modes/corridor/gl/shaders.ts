@@ -1,12 +1,13 @@
+import { figured } from './figures';
 import { FINAL_FS, GROUND_FS, HEAD, NOISE, PUFF_FS, SPRITE_FS, SPRITE_VS } from '../../../render/stage2/shaders';
 
 /** The ground of the big maps; only the front that runs over it takes the colour of the hero it comes from. */
 export const TINTED_FS = GROUND_FS.replace('uniform vec4 wave;', 'uniform vec4 wave; uniform vec3 tint;').replace('vec3(.05, .95, .86) * smoothstep(3.4', 'tint * smoothstep(3.4').replace('vec3(.75, 1., .98) * smoothstep(7.6', 'mix(tint, vec3(1.), .45) * smoothstep(7.6').replace('vec3(1., .66, .12) * smoothstep(2.1', 'tint * .7 * smoothstep(2.1');
 
 /** Bodies that lean: every row of a sprite moves aside by its height above the feet. Their shadows stay where they are. */
-export const LEANING_VS = SPRITE_VS.replace('uniform vec4 view;', 'layout(location=5) in vec4 lean; uniform vec4 view;').replace('p = (p - view.xy)', 'p += lean.xy * max(0., lean.z - w.y) * (1. - onGround); p = (p - view.xy)');
+export const LEANING_VS = SPRITE_VS.replace('uniform vec4 view;', 'layout(location=5) in vec4 lean; uniform vec4 view;').replace('p = (p - view.xy)', 'p += lean.xy * max(0., lean.z - w.y) * (1. - onGround); p = (p - view.xy)').replace(/}\s*$/, ' if (onGround > .5 && how.x < -.5) gl_Position = vec4(2., 2., 2., 1.); }');
 /** A body that has been struck is a white silhouette for a moment, not only a brighter one. */
-export const STRUCK_FS = SPRITE_FS.replace('e * f.y + vec3(1., .97, .9) * f.x * .9', 'e * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.7');
+export const STRUCK_FS = figured(SPRITE_FS.replace('e * f.y + vec3(1., .97, .9) * f.x * .9', 'e * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.7'));
 /** Around the core of a great blow the picture grows dark and pale for a moment, so that the eye has one place to go. */
 export const DUSK_FS = FINAL_FS.replace('uniform vec2 world;', 'uniform vec2 world; uniform vec4 dusk;').replace('vec2 v = t - .5; o =', 'if (dusk.w > 0.) { float far = smoothstep(dusk.z * .8, dusk.z * 2.3, length(p - dusk.xy)); l = dot(c, vec3(.3, .59, .11)); c = mix(c, mix(vec3(l), c, .5) * vec3(.30, .33, .44), far * dusk.w); } vec2 v = t - .5; o =');
 
