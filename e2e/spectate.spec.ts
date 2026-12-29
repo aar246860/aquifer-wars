@@ -15,6 +15,10 @@ async function fits(page: Page, root: string): Promise<void> {
   expect(bad).toEqual([]);
 }
 
+/** The match of `watch` as it was played in Node, so that nothing here has to know who wins. */
+const recorded = () => readFileSync('balance/matches.jsonl', 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { map: string; seed: number; factions: string[]; winner: string; seconds: number }).find((r) => r.map === 'standard' && r.seed === 101 && r.factions.join() === 'analyticals,numerics')!;
+const victory = () => { const m = recorded(); return `陣營 ${'AB'[m.factions.indexOf(m.winner)]} 勝利`; };
+
 /** From the cover, by the switch, into a match that is watched. */
 async function watch(page: Page): Promise<void> {
   await open(page, 'debug&seed=101');
@@ -113,8 +117,8 @@ test('ends as in the 864 matches, names the sides, and can be watched again or c
   await page.evaluate(() => window.__AW__.fastForward(24 * 60 * 45));
   const result = page.getByTestId('result');
   // The record was played in Node: the same winner after the same time means that the browser calculates the same.
-  const m = readFileSync('balance/matches.jsonl', 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { map: string; seed: number; factions: string[]; winner: string; seconds: number }).find((r) => r.map === 'standard' && r.seed === 101 && r.factions.join() === 'analyticals,numerics')!;
-  await expect(result.locator('h1')).toHaveText(`陣營 ${'AB'[m.factions.indexOf(m.winner)]} 勝利`);
+  const m = recorded();
+  await expect(result.locator('h1')).toHaveText(victory());
   expect(await page.evaluate(() => Math.round(window.__AW__.sim.tick / 24))).toBe(m.seconds);
   await expect(result).not.toContainText(/我方|敵方|失守|戰敗/);
   await expect(result).toContainText('陣營 A・解析派');
@@ -192,7 +196,7 @@ test.describe('on a phone', () => {
     await fits(page, '.shell');
     await shot(page, 'watch-390x844');
     await page.evaluate(() => window.__AW__.fastForward(24 * 60 * 45));
-    await expect(page.getByTestId('result').locator('h1')).toHaveText('陣營 B 勝利');
+    await expect(page.getByTestId('result').locator('h1')).toHaveText(victory());
     await fits(page, '.ending');
     await shot(page, 'watch-result-390x844');
   });
