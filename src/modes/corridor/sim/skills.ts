@@ -157,7 +157,7 @@ export function passive(w: World, h: Unit): void {
       break;
     }
     case WHO.mesh:
-      h.a = Math.abs(h.x - h.px) + Math.abs(h.y - h.py) > 0.2 ? 0 : h.a + STEP; h.reach = ROSTER[h.who].reach * (h.a > 0.7 ? 1.2 : 1);
+      h.a = h.push > 0 || h.gx * h.gx + h.gy * h.gy > 100 ? 0 : h.a + STEP; h.reach = ROSTER[h.who].reach * (h.a > 0.7 ? 1.2 : 1);
       if (h.b > 0) { h.wait -= STEP * 0.75; if ((h.b -= STEP) <= 0) { h.b = 0; if (!card(h, 1)) h.c = 1.4; } } else if (h.c > 0) { h.c -= STEP; h.wait = Math.max(h.wait, 0.1); }
       break;
     case WHO.lurker:

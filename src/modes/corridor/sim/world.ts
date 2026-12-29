@@ -15,6 +15,17 @@ const FIERCE = 1.35;
 /** After being unable to act, the next such effect within this time is half as long. */
 const HOLD = 2.2;
 
+/** Seconds from standing to full speed, and from full speed to standing; share of the speed that the first step has at once. */
+const LEGS = { start: 0.075, stop: 0.065, first: 0.3 } as const;
+/** Seconds of a plain attack: before the blow, with it, after it. The last part is given up for a step. */
+export const BLOW = { near: 0.13, far: 0.12, act: 0.034, after: 0.15 } as const;
+/** The same after a skill has gone off, by slot; what needs no preparation is over at once. */
+const AFTER = [0.13, 0.12, 0.13, 0.24] as const;
+/** Frames of hitstop, least and most; after one, the same unit cannot be held again for so many seconds, or many small blows would nail it to the ground. */
+const STILL = { least: 2, most: 4, spare: 0.12 } as const;
+/** Seconds for which an order is kept that cannot be carried out yet. */
+export const KEEP = 0.32;
+
 /** Seconds a hero is gone. */
 export const absence = (level: number, t: number): number => Math.min(30, 3 + 0.9 * level + (t * t) / 9500);
 export const needs = (level: number): number => 34 + 21 * level;
@@ -32,6 +43,8 @@ export class World {
   readonly news = new News();
   /** Scratch for the cast at hand. */
   readonly fx = new Fx();
+  /** For trying things out by hand: legs with weight or without, most frames of hitstop. Computers and tests leave it alone. */
+  readonly feel = { legs: true, still: STILL.most as number };
   /** Side that has won, -1 while it goes on. */
   winner = -1;
   readonly score = new Int32Array(TEAMS);
@@ -156,7 +169,7 @@ export class World {
     return t;
   }
   /** Stops a skill that is still being prepared; it may be tried again soon, and costs nothing. */
-  private spoil(u: Unit): void { u.swing = 0; if (u.slot >= 0) { if (u.wind > 0.03) u.energy = Math.min(100, u.energy + ROSTER[u.who].skills[u.slot].cost); u.cd[u.slot] = Math.min(u.cd[u.slot], 2.5); u.slot = -1; } }
+  private spoil(u: Unit): void { u.swing = u.act = u.after = 0; if (u.slot >= 0) { if (u.wind > 0.03) u.energy = Math.min(100, u.energy + ROSTER[u.who].skills[u.slot].cost); u.cd[u.slot] = Math.min(u.cd[u.slot], 2.5); u.slot = -1; } }
   private halt(u: Unit): void { if (u.dash) { u.push = 0; u.dash = false; } }
 
   /** The Fx reaches a unit from (x, y); `k` is what is left of its strength; `way` lets pushes go along that angle. */
@@ -175,7 +188,8 @@ export class World {
     if (by && by.kind === KIND.hero && f.skill >= 0) sum *= reached(this, by, u, f);
     if (sum > 0) this.hurt(u, by, sum, f.skill);
     if (!u.live) return;
-    if (f.stop > 0) { u.hold = Math.max(u.hold, f.stop); if (by && by.kind === KIND.hero && f.stop > 0.05) by.hold = Math.max(by.hold, f.stop * 0.7); }
+    // Only the two whom it concerns stand still, and whoever strikes only when it does so by hand.
+    if (f.stop > 0) { this.still(u, f.stop); if (by && by.kind === KIND.hero && this.gap(by, u) < 96) this.still(by, f.stop); }
     if (u.firm > 0) return;
     if (f.slowT > 0) { if (f.slow >= u.slowBy || u.slow <= 0) u.slowBy = f.slow; u.slow = Math.max(u.slow, f.slowT); }
     if (f.root > 0) { u.root = Math.max(u.root, this.brunt(u, f.root)); this.halt(u); }
@@ -188,6 +202,13 @@ export class World {
       const far = f.push > 0 ? f.push : -Math.min(-f.push, Math.max(0, d - 8));
       if (Math.abs(far) > 4) { this.carry(u, a, far, Math.max(0.14, Math.min(0.34, Math.abs(far) / 520)), false); u.swing = 0; }
     }
+  }
+
+  private still(u: Unit, time: number): void {
+    if (u.spare > 0) return;
+    const n = Math.round((Math.max(STILL.least, Math.min(STILL.most, Math.round(time * 60))) * this.feel.still) / STILL.most); if (n <= 0) return;
+    // A little less than whole steps, so that it ends with the last of them.
+    u.hold = n * STEP - 0.001; u.spare = STILL.spare;
   }
 
   hurt(u: Unit, by: Unit | null, amount: number, skill: number): number {
@@ -290,8 +311,8 @@ export class World {
     if (h.who === WHO.null && slot === 1 && h.c > 0) return true;
     return h.cd[slot] <= 0 && h.energy >= ROSTER[h.who].skills[slot].cost;
   }
-  /** Asks for a skill. It waits a moment if the hero is still busy, so that nothing pressed is lost. */
-  ask(h: Unit, slot: number, x: number, y: number): void { h.next = slot; h.nx = x; h.ny = y; h.nextT = 0.32; }
+  /** Asks for a skill. It waits for `keep` seconds if the hero is still busy, and goes off in the first step in which it can. */
+  ask(h: Unit, slot: number, x: number, y: number, keep = KEEP): void { h.next = slot; h.nx = x; h.ny = y; h.nextT = keep + STEP; }
 
   private begin(h: Unit): void {
     const slot = h.next, k = ROSTER[h.who].skills[slot], again = h.who === WHO.null && slot === 1 && h.c > 0;
@@ -304,6 +325,7 @@ export class World {
     if (!again) { h.energy -= k.cost; h.cd[slot] = h.full[slot] = k.cd * h.quick; }
     h.slot = slot; h.wind = again ? 0.02 : k.wind; h.swing = 0; h.peace = 0; h.pose = POSE.cast; h.poseT = 0;
     if (h.veil > 0 && !(h.who === WHO.lurker && slot === 1)) h.seen = Math.max(h.seen, 0.6);
+    h.act = h.after = 0;
     this.news.add(NEWS.cast, h.x, h.y, h.id, slot, h.ax, h.ay, h.wind);
   }
 
@@ -380,6 +402,7 @@ export class World {
   private wear(u: Unit): boolean {
     if (u.flash > 0) u.flash = Math.max(0, u.flash - STEP * 11);
     if (u.hold > 0) { u.hold -= STEP; return true; }
+    if (u.spare > 0) u.spare -= STEP;
     u.poseT += STEP; u.calm += STEP; u.peace += STEP; u.sin += STEP; u.foeT += STEP;
     if (u.stun > 0) u.stun -= STEP;
     if (u.root > 0) u.root -= STEP;
@@ -410,14 +433,18 @@ export class World {
     if (u.calm > 3 && u.hp < u.max) this.rest(u);
     passive(this, u);
     if (u.push > 0) this.slide(u);
-    if (u.nextT > 0 && (u.nextT -= STEP) <= 0) u.next = -1;
-    if (this.unable(u)) return;
+    if (u.nextT > 0 && (u.nextT -= STEP) <= 0) { if (u.next >= 0) this.news.add(NEWS.lost, u.x, u.y, u.id, u.next); u.next = -1; }
+    if (this.unable(u)) { u.gx = u.gy = 0; return; }
     if (u.slot >= 0) {
-      if ((u.wind -= STEP) <= 0) { const { slot } = u; u.slot = -1; u.poseT = Math.max(u.poseT, 0.16); fire(this, u, slot); }
-    } else if (u.next >= 0 && u.mute <= 0 && u.away <= 0 && !u.dash && this.ready(u, u.next)) this.begin(u);
-    this.walk(u, u.mx, u.my, u.slot >= 0 ? 0.3 : u.swing > 0 ? 0.5 : 1);
+      if ((u.wind -= STEP) <= 0) { const { slot } = u, wind = ROSTER[u.who].skills[slot].wind; u.slot = -1; u.poseT = 0; u.act = wind > 0.06 ? BLOW.act : 0; u.after = wind > 0.06 ? AFTER[slot] : 0; this.news.add(NEWS.fire, u.x, u.y, u.id, slot, u.ax, u.ay); fire(this, u, slot); }
+    } else {
+      // First the blow itself, then the recovery: a step ends it, and so does a leap.
+      if (u.act > 0) u.act -= STEP; else if (u.after > 0 && ((u.after -= STEP) <= 0 || u.mx * u.mx + u.my * u.my > 0.02)) { u.after = 0; if (u.pose >= POSE.strike) u.pose = POSE.idle; }
+      if (u.next >= 0 && u.mute <= 0 && u.away <= 0 && !u.dash && u.act <= 0 && (u.after <= 0 || ROSTER[u.who].skills[u.next].aim === 'dash') && this.ready(u, u.next)) this.begin(u);
+    }
+    this.march(u, u.slot >= 0 ? 0.3 : u.swing > 0 || u.act > 0 ? 0.42 : 1);
     if (u.slot < 0 && u.away <= 0) this.brawl(u);
-    if (u.pose >= POSE.strike && u.poseT > 0.42) u.pose = POSE.idle;
+    if (u.pose >= POSE.strike && u.slot < 0 && u.swing <= 0 && u.act <= 0 && u.after <= 0 && u.push <= 0) u.pose = POSE.idle;
     if (u.pose < POSE.strike) u.pose = Math.abs(u.x - u.px) + Math.abs(u.y - u.py) > 0.3 ? POSE.walk : POSE.idle;
   }
 
@@ -437,12 +464,27 @@ export class World {
     if (u.push <= 0) { const own = u.dash; u.push = 0; u.dash = false; if (own) landed(this, u); }
   }
 
+  /** Heroes have weight: a first step at once, full speed within five frames, a short slide when they stop, and a turn without a detour. */
+  private march(u: Unit, k: number): void {
+    if (u.push > 0 || u.root > 0) { u.gx = u.gy = 0; return; }
+    const l = len(u.mx, u.my), go = l >= 0.05, full = this.pace(u), f = go ? (Math.min(1, l) / l) * full * k : 0, tx = u.mx * f, ty = u.my * f;
+    if (!this.feel.legs) { u.gx = tx; u.gy = ty; } else {
+      if (go && u.gx * u.gx + u.gy * u.gy < (full * 0.12) ** 2) { u.gx = tx * LEGS.first; u.gy = ty * LEGS.first; }
+      // Against the way it is going it brakes and starts at once.
+      const back = u.gx * tx + u.gy * ty < 0 ? 2 : 1, most = ((full * STEP) / (go ? LEGS.start : LEGS.stop)) * back, dx = tx - u.gx, dy = ty - u.gy, d = len(dx, dy), q = d > most ? most / d : 1;
+      u.gx += dx * q; u.gy += dy * q;
+    }
+    if (u.gx === 0 && u.gy === 0) return;
+    u.x += u.gx * STEP; u.y += u.gy * STEP; u.stride += len(u.gx, u.gy) * STEP; this.keep(u);
+    if (go && u.swing <= 0 && u.slot < 0 && u.act <= 0) u.face = turnTo(u.face, Math.atan2(u.my, u.mx), 19 * STEP);
+  }
+
   private walk(u: Unit, mx: number, my: number, k: number): void {
     const l = len(mx, my);
     if (l < 0.05 || u.root > 0 || u.push > 0) return;
     const f = Math.min(1, l) / l, v = this.pace(u) * k * STEP;
     u.x += mx * f * v; u.y += my * f * v; u.stride += v; this.keep(u);
-    if (u.swing <= 0 && u.slot < 0) u.face = turnTo(u.face, Math.atan2(my, mx), 14 * STEP);
+    if (u.swing <= 0) u.face = turnTo(u.face, Math.atan2(my, mx), 14 * STEP);
   }
   pace(u: Unit): number { return u.speed * (1 + (u.haste > 0 ? u.hasteBy : 0)) * (1 - (u.slow > 0 ? u.slowBy : 0)); }
   private keep(u: Unit): void {
@@ -460,9 +502,9 @@ export class World {
       if ((u.swing -= STEP) <= 0) { u.swing = 0; if (this.shown(p, u.team) && this.gap(u, p) < u.reach + 46) this.blow(u, p); else u.wait = 0.1; }
       return;
     }
-    if (u.wait > 0 || u.push > 0) return;
+    if (u.wait > 0 || u.push > 0 || u.act > 0 || u.after > 0) return;
     const p = this.pick(u); if (!p) return;
-    u.prey = p.id; u.swing = u.shot > 0 ? 0.13 : 0.15; u.wait = u.every / u.rate; u.pose = POSE.strike; u.poseT = 0;
+    u.prey = p.id; u.swing = u.shot > 0 ? BLOW.far : BLOW.near; u.wait = u.every / u.rate; u.pose = POSE.strike; u.poseT = 0;
   }
   /** Whom to strike: whoever was asked for, then a hero, then the weakest of the small ones, then a wall. */
   private pick(u: Unit): Unit | null {
@@ -483,7 +525,7 @@ export class World {
   }
   private blow(u: Unit, p: Unit): void {
     const f = this.fx.clear(u, -1);
-    f.damage = u.hit; u.peace = 0;
+    f.damage = u.hit; u.peace = 0; u.act = BLOW.act; u.after = BLOW.after; u.poseT = 0;
     follow(this, u, -1, p.x, p.y, p.id);
     u.veil = 0;
     this.news.add(NEWS.strike, u.x, u.y, u.id, p.id);

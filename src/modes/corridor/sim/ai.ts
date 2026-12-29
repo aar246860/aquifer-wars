@@ -400,7 +400,7 @@ export class Minds {
     if ((m.oT += STEP) > 1.6) { if (d > 90 && len(h.x - m.ox, h.y - m.oy) < 14 && !w.unable(h) && h.root <= 0 && h.swing <= 0 && m.mood !== MOOD.fight) { this.stuck++; m.dx = -dy; m.dy = dx; if (h.y > CY) { m.dy = -Math.abs(m.dy) - 0.4; } else m.dy = Math.abs(m.dy) + 0.4; m.dodge = 0.5; } m.ox = h.x; m.oy = h.y; m.oT = 0; }
     const l = len(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     // A body has weight: nobody jerks to and fro.
-    h.mx += (dx - h.mx) * 0.16; h.my += (dy - h.my) * 0.16;
+    h.mx += (dx - h.mx) * 0.24; h.my += (dy - h.my) * 0.24;
   }
 }
 

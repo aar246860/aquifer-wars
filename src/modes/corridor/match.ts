@@ -1,3 +1,4 @@
+import { FEEL } from './feel';
 import { loadPack, present, type Pack } from './gl/pack';
 import type { Stage } from './gl/stage';
 import { View } from './gl/view';
@@ -40,8 +41,8 @@ export class Match {
     this.input.onRefused = (slot, poor) => { sound.play('no', 0.5); this.onRefused(slot, poor); }; this.input.onFirst = () => sound.wake();
     this.view.hear = (kind, x, y, a, b, c, d) => {
       sound.hear(this.world, this.me, kind, x, y, a, b, c, d); this.onNews(kind, a, b, c);
-      // The whole match holds its breath for a moment when somebody falls, or when the player's great blow lands.
-      if (kind === NEWS.kill && (a === this.me || b === this.me)) this.slow = 0.13; else if (kind === NEWS.burst && b === this.world.units[this.me].who * 4 + 3) this.slow = Math.max(this.slow, 0.07); else if (kind === NEWS.end) this.slow = 1.1;
+      // Blows hold only those whom they concern, see `still` in world.ts. Time itself runs slower once, when the last core falls.
+      if (kind === NEWS.end) this.slow = 1.1; else if (kind === NEWS.lost && a === this.me) this.onRefused(b, false);
     };
     const touch = matchMedia('(pointer: coarse)').matches; this.least = 0.5; this.quality = touch ? 0.8 : 1;
   }
@@ -83,6 +84,7 @@ export class Match {
   private frame(now: number): void {
     const began = performance.now(), gap = now - this.last, dt = Math.min(0.1, Math.max(0, gap / 1000)); this.last = now;
     if (gap > 0) { this.gaps[this.frames % TRACE] = gap; }
+    this.world.feel.legs = FEEL.legs; this.world.feel.still = FEEL.stop ? FEEL.frames : 0;
     if (!this.paused) {
       let speed = 1; if (this.slow > 0) { this.slow -= dt; speed = 0.12; }
       this.owed += dt * speed;

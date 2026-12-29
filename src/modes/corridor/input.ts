@@ -1,3 +1,4 @@
+import { FEEL } from './feel';
 import type { View } from './gl/view';
 import { OPENS, ROSTER, WHO } from './sim/roster';
 import { around, WAY } from './sim/steer';
@@ -61,21 +62,22 @@ export class Input {
     const slot = this.slotOf(e.code); if (slot >= 0) this.press(slot);
   }
   /** Says so when a skill will not be ready within the moment for which an order is kept. */
+  private get keep(): number { return FEEL.buffer ? FEEL.keep / 1000 : 0; }
   private refused(slot: number): boolean {
     const u = this.world.units[this.me]; if (this.world.ready(u, slot)) return false;
-    const shut = slot === 3 && u.level < OPENS, wait = u.cd[slot] > 0.32, poor = u.energy + 1.6 * u.flow < ROSTER[u.who].skills[slot].cost && !(u.who === WHO.null && slot === 1 && u.c > 0);
+    const shut = slot === 3 && u.level < OPENS, wait = u.cd[slot] > this.keep, poor = u.energy + 5.2 * this.keep * u.flow < ROSTER[u.who].skills[slot].cost && !(u.who === WHO.null && slot === 1 && u.c > 0);
     if (shut || wait || poor) this.onRefused(slot, !shut && !wait); return shut || wait || poor;
   }
   /** What needs no aim goes off at once; everything else shows where it will land until the key comes up again. */
   private press(slot: number): void {
     const u = this.world.units[this.me]; if (!u.live) return;
     if (this.refused(slot)) return;
-    if (ROSTER[u.who].skills[slot].aim === 'self') { this.world.ask(u, slot, this.view.worldX(this.mx), this.view.worldY(this.my)); return; }
+    if (ROSTER[u.who].skills[slot].aim === 'self') { this.world.ask(u, slot, this.view.worldX(this.mx), this.view.worldY(this.my), this.keep); return; }
     this.held = slot;
   }
   private release(code: string): void {
     const slot = this.slotOf(code); if (slot < 0 || this.held !== slot) return;
-    this.held = -1; this.view.aim.slot = -1; this.world.ask(this.world.units[this.me], slot, this.view.worldX(this.mx), this.view.worldY(this.my));
+    this.held = -1; this.view.aim.slot = -1; this.world.ask(this.world.units[this.me], slot, this.view.worldX(this.mx), this.view.worldY(this.my), this.keep);
   }
 
   // ---- thumbs ------------------------------------------------------------------------------
@@ -87,7 +89,7 @@ export class Input {
     if (this.thumb !== slot) return; const u = this.world.units[this.me];
     this.aimThumb(); const { x, y } = this.view.aim; this.thumb = -1; this.view.aim.slot = -1; this.view.aim.cancel = false;
     if (cancel || !u.live || this.refused(slot)) return;
-    this.world.ask(u, slot, x, y);
+    this.world.ask(u, slot, x, y, this.keep);
   }
   /** A finger on an enemy: strike that one first. */
   tap(clientX: number, clientY: number): void { const r = this.field.getBoundingClientRect(), p = this.nearest(this.view.worldX((clientX - r.left) / r.width), this.view.worldY((clientY - r.top) / r.height), 150); if (p >= 0) this.world.units[this.me].want = p; }

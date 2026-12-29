@@ -19,12 +19,14 @@ export class Unit {
   /** Protection that is used up first, and how long it lasts. */
   shield = 0; shieldT = 0;
   hit = 0; reach = 0; every = 1; shot = 0; speed = 0;
+  /** How it walks right now, px per second: legs need a moment to start and to stop. */
+  gx = 0; gy = 0;
   /** Seconds until the next plain attack; until the one that has begun lands; whom it is meant for. */
   wait = 0; swing = 0; prey = -1;
   // ---- what others have done to it, seconds left
   stun = 0; root = 0; slow = 0; slowBy = 0; mute = 0; air = 0;
-  /** Held for a moment by a heavy blow: the hitstop, for the one who strikes and the one who is struck. */
-  hold = 0;
+  /** Held for a moment by a heavy blow: the hitstop, for the one who strikes and the one who is struck. `spare`: seconds until it can be held again. */
+  hold = 0; spare = 0;
   /** Carried along: px per second, seconds left. `dash` tells its own leap from a push. */
   vx = 0; vy = 0; push = 0; dash = false;
   /** After being unable to act, the next such effect is half as long. */
@@ -55,6 +57,8 @@ export class Unit {
   readonly cd = new Float32Array(4); readonly full = new Float32Array(4);
   /** The skill in preparation, seconds left, and where it is aimed. */
   slot = -1; wind = 0; ax = 0; ay = 0;
+  /** A blow or a skill has just gone off: seconds in which nothing can break it off, then seconds of recovery, which end as soon as the hero walks. */
+  act = 0; after = 0;
   /** What the player or the computer wants: way to walk (length 0 to 1), whom to strike, a skill that waits for its moment. */
   mx = 0; my = 0; want = -1; free = true;
   next = -1; nextT = 0; nx = 0; ny = 0;
@@ -68,7 +72,7 @@ export class Unit {
   stack = 0; stackOn = -1; stackT = 0;
 
   reset(): void {
-    this.shield = this.shieldT = this.wait = this.swing = this.stun = this.root = this.slow = this.mute = this.air = this.hold = this.vx = this.vy = this.push = 0;
+    this.shield = this.shieldT = this.wait = this.swing = this.stun = this.root = this.slow = this.mute = this.air = this.hold = this.spare = this.gx = this.gy = this.act = this.after = this.vx = this.vy = this.push = 0;
     this.prey = this.foe = this.want = this.next = this.lock = this.slot = this.stackOn = -1;
     this.dash = false; this.guard = this.haste = this.away = this.veil = this.seen = this.firm = this.tough = this.bare = this.weak = this.flash = 0;
     this.calm = this.foeT = this.sin = this.peace = 9; this.blame.fill(9); this.heat = this.wind = this.nextT = this.stack = 0;
@@ -137,7 +141,7 @@ export class Zone {
 /** What happened, for picture and sound: a ring that is written over and over. Eight numbers each. */
 export const NEWS = {
   hurt: 1, heal: 2, cast: 3, burst: 4, kill: 5, fall: 6, level: 7, lock: 8, ruin: 9, spring: 10, drink: 11, crack: 12, sink: 13,
-  shoot: 14, land: 15, end: 16, block: 17, leap: 18, card: 19, blast: 20, gather: 21, back: 22, first: 23, wall: 24, strike: 25,
+  shoot: 14, land: 15, end: 16, block: 17, leap: 18, card: 19, blast: 20, gather: 21, back: 22, first: 23, wall: 24, strike: 25, fire: 26, lost: 27,
 } as const;
 export const RING = 512, WIDTH = 8;
 export class News {

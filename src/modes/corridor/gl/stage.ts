@@ -1,10 +1,11 @@
 import { CHANNELS, LIFT, PAGE } from '../../../render/stage2/atlas';
 import { QUILT, quilt, type Land } from '../../../render/stage2/land';
 import { LOW, paint, type Painting } from '../../../render/stage2/painter';
-import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, TUFT_FS, TUFT_VS, UP_FS } from '../../../render/stage2/shaders';
+import { DECAL_FS, DECAL_VS, DOWN_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, PUFF_VS, SHADOW_FS, TUFT_FS, TUFT_VS, UP_FS } from '../../../render/stage2/shaders';
 import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../../engine/constants';
 import { CUT, type Pack } from './pack';
-import { MARK_FS, MARK_VS, TAG_FS, TAG_VS, TINTED_FS, SPARED_FS } from './shaders';
+import { CORNER, KNOTS, RIBBONS } from './ribbons';
+import { BAND_FS, BAND_VS, DUSK_FS, LEANING_VS, MARK_FS, MARK_VS, STRUCK_FS, TAG_FS, TAG_VS, TINTED_FS, SPARED_FS } from './shaders';
 
 type GL = WebGL2RenderingContext;
 interface Target { fb: WebGLFramebuffer; tex: WebGLTexture[]; w: number; h: number }
@@ -21,7 +22,7 @@ export class List {
   constructor(readonly fields: number, readonly most: number) { this.data = new Float32Array(fields * 4 * most); }
 }
 
-const SOURCES = { shadow: [SPRITE_VS, SHADOW_FS], decal: [DECAL_VS, DECAL_FS], ground: [FULL_VS, TINTED_FS], mark: [MARK_VS, MARK_FS], sprite: [SPRITE_VS, SPRITE_FS], light: [FULL_VS, LIGHT_FS], tuft: [TUFT_VS, TUFT_FS], puff: [PUFF_VS, SPARED_FS], down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], final: [FULL_VS, FINAL_FS], tag: [TAG_VS, TAG_FS] } as const;
+const SOURCES = { shadow: [LEANING_VS, SHADOW_FS], decal: [DECAL_VS, DECAL_FS], ground: [FULL_VS, TINTED_FS], mark: [MARK_VS, MARK_FS], sprite: [LEANING_VS, STRUCK_FS], light: [FULL_VS, LIGHT_FS], tuft: [TUFT_VS, TUFT_FS], puff: [PUFF_VS, SPARED_FS], down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], final: [FULL_VS, DUSK_FS], band: [BAND_VS, BAND_FS], tag: [TAG_VS, TAG_FS] } as const;
 type Pass = keyof typeof SOURCES;
 function link(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
   const p = gl.createProgram();
@@ -46,9 +47,13 @@ export class Stage {
   private gMark!: WebGLFramebuffer;
   private width = 0; private height = 0;
 
-  readonly sprites = new List(4, MOST.sprites); readonly puffs = new List(3, MOST.puffs); readonly marks = new List(4, MOST.marks); readonly tags = new List(4, MOST.tags); readonly decals = new List(1, MOST.decals);
+  readonly sprites = new List(5, MOST.sprites); readonly puffs = new List(3, MOST.puffs); readonly marks = new List(4, MOST.marks); readonly tags = new List(4, MOST.tags); readonly decals = new List(1, MOST.decals);
   /** Sprites drawn from first to last: `order` puts those further north first. */
-  private readonly depth = new Float32Array(MOST.sprites); private readonly order = new Int16Array(MOST.sprites); private readonly sorted = new Float32Array(MOST.sprites * 16);
+  private readonly depth = new Float32Array(MOST.sprites); private readonly order = new Int16Array(MOST.sprites); private readonly sorted = new Float32Array(MOST.sprites * 20);
+  /** Ribbons of light, whole strips after each other, and how many there are. */
+  readonly bands = new Float32Array(RIBBONS * KNOTS * 2 * CORNER); ribbons = 0; private readonly bandOn: WebGLVertexArrayObject; private readonly bandBuffer: WebGLBuffer;
+  /** The dark around a great blow: place, radius, strength. */
+  readonly dusk = new Float32Array(4);
   lights = 0; private readonly lightP = new Float32Array(MAX_LIGHTS * 4); private readonly lightK = new Float32Array(MAX_LIGHTS * 3);
   /** Place and size of the view, px of the world. */
   readonly view = new Float32Array(4);
@@ -71,6 +76,10 @@ export class Stage {
       gl.bindBuffer(gl.ARRAY_BUFFER, l.buffer); gl.bufferData(gl.ARRAY_BUFFER, l.data.byteLength, gl.DYNAMIC_DRAW);
       for (let i = 1; i <= l.fields; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, l.fields * 16, (i - 1) * 16); gl.vertexAttribDivisor(i, 1); }
     }
+    this.bandOn = gl.createVertexArray(); this.bandBuffer = gl.createBuffer(); gl.bindVertexArray(this.bandOn); gl.bindBuffer(gl.ARRAY_BUFFER, this.bandBuffer); gl.bufferData(gl.ARRAY_BUFFER, this.bands.byteLength, gl.DYNAMIC_DRAW);
+    for (const [i, n, from] of [[0, 4, 0], [1, 4, 4], [2, 2, 8]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, CORNER * 4, from * 4); }
+    const strip = new Uint16Array(RIBBONS * (KNOTS - 1) * 6); for (let r = 0, i = 0; r < RIBBONS; r++) for (let k = 0; k < KNOTS - 1; k++) { const v = (r * KNOTS + k) * 2; for (const c of [0, 1, 2, 2, 1, 3]) strip[i++] = v + c; }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, strip, gl.STATIC_DRAW);
     this.scrub = gl.createVertexArray(); gl.bindVertexArray(this.scrub); corners();
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(land.tufts), gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 16, 0); gl.vertexAttribDivisor(1, 1);
     this.tufts = land.tufts.length / 4;
@@ -95,11 +104,11 @@ export class Stage {
     }
     this.settle(); tell(0.8); await step();
     this.resize(64, 40); this.begin(); this.view.set([0, 0, 640, 400]); this.wave[3] = 0.5; this.cracks[2] = 20; this.decal(-900, -900, 10, 0.1);
-    this.puff(9, 9, 5, 0, 5, 0, 0, 0, 1, 1, 1, 1); this.mark(0, 0, 9, 9, 5, 0, 0, 1, 1, 1, 1, 1); for (const l of [this.sprites, this.tags]) { l.data.fill(0, 0, 16); l.n = 1; }
+    this.puff(9, 9, 5, 0, 5, 0, 0, 0, 1, 1, 1, 1); this.mark(0, 0, 9, 9, 5, 0, 0, 1, 1, 1, 1, 1); for (const l of [this.sprites, this.tags]) { l.data.fill(0, 0, 20); l.n = 1; } this.ribbons = 1;
     this.render(0); this.finish(); this.wipe(); tell(1); await step();
   }
   /** As new, for the next match. */
-  wipe(): void { const { gl } = this; this.begin(); this.decals.n = 0; this.wave.fill(0); this.table.fill(0); this.tableNew = true; gl.bindFramebuffer(gl.FRAMEBUFFER, this.marksOn.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+  wipe(): void { const { gl } = this; this.begin(); this.decals.n = 0; this.wave.fill(0); this.dusk.fill(0); this.table.fill(0); this.tableNew = true; gl.bindFramebuffer(gl.FRAMEBUFFER, this.marksOn.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
 
   /** Brings the pictures onto the card, paints the ground, and has every program draw once, far outside: behind the curtain, so that the first great blow of a match costs nothing. */
   async cast(pack: Pack, tell: (share: number) => void): Promise<void> {
@@ -125,7 +134,7 @@ export class Stage {
   /** What never changes is told to the programs once. */
   private settle(): void {
     const { gl, land: { mood } } = this, long = Math.hypot(...LOW), four: Record<string, readonly number[]> = { deepC: mood.deep, shallowC: mood.shallow, mirrorC: mood.mirror, glintC: mood.glint, scrubC: mood.scrub, sunC: mood.sun, skyC: mood.sky, bounceC: mood.bounce, darkC: mood.dark, brightC: mood.bright };
-    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5 }, tag: { T: 0 } };
+    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, band: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5 }, tag: { T: 0 } };
     for (const [name, { p, at }] of Object.entries(this.programs)) {
       gl.useProgram(p);
       for (const [n, v] of Object.entries(four)) if (at[n]) gl.uniform4f(at[n], v[0], v[1], v[2], 1);
@@ -166,13 +175,13 @@ export class Stage {
 
   // ---- what a picture is made of -----------------------------------------------------------
 
-  begin(): void { this.sprites.n = this.puffs.n = this.marks.n = this.tags.n = this.lights = 0; this.pits.fill(0); this.cracks.fill(0); }
+  begin(): void { this.sprites.n = this.puffs.n = this.marks.n = this.tags.n = this.lights = this.ribbons = 0; this.pits.fill(0); this.cracks.fill(0); }
 
-  /** A sprite of the pack by its number, at a place of the ground; those with a greater `depth` cover the others. */
-  sprite(cut: number, x: number, y: number, depth: number, flash = 0, glow = 1, high = 0, opacity = 1, edge = 1, style = 0, amount = 0): void {
+  /** A sprite of the pack by its number, at a place of the ground; those with a greater `depth` cover the others. `sx`, `sy`: larger or smaller around that place; `lx`, `ly`: px aside for each px above it. */
+  sprite(cut: number, x: number, y: number, depth: number, flash = 0, glow = 1, high = 0, opacity = 1, edge = 1, style = 0, amount = 0, sx = 1, sy = 1, lx = 0, ly = 0): void {
     const l = this.sprites; if (l.n >= l.most || cut < 0) return;
-    const c = cut * CUT, d = l.data, q = this.cuts, i = l.n * 16;
-    d[i] = x + q[c]; d[i + 1] = y + q[c + 1]; d[i + 2] = q[c + 2]; d[i + 3] = q[c + 3]; d[i + 4] = q[c + 4]; d[i + 5] = q[c + 5]; d[i + 6] = q[c + 6]; d[i + 7] = q[c + 7];
+    const c = cut * CUT, d = l.data, q = this.cuts, i = l.n * 20;
+    d[i] = x + q[c] * sx; d[i + 1] = y + q[c + 1] * sy; d[i + 2] = q[c + 2] * sx; d[i + 3] = q[c + 3] * sy; d[i + 16] = lx; d[i + 17] = ly; d[i + 18] = y; d[i + 19] = 0; d[i + 4] = q[c + 4]; d[i + 5] = q[c + 5]; d[i + 6] = q[c + 6]; d[i + 7] = q[c + 7];
     d[i + 8] = flash; d[i + 9] = glow; d[i + 10] = high; d[i + 11] = opacity; d[i + 12] = q[c + 8]; d[i + 13] = edge; d[i + 14] = style; d[i + 15] = amount;
     this.depth[l.n++] = depth;
   }
@@ -181,9 +190,9 @@ export class Stage {
     const d = l.data, i = l.n++ * 12; d[i] = x; d[i + 1] = y; d[i + 2] = ax; d[i + 3] = ay; d[i + 4] = wide; d[i + 5] = kind; d[i + 6] = age; d[i + 7] = seed; d[i + 8] = r; d[i + 9] = g; d[i + 10] = b; d[i + 11] = a;
   }
   /** `r2`: inner radius, half width of a bar, or half the angle of a fan. */
-  mark(kind: number, form: number, x: number, y: number, r: number, r2: number, turn: number, progress: number, cr: number, cg: number, cb: number, a: number, own = 0, more = 0): void {
+  mark(kind: number, form: number, x: number, y: number, r: number, r2: number, turn: number, progress: number, cr: number, cg: number, cb: number, a: number, own = 0, more = 0, spare = 0): void {
     const l = this.marks; if (l.n >= l.most) return;
-    const d = l.data, i = l.n++ * 16; d[i] = x; d[i + 1] = y; d[i + 2] = r; d[i + 3] = r2; d[i + 4] = turn; d[i + 5] = form; d[i + 6] = progress; d[i + 7] = kind; d[i + 8] = cr; d[i + 9] = cg; d[i + 10] = cb; d[i + 11] = a; d[i + 12] = own; d[i + 13] = more; d[i + 14] = d[i + 15] = 0;
+    const d = l.data, i = l.n++ * 16; d[i] = x; d[i + 1] = y; d[i + 2] = r; d[i + 3] = r2; d[i + 4] = turn; d[i + 5] = form; d[i + 6] = progress; d[i + 7] = kind; d[i + 8] = cr; d[i + 9] = cg; d[i + 10] = cb; d[i + 11] = a; d[i + 12] = own; d[i + 13] = more; d[i + 14] = spare; d[i + 15] = 0;
   }
   /** Middle and half size in px of the picture. */
   tag(kind: number, x: number, y: number, w: number, h: number, a0: number, a1: number, a2: number, a3: number, r: number, g: number, b: number, a: number, turn = 0, more = 0): void {
@@ -208,7 +217,7 @@ export class Stage {
   private sort(): void {
     const { order, depth, sorted } = this, { n, data } = this.sprites;
     for (let i = 0; i < n; i++) { let j = i - 1; const d = depth[i]; while (j >= 0 && depth[order[j]] > d) { order[j + 1] = order[j]; j--; } order[j + 1] = i; }
-    for (let i = 0; i < n; i++) { const from = order[i] * 16, to = i * 16; for (let k = 0; k < 16; k++) sorted[to + k] = data[from + k]; }
+    for (let i = 0; i < n; i++) { const from = order[i] * 20, to = i * 20; for (let k = 0; k < 20; k++) sorted[to + k] = data[from + k]; }
   }
 
   render(time: number): void {
@@ -238,13 +247,17 @@ export class Stage {
     if (this.lights > 0) { gl.uniform4fv(at.P, this.lightP); gl.uniform3fv(at.K, this.lightK); }
     for (let i = 0; i < 4; i++) this.bind(i, g.tex[i]); this.bind(4, this.quilt); this.full();
     if (this.puffs.n > 0) { at = this.on('puff', lit.fb, w, h); gl.uniform4fv(at.view, view); this.bind(0, g.tex[3]); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(this.puffs); gl.disable(gl.BLEND); }
+    if (this.ribbons > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bandBuffer); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.bands, 0, this.ribbons * KNOTS * 2 * CORNER); at = this.on('band', lit.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); this.bind(0, g.tex[3]);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(this.bandOn); gl.drawElements(gl.TRIANGLES, this.ribbons * (KNOTS - 1) * 6, gl.UNSIGNED_SHORT, 0); this.draws++; gl.disable(gl.BLEND);
+    }
 
     let from = lit.tex[1], fw = lit.w, fh = lit.h;
     for (let i = 0; i < bloom.length; i++) { const b = bloom[i]; at = this.on('down', b.fb, b.w, b.h); gl.uniform2f(at.px, 0.5 / fw, 0.5 / fh); this.bind(0, from); this.full(); from = b.tex[0]; fw = b.w; fh = b.h; }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     for (let i = bloom.length - 1; i > 0; i--) { const b = bloom[i], to = bloom[i - 1]; at = this.on('up', to.fb, to.w, to.h); gl.uniform2f(at.px, 1 / b.w, 1 / b.h); this.bind(0, b.tex[0]); this.full(); }
     gl.disable(gl.BLEND);
-    at = this.on('final', null, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform1f(at.time, time); gl.uniform1f(at.bend, this.bend);
+    at = this.on('final', null, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform1f(at.time, time); gl.uniform1f(at.bend, this.bend); gl.uniform4fv(at.dusk, this.dusk);
     this.bind(0, lit.tex[0]); this.bind(1, bloom[0].tex[0]); this.bind(2, g.tex[0]); this.bind(3, g.tex[2]); this.bind(4, this.none); this.bind(5, this.quilt); this.full();
     if (this.tags.n > 0) { at = this.on('tag', null, w, h); gl.uniform2f(at.size, w, h); gl.uniform1f(at.time, time); this.bind(0, this.glyphs); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(this.tags); gl.disable(gl.BLEND); }
   }
