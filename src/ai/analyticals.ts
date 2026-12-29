@@ -12,11 +12,21 @@ const FORWARD = { limit: 0.38, after: 170, step: 7 };
 const ESCORT = 5;
 /** Away from home it meets an enemy only when it is this much stronger. */
 const ODDS = 1.1;
+/** Mirror wells against an enemy that mostly bites: a wall stops what is shot, never what bites. The one left finds whoever hides. */
+const AGAINST_BITES = 1;
 
 /** Towers first, everything else inside their field; walls once the fighting starts. */
 export class AnalyticalAI extends AiPlayer {
   protected readonly heavy = 'mirror';
   protected override readonly special = 'tide';
+  /** Every enemy soldier it has seen so far: the bandwidth, and whether it shoots. */
+  private readonly seen = new Map<number, { bandwidth: number; shoots: boolean }>();
+
+  protected override heavyLimit(): number {
+    let shot = 0, all = 0;
+    for (const { bandwidth, shoots } of this.seen.values()) { all += bandwidth; if (shoots) shot += bandwidth; }
+    return shot * 2 < all ? AGAINST_BITES : Infinity;
+  }
 
   // ---- field -------------------------------------------------------------------------------
 
@@ -79,6 +89,7 @@ export class AnalyticalAI extends AiPlayer {
   // ---- walls -------------------------------------------------------------------------------
 
   protected micro(sim: Sim, soldiers: Unit[], foes: Entity[]): void {
+    for (const e of foes) if (e.kind === 'unit' && !e.squad) this.seen.set(e.id, { bandwidth: UNITS[e.type].bandwidth, shoots: UNITS[e.type].weapon.delivery !== 'tool' });
     let standing = sim.walls.filter((w) => w.owner === this.me).length;
     for (const u of soldiers) {
       const w = UNITS[u.type].wall;

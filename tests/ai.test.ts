@@ -216,6 +216,31 @@ describe('no match without an end', () => {
   });
 });
 
+describe('mirror wells', () => {
+  /** The most of them that stand at once in four minutes with plenty of money, after eight such enemies came into sight. */
+  const most = (foe: FactionId, type: UnitType): number => {
+    const { sim, ai, play } = garrison('analyticals', 7, foe), s = sim.layout.starts[0];
+    sim.spawnBuilding(1, buildingFor(foe, 'supply').id, 60, 44, true);
+    sim.spawnBuilding(0, 'boundary', s.tx + 10, s.ty + 4, true);
+    sim.spawnBuilding(0, 'analyticExtractor', s.tx + 10, s.ty + 7, true);
+    crowdOf(sim, type, 8, s.tx + 12, s.ty + 10);
+    // It has to see them before there is money to spend.
+    play(1);
+    let n = 0;
+    for (let i = 0; i < 240 * 24; i++) {
+      Object.assign(sim.players[0], { data: 2000, compute: 2000 });
+      ai.update(sim);
+      sim.step();
+      n = Math.max(n, [...sim.units.values()].filter((u) => u.owner === 0 && u.type === 'mirror').length);
+    }
+    return n;
+  };
+  it('one against a swarm, which bites past the wall; more against those who shoot', () => {
+    expect(most('stochastics', 'swarm')).toBe(1);
+    expect(most('numerics', 'upwind')).toBeGreaterThan(2);
+  }, 60000);
+});
+
 describe('when the army goes out', () => {
   it.each([['analyticals', 11, 0], ['analyticals', 12, 1], ['numerics', 6, 0], ['numerics', 7, 1]] as const)('%s with %i soldiers at 4:10 has sent %i waves', (faction, n, waves) => {
     const { sim, ai, play } = garrison(faction, n);
