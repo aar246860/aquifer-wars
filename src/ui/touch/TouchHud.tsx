@@ -20,6 +20,7 @@ const Glyph = ({ size = 24, children }: { size?: number; children: ReactElement 
   <svg className="glyph" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="bevel" aria-hidden="true">{children}</svg>
 );
 const LassoMark = (): ReactElement => <Glyph size={28}><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><path d="M8 8h8v8H8z" fill="currentColor" stroke="none" opacity=".55" /></Glyph>;
+const ArmyMark = (): ReactElement => <Glyph size={30}><path d="M12 2l5 3v5l-5 4-5-4V5z" fill="currentColor" stroke="none" /><path d="M5 11l4 2.6v4.2L5 21l-4-3.2v-4.2zM19 11l4 2.6v4.2L19 21l-4-3.2v-4.2z" fill="currentColor" stroke="none" opacity=".7" /></Glyph>;
 const PauseMark = (): ReactElement => <Glyph size={20}><path d="M6 3h4v18H6zM14 3h4v18h-4z" fill="currentColor" stroke="none" /></Glyph>;
 const MenuMark = (): ReactElement => <Glyph size={22}><path d="M3 6h18M3 12h18M3 18h18" /></Glyph>;
 const Yes = (): ReactElement => <Glyph size={26}><path d="M4 13l5 5L20 6" strokeWidth="3.4" /></Glyph>;
@@ -57,7 +58,7 @@ export function TouchRail({ game, hud }: Props): ReactElement {
         <img src={portrait(worker, 34)} alt="" width={34} height={34} /><b className="t-badge">{idle}</b>
       </button>
       <button type="button" className="t-key" data-testid="t-army" disabled={army === 0} aria-label={t('全軍')} {...usePress(() => game.selectArmy())}>
-        <Icon name="attack" size={26} /><b className="t-badge">{army}</b>
+        <ArmyMark /><b className="t-badge">{army}</b>
       </button>
       <div className="t-tempo" role="group" data-testid="t-tempo" data-tempo={tempo}>
         <button type="button" className="t-key" data-testid="tempo-1" aria-label={t('原速')} aria-pressed={tempo === 1} onClick={() => game.chooseTempo(1)}>1×</button>
@@ -101,6 +102,7 @@ export function TouchCard({ game, hud }: Props): ReactElement {
       {asking && tip === null && <div className="t-tip"><div className="tooltip"><p>{t('點選指令，查看說明與費用')}</p></div></div>}
       <div className="t-extra">
         {some && <button type="button" className="t-key t-ask" data-testid="t-ask" aria-label={t('指令說明')} aria-pressed={asking} onClick={() => { setAsking(!asking); setTip(null); }}>?</button>}
+        {hud.layout === 'tablet' && hud.selected.length > 0 && <button type="button" className="t-key t-off" data-testid="t-off" aria-label={t('取消選取')} onClick={() => game.deselect()}><No size={18} /></button>}
         {hud.hasAce && (
           <button type="button" className={`ace-button t-ace ${ace.stage}${aiming ? ' aiming' : ''}`} data-testid="ace-button" data-stage={ace.stage} aria-label={ace.name} aria-disabled={ace.stage !== 'ready'} aria-pressed={aiming} {...press}>
             <img src={portrait(ace.building, 44)} alt="" width={44} height={44} className={locked ? 'dark' : ''} />

@@ -94,7 +94,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=tablet] .topbar .tool { height: 44px; min-width: 44px; padding: 0 var(--sp-12); justify-content: center; }
 .shell[data-layout=tablet] .topbar .tools { gap: var(--sp-4); }
 .shell[data-layout=tablet] .console { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: var(--sp-4); padding: 0 var(--sr0) var(--sb0) var(--sl0); }
-.shell[data-layout=tablet] .groups { display: none; }
+.shell[data-layout=tablet] :is(.groups, .tool.idle) { display: none; }
 .shell[data-layout=tablet] .panel.info { gap: var(--sp-8); }
 .shell[data-layout=tablet] .thumb { width: 46px; height: 46px; }
 .shell[data-layout=tablet] .slot { width: 44px; height: 44px; }
@@ -102,7 +102,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=tablet] .card-grid { grid-template: repeat(3, 51px) / repeat(3, 54px); }
 .shell[data-layout=tablet] .t-card { display: flex; gap: var(--sp-4); padding: var(--sp-12) var(--sp-8); }
 .shell[data-layout=tablet] .t-extra { flex-direction: column-reverse; justify-content: flex-end; }
-.shell[data-layout=tablet] .t-extra > * { width: 56px; height: 56px; }
+.shell[data-layout=tablet] .t-extra > * { width: 54px; height: 51px; }
 .shell[data-layout=tablet] .t-tip { right: 8px; bottom: calc(100% + 8px); width: 300px; }
 .shell[data-layout=tablet] .field > .water-panel { left: auto; right: 8px; }
 .shell[data-layout=tablet] .water-panel summary { min-height: 32px; line-height: 32px; }
@@ -148,6 +148,10 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .t-tip { width: min(264px, calc(100vw - 340px)); min-width: 232px; }
 .shell[data-layout=phone] .t-tip .tooltip { max-height: calc(100dvh - 60px); }
 .shell[data-layout=phone] .t-clear { inset: calc(var(--st) + 34px) var(--deck) calc(var(--sb) + 58px) var(--rail); }
+/* Lesson and mission stand on the left: the picture is centred beside them, and while something is placed they shrink to one line. */
+.shell[data-layout=phone] .field:has(:is(.lesson, .mission)):not(:has(.t-site)) > .t-clear { left: calc(var(--rail) + 224px); }
+.shell[data-layout=phone] .field:has(.t-site) > .lesson > :not(ol) { display: none; }
+.shell[data-layout=phone] .field:has(.t-site) > .mission > :not(header) { display: none; }
 /* While something is being placed, only the ground and the two buttons matter. */
 .shell[data-layout=phone] .field:has(.t-site) > :is(.guide, .t-info, .radio) { display: none; }
 .t-info { position: absolute; z-index: 3; left: calc(50% + (var(--rail) - var(--deck)) / 2); bottom: var(--sb); width: max-content; max-width: calc(100% - var(--rail) - var(--deck)); display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-8); translate: -50% 0; --c: 8px; }
@@ -192,7 +196,10 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .gauge > b { font-size: 16px; }
 .shell[data-layout=phone] .gauge-track { height: 6px; }
 .shell[data-layout=phone] .lever { min-height: 44px; padding: var(--sp-4) var(--sp-12); }
+/* A voice needs the room of the small print. */
+.shell[data-layout=phone] .field:has(.radio) > .mission :is(.gauge small, .lever span) { display: none; }
 .shell[data-layout=phone] .lesson h2 { font-size: 14px; }
+.shell[data-layout=phone] .lesson-head span { font-size: 11px; }
 .shell[data-layout=phone] .lesson[data-state=running] li:not(.now) { display: none; }
 .shell[data-layout=phone] .lesson li.now { font-size: 13px; line-height: 1.35; }
 .shell[data-layout=phone] .lesson-why, .shell[data-layout=phone] .lesson-live { font-size: 12px; line-height: 1.35; }
@@ -209,6 +216,8 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .letterbox { box-shadow: inset 0 40px 0 var(--ink), inset 0 -84px 0 var(--ink); }
 .shell[data-layout=phone] .mission.shot { top: 48px; }
 .shell[data-layout=phone] .t-frozen p { bottom: auto; top: calc(var(--st) - 2px); left: calc(50% + (var(--sl) - var(--sr) + 100px) / 2); width: max-content; max-width: calc(100vw - var(--sl) - var(--sr) - 396px); justify-content: center; gap: 0 var(--sp-8); flex-wrap: wrap; padding: 0 var(--sp-12); white-space: normal; }
+.shell[data-layout=phone] .field:has(.t-map.open) > .t-frozen p { left: calc(var(--sl) + 254px); translate: none; }
+.shell[data-layout=phone] .field:has(.t-map.open) > .t-frozen span { display: none; }
 .shell[data-layout=phone] .t-frozen b { font-size: 13px; }
 .shell[data-layout=phone] .t-frozen span { font-size: 11px; }
 .shell[data-layout=phone] .overlay { padding: var(--st) var(--sr) var(--sb) var(--sl); }
@@ -228,4 +237,13 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 
 /* No keyboard, no key to name. */
 @media (pointer: coarse) and (hover: none) { .go > span { display: none; } }
+/* Everything before and after a match, for a finger and clear of the notch. */
+@media (pointer: coarse) {
+  .plate.small, .pick, .option, .route-buttons button, .sheet button { min-height: 44px; }
+  .plate.small { min-width: 44px; white-space: nowrap; }
+  .versus, .title-block, .title > .shell-tools { left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+  .title > .shell-tools { left: auto; right: max(16px, env(safe-area-inset-right)); }
+  .title > .shell-about { left: max(16px, env(safe-area-inset-left)); }
+  .versus { bottom: env(safe-area-inset-bottom); }
+}
 .shell[data-layout=tablet] .messages { bottom: 56px; }

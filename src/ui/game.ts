@@ -276,6 +276,7 @@ export class Game {
   private aimAt: { x: number; y: number } | null = null;
   /** The buttons that stand beside it; moved with every picture. */
   private siteButtons: HTMLElement | null = null;
+  private siteAbove = false;
   private clear: HTMLElement | null = null;
   private carrying = false;
   /** Orders of the tactical pause, and where they lead. */
@@ -710,7 +711,7 @@ export class Game {
     return () => { cancelAnimationFrame(this.raf); ro.disconnect(); window.removeEventListener('resize', this.measure); off(); };
   }
 
-  attachSite(e: HTMLElement | null): void { this.siteButtons = e; }
+  attachSite(e: HTMLElement | null): void { this.siteButtons = e; this.siteAbove = false; }
   /** The part of the field that no button covers. While it is gone for a moment, as in a pause, the last one counts. */
   attachClear(e: HTMLElement | null): void { this.clear = e; this.uncover(); }
   private uncover(): void {
@@ -1603,7 +1604,10 @@ export class Game {
     const room = e.offsetParent;
     if (!this.sited || !(room instanceof HTMLElement) || !this.canvas) return;
     const f = this.canvas.getBoundingClientRect(), r = room.getBoundingClientRect(), b = this.siteBox(), w = e.offsetWidth, h = e.offsetHeight, ox = f.left - r.left, oy = f.top - r.top;
-    const x = Math.max(0, Math.min(r.width - w, (b.x0 + b.x1) / 2 + ox - w / 2)), below = b.y1 + oy + 8, y = below + h <= r.height ? below : Math.max(0, Math.min(r.height - h, b.y0 + oy - 8 - h));
+    const x = Math.max(0, Math.min(r.width - w, (b.x0 + b.x1) / 2 + ox - w / 2)), below = b.y1 + oy + 8, above = b.y0 + oy - 8 - h;
+    // They change sides only where there is no room left, or they would jump to and fro under the finger.
+    if (this.siteAbove ? above < 0 && below + h <= r.height : below + h > r.height) this.siteAbove = !this.siteAbove;
+    const y = Math.max(0, Math.min(r.height - h, this.siteAbove ? above : below));
     e.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     e.dataset.carried = String(this.carrying);
   }
