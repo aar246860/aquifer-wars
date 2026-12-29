@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { AQUIFER, CFL, OOD, type BuildingType, type UnitType } from '../../data';
 import { BUILDINGS, FACTION_NAME, UNITS } from '../../i18n/names';
 import { portrait } from '../../render/sprites';
@@ -155,7 +155,8 @@ export function TouchCard({ game, hud }: Props): ReactElement {
 export function SiteButtons({ game, hud }: Props): ReactElement {
   const ref = useRef<HTMLDivElement>(null), clear = useRef<HTMLDivElement>(null), { site } = hud, open = !!site;
   useEffect(() => { game.attachClear(clear.current); return () => game.attachClear(null); }, [game]);
-  useEffect(() => { game.attachSite(ref.current); return () => game.attachSite(null); }, [game, open]);
+  // Before they are painted, or they would flash in the corner first.
+  useLayoutEffect(() => { game.attachSite(ref.current); return () => game.attachSite(null); }, [game, open]);
   return <div ref={clear} className="t-clear">{site && (
     <div ref={ref} className={site.off ? 't-site away' : site.why ? 't-site barred' : 't-site'} data-testid="t-site" data-ok={!site.why}>
       <button type="button" className="t-key t-no" data-testid="site-no" aria-label={t('取消')} onClick={() => game.dropSite()}><No /></button>

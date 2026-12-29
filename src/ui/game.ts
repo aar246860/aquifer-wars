@@ -724,7 +724,7 @@ export class Game {
     return () => { cancelAnimationFrame(this.raf); ro.disconnect(); window.removeEventListener('resize', this.measure); off(); };
   }
 
-  attachSite(e: HTMLElement | null): void { this.siteButtons = e; this.siteAbove = false; }
+  attachSite(e: HTMLElement | null): void { this.siteButtons = e; this.siteAbove = false; if (e) this.placeButtons(e); }
   /** The part of the field that no button covers. While it is gone for a moment, as in a pause, the last one counts. */
   attachClear(e: HTMLElement | null): void { this.clear = e; this.uncover(); }
   private uncover(): void {
