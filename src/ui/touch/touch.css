@@ -133,7 +133,7 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=tablet] .radio { width: min(440px, calc(100% - 364px)); }
 
 /* Held upright there is no room for the face beside the numbers, nor for the line of the pause beside the groups. */
-@media (max-width: 900px) { .shell[data-layout=tablet] .t-frozen p { bottom: 80px; } .shell[data-layout=tablet] .comms { display: none; } .shell[data-layout=tablet] .console { grid-template-columns: auto minmax(0, 1fr) auto; } }
+@media (max-width: 900px) { .shell[data-layout=tablet] .t-frozen p { bottom: 104px; } .shell[data-layout=tablet] .comms { display: none; } .shell[data-layout=tablet] .console { grid-template-columns: auto minmax(0, 1fr) auto; } }
 
 /* ---- phone: the ground is the whole screen ---- */
 .shell:is([data-layout=phone], [data-layout=upright]) { grid-template-rows: minmax(0, 1fr); }
