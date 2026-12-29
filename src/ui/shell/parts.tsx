@@ -18,6 +18,18 @@ const CONTROLS: [string, string][] = [
   ['R / E / D / V', t('數值解派：修復、隱式模式、架設、停火')],
 ];
 
+/** The same for fingers. */
+const FINGERS: [string, string][] = [
+  [t('點一下'), t('選取我方；選好後，點地面移動、點敵人攻擊、點資源採集')],
+  [t('點兩下'), t('選取畫面內的同類單位')],
+  [t('單指拖曳'), t('平移畫面')],
+  [t('雙指'), t('縮放畫面')],
+  [t('框選'), t('點一下框選一次，按住鈕則持續框選')],
+  [t('按住指令'), t('查看說明與費用，也可以先點「?」')],
+  [t('建造'), t('拖曳到要蓋的位置，再按「建造」')],
+  [t('速度鈕'), t('慢速或戰術暫停；暫停時仍可下令')],
+];
+
 /** The same for whoever only watches. */
 const WATCHING: [string, string][] = [
   [t('拖曳、單指'), t('平移畫面；方向鍵與 WASD 也可以')],
@@ -38,7 +50,7 @@ export function Tools({ game, hud, language = false }: { game: Game; hud: HudSta
       <button type="button" className="plate small" data-testid="controls" onClick={() => sheet.current!.showModal()}>{t('操作說明')}</button>
       <dialog ref={sheet} className="sheet keys" data-testid="keys" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
         <h2>{t('操作說明')}</h2>
-        <dl className="controls">{(hud.setup.spectate && hud.page === 'versus' ? WATCHING : CONTROLS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <dl className="controls">{(hud.setup.spectate && hud.page === 'versus' ? WATCHING : hud.layout !== 'desk' ? FINGERS : CONTROLS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <button type="button" className="primary" onClick={() => sheet.current!.close()}>{t('關閉')}</button>
       </dialog>
     </div>

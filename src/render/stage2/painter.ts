@@ -1,3 +1,4 @@
+import { quality } from '../quality';
 import { WORLD_H, WORLD_W } from '../../engine/constants';
 import { FIELD, INKS, PROP, type Land, type Prop } from './land';
 import { HEAD, NOISE, FULL_VS } from './shaders';
@@ -230,7 +231,7 @@ export async function paint(gl: GL, land: Land, quad: WebGLVertexArrayObject, re
   for (let i = 0; ready && i < 900 && !programs.every((p) => gl.getProgramParameter(p, ready.COMPLETION_STATUS_KHR)); i++) await rest();
   for (const p of programs) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || p === height ? 'height' : 'painter');
 
-  const fine = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= WORLD_W * FINE ? FINE : 1, w = WORLD_W * fine, h = WORLD_H * fine, spare: (WebGLTexture | WebGLFramebuffer)[] = [];
+  const fine = !quality.light && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= WORLD_W * FINE ? FINE : 1, w = WORLD_W * fine, h = WORLD_H * fine, spare: (WebGLTexture | WebGLFramebuffer)[] = [];
   const texture = (format: number, tw: number, th: number, levels = 1): WebGLTexture => {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, levels, format, tw, th);

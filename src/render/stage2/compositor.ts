@@ -1,3 +1,4 @@
+import { FEW_LIGHTS, quality } from '../quality';
 import { CHANNELS, LIFT, PAGE, type Atlas } from './atlas';
 import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, FLY_FS, MAX_LIGHTS, MAX_PITS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, TUFT_FS, TUFT_VS, UP_FS } from './shaders';
 import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../engine/constants';
@@ -287,7 +288,7 @@ export class Compositor {
     }
     gl.disable(gl.BLEND);
 
-    const lights = f.lights.slice(0, MAX_LIGHTS), { p } = this.programs.light;
+    const lights = f.lights.slice(0, quality.light ? FEW_LIGHTS : MAX_LIGHTS), { p } = this.programs.light;
     this.use('light', lit, { A: g.tex[0], N: g.tex[1], E: g.tex[2], M: g.tex[3], Q: this.quilt }, { ...mood, view, wave, lift: LIFT, time: f.time });
     gl.uniform1i(gl.getUniformLocation(p, 'count'), lights.length);
     if (lights.length > 0) { gl.uniform4fv(gl.getUniformLocation(p, 'P'), lights.flatMap((l) => [l.x, l.y, l.z, l.reach])); gl.uniform3fv(gl.getUniformLocation(p, 'K'), lights.flatMap((l) => [...l.color])); }

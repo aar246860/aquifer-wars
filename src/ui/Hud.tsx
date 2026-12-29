@@ -9,6 +9,7 @@ import { portrait } from '../render/sprites';
 import type { CardButton } from './commandCard';
 import type { Game, HudState } from './game';
 import { BandwidthMark, ComputeMark, DataMark, Icon } from './icons';
+import { echo } from './touch/device';
 import { OF, t } from '../i18n';
 
 export function TopBar({ game, hud }: { game: Game; hud: HudState }): ReactElement {
@@ -54,7 +55,7 @@ export function Minimap({ game }: { game: Game }): ReactElement {
         onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => touch(e, true)}
         onPointerMove={(e) => touch(e, false)}
-        onMouseDown={(e) => { held.current = e.button === 0; send(e, true); }}
+        onMouseDown={(e) => { if (echo()) return; held.current = e.button === 0; send(e, true); }}
         onMouseMove={(e) => { if (held.current) send(e, false); }}
       />
     </section>
@@ -76,7 +77,7 @@ const ORDER_TEXT: Record<string, string> = {
   build: t('前往工地'), construct: t('施工中'), repair: t('修復中'), cast: t('施放力場牆'), skill: t('施放技能'),
 };
 
-function unitStatus(u: Unit, tick: number): string {
+export function unitStatus(u: Unit, tick: number): string {
   if (u.air > 0) return t('升空，無法行動');
   if (u.pit > 0) return t('陷在地下，{0} 秒後爬出', (u.pit / 24).toFixed(1));
   if (u.mode === 'burrowing') return t('潛地中');
@@ -237,7 +238,7 @@ export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): Re
   );
 }
 
-function Tooltip({ b }: { b: CardButton }): ReactElement {
+export function Tooltip({ b }: { b: CardButton }): ReactElement {
   return (
     <div className="tooltip" role="tooltip" data-testid="tooltip">
       <div className="tip-head"><b>{b.name}</b><kbd>{b.hotkey}</kbd></div>

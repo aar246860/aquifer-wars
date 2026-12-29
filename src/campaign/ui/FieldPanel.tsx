@@ -7,7 +7,7 @@ import type { CampaignView } from '../session';
 import { Face } from './Face';
 
 /** Who is on the radio during a battle. The line stands there at once: in a fight nobody waits for letters. */
-function RadioPanel({ game, shot }: { game: Game; shot: boolean }): ReactElement | null {
+function RadioPanel({ game, shot, touch }: { game: Game; shot: boolean; touch: boolean }): ReactElement | null {
   const [now, setNow] = useState<OnAir | null>(null);
   useEffect(() => {
     let raf = 0;
@@ -24,20 +24,22 @@ function RadioPanel({ game, shot }: { game: Game; shot: boolean }): ReactElement
         <h3 style={{ color: c.light }}>{c.name}<small>{c.callsign}</small></h3>
         <p data-testid="radio-text">{line.text}</p>
       </div>
-      {shot && <p className="radio-keys"><kbd>{t('空白鍵')}</kbd>{GAP}{t('下一句')}{GAP}<kbd>Esc</kbd>{GAP}{t('跳過')}</p>}
+      {shot && touch && <p className="radio-keys">{t('點一下繼續')}{GAP}<button type="button" className="plate small" data-testid="shot-skip" onClick={() => game.campaign?.director?.skipShots()}>{t('跳過')}</button></p>}
+      {shot && !touch && <p className="radio-keys"><kbd>{t('空白鍵')}</kbd>{GAP}{t('下一句')}{GAP}<kbd>Esc</kbd>{GAP}{t('跳過')}</p>}
     </aside>
   );
 }
 
-/** Goals, the water and the clock of a mission. */
-export function FieldPanel({ game, view }: { game: Game; view: CampaignView }): ReactElement {
+/** Goals, the water and the clock of a mission. `folds`: on a small screen the goals fold away under their heading. */
+export function FieldPanel({ game, view, touch = false, folds = false }: { game: Game; view: CampaignView; touch?: boolean; folds?: boolean }): ReactElement {
+  const [open, setOpen] = useState(true), closed = folds && !open;
   const { goals, gauge, countdown, shot, mission, levers } = view;
   return (
     <>
       {shot && <div className="letterbox" data-testid="shot" />}
       <aside className={shot ? 'mission shot' : 'mission'} aria-label={t('任務目標')} data-testid="mission">
         <header>
-          <h2>{mission?.title}</h2>
+          {folds && !shot ? <button type="button" className="mission-fold" data-testid="mission-fold" aria-expanded={open} onClick={() => setOpen(!open)}>{mission?.title}</button> : <h2>{mission?.title}</h2>}
           {countdown && !shot && <b className="mission-clock" data-testid="countdown">{countdown.label}{GAP}{Math.floor(countdown.seconds / 60)}:{String(countdown.seconds % 60).padStart(2, '0')}</b>}
         </header>
         {gauge && (
@@ -47,7 +49,7 @@ export function FieldPanel({ game, view }: { game: Game; view: CampaignView }): 
             <small>{gauge.grace !== null ? t('低於紅線，再 {0} 秒就會壓密', Math.ceil(gauge.grace)) : gauge.note ?? t('紅線 {0}', gauge.line)}</small>
           </div>
         )}
-        {!shot && <ul>
+        {!shot && !closed && <ul>
           {goals.map((o) => (
             <li key={o.id} className={`${o.state}${o.side ? ' side' : ''}`} data-testid={`goal-${o.id}`} data-state={o.state}>
               <span>{o.side && <em>{t('次要')}</em>}{o.text}</span>{o.live && <b>{o.live}</b>}
@@ -56,11 +58,11 @@ export function FieldPanel({ game, view }: { game: Game; view: CampaignView }): 
         </ul>}
         {!shot && levers.map((l, i) => (
           <button key={l.id} type="button" className="lever" disabled={!l.ready} data-testid={`lever-${l.id}`} onClick={(e) => { e.currentTarget.blur(); game.pullLever(l.id); }}>
-            <b>{l.label}{i === 0 && <kbd>V</kbd>}</b><span>{l.hint}</span>
+            <b>{l.label}{i === 0 && !touch && <kbd>V</kbd>}</b>{!closed && <span>{l.hint}</span>}
           </button>
         ))}
       </aside>
-      <RadioPanel game={game} shot={shot} />
+      <RadioPanel game={game} shot={shot} touch={touch} />
     </>
   );
 }

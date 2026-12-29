@@ -1,0 +1,231 @@
+/* What only fingers get to see: `.shell` carries data-layout then. A mouse never comes here. */
+html { overscroll-behavior: none; }
+body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.shell[data-layout] {
+  /* What the notch, the round corners and the bar of the system leave free. */
+  --st: max(8px, env(safe-area-inset-top)); --sr: max(8px, env(safe-area-inset-right)); --sb: max(8px, env(safe-area-inset-bottom)); --sl: max(8px, env(safe-area-inset-left));
+  --st0: env(safe-area-inset-top); --sr0: env(safe-area-inset-right); --sb0: env(safe-area-inset-bottom); --sl0: env(safe-area-inset-left);
+  height: 100vh; height: 100dvh; overflow: hidden; touch-action: manipulation;
+}
+.shell[data-layout] .field canvas[data-testid=field] { touch-action: none; }
+.shell[data-layout] :is(.mini, .t-map) canvas { touch-action: none; }
+.shell[data-layout] kbd { display: none; }
+
+/* ---- keys: the same recess with two cut corners as every other button ---- */
+.t-key { --c: 8px; --rim: #56656F; --fill: linear-gradient(180deg, rgba(12, 17, 21, 0.92), rgba(26, 34, 41, 0.92) 70%, rgba(36, 47, 56, 0.92)); position: relative; isolation: isolate; display: grid; place-items: center; align-content: center; min-width: 44px; min-height: 44px; color: #DDE6EA; background: var(--rim); clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); font: 700 15px/1 var(--mono); touch-action: manipulation; }
+.t-key::before { content: ''; position: absolute; inset: 1px; z-index: -1; background: var(--grain), var(--fill); box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(255, 255, 255, 0.1); clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+.t-key:active:not(:disabled) { --rim: var(--accent); --fill: linear-gradient(180deg, #06090B, #1B2A30); translate: 0 1px; }
+.t-key:focus-visible { --rim: #FFFFFF; outline: 0; }
+.t-key:disabled { --rim: #2A343B; color: #6A7780; }
+.t-key:disabled img { filter: grayscale(1) brightness(0.5); }
+.t-key[aria-pressed=true] { --rim: linear-gradient(180deg, #FFE7AE, #B98A3A); --fill: linear-gradient(180deg, #3B2A0B, #7A5A1C); color: #FFF0C8; }
+.t-key img { display: block; image-rendering: pixelated; }
+.t-badge { position: absolute; right: 1px; bottom: 1px; min-width: 20px; padding: 0 var(--sp-4); font: 700 13px/18px var(--mono); text-align: center; color: #FFE27A; background: #05080A; clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 5px); }
+.t-key:disabled .t-badge { color: #7B858C; }
+
+/* ---- left thumb ---- */
+.t-rail { position: absolute; z-index: 3; left: var(--sl); bottom: var(--sb); width: 56px; display: flex; flex-direction: column-reverse; gap: var(--sp-4); }
+.t-rail .t-key { width: 56px; height: 52px; }
+.t-rail .t-lasso { height: 64px; gap: var(--sp-4); font: 700 12px/1.2 var(--ui); }
+.t-lasso.once, .t-lasso.lock { --rim: #7BE0A0; --fill: linear-gradient(180deg, #0D3323, #1F6B47); color: #E9FFF1; }
+.t-lock { position: absolute; right: 2px; top: 2px; display: grid; place-items: center; width: 18px; height: 18px; color: #0A1A12; background: #7BE0A0; }
+.t-tempo { display: flex; flex-direction: column; margin-bottom: var(--sp-4); }
+.t-tempo .t-key { height: 44px; --c: 0px; }
+.t-tempo .t-key:first-child { clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%, 0 8px); }
+.t-tempo .t-key[data-testid=tempo-0][aria-pressed=true] { --rim: #7FE8DC; --fill: linear-gradient(180deg, #0A3A3A, #14676A); color: #E2FFFB; }
+
+/* ---- right thumb ---- */
+.t-card { position: relative; }
+.t-card .cmd { touch-action: manipulation; }
+.t-card .cmd > img { width: 40px; height: 40px; }
+.t-price { position: absolute; z-index: 1; left: 1px; right: 1px; bottom: 1px; display: flex; justify-content: center; gap: var(--sp-4); font: 700 11px/14px var(--mono); background: rgba(5, 8, 10, 0.84); color: #9FD4F5; }
+.t-price .compute { color: #B9E67A; }
+.cmd.poor .t-price b { color: #FF9D91; }
+.cmd:has(.t-price) > :is(img, .glyph) { translate: 0 -5px; }
+.t-extra { display: flex; gap: var(--sp-4); }
+.t-ask { font: 700 20px/1 var(--mono); color: var(--gilt); }
+.ace-button.t-ace { --c: 10px; width: 54px; height: 54px; }
+.ace-button.t-ace .count { font-size: 20px; }
+.ace-button.t-ace .shut { width: 18px; height: 18px; }
+.t-ace.ready { --rim: linear-gradient(180deg, #FFE7AE, #B98A3A); --fill: radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--accent) 34%, #141008), #171006); animation: ready 2.4s ease-in-out infinite; }
+.t-ace.aiming { --rim: #FFFFFF; --fill: #7A5F14; animation: none; }
+.t-ace:is(.barracks, .building)::after { background: var(--hatch); }
+/* Beside the card and not above it: a finger that rests on a command hides neither. */
+.t-tip { position: absolute; z-index: 8; right: calc(100% + 8px); bottom: 0; width: 264px; }
+.t-tip .tooltip { position: relative; inset: auto; width: 100%; padding: var(--sp-12); gap: var(--sp-4); pointer-events: auto; }
+.t-tip .tooltip p { font-size: 13px; }
+
+/* ---- what waits for a yes ---- */
+.t-clear { position: absolute; z-index: 4; inset: 56px 8px 8px 72px; pointer-events: none; }
+.t-site { position: absolute; left: 0; top: 0; display: grid; grid-template-columns: 56px auto; gap: var(--sp-4) var(--sp-8); pointer-events: auto; transition: opacity 0.12s; }
+.t-site[data-carried=true] { opacity: 0.45; }
+.t-site .t-key { height: 52px; }
+.t-no { --rim: #FF8A7D; --fill: linear-gradient(180deg, #3A1210, #6B211B); color: #FFE3DF; }
+.t-yes { --rim: linear-gradient(180deg, #D8FFE6, #4FB47A); --fill: linear-gradient(180deg, #0F4A2E, #1F7A4C); color: #F0FFF5; display: flex; align-items: center; justify-content: center; gap: var(--sp-8); min-width: 116px; padding: 0 var(--sp-16); font: 700 17px/1 var(--ui); }
+.t-site.barred .t-yes { --rim: #46535D; --fill: linear-gradient(180deg, #11171B, #1C242A); color: #7B858C; }
+.t-site p { grid-column: 1 / -1; justify-self: center; max-width: 232px; padding: 0 var(--sp-8); font-size: 13px; line-height: 18px; text-align: center; background: rgba(5, 8, 10, 0.86); color: #D8FFE6; pointer-events: none; }
+.t-site.barred p { color: #FFB3A9; }
+
+/* ---- time stands still ---- */
+.t-frozen { position: absolute; inset: 0; z-index: 2; pointer-events: none; box-shadow: inset 0 0 0 2px #1C7C7F, inset 0 0 54px 6px rgba(3, 40, 44, 0.85); }
+.t-frozen p { position: absolute; bottom: 12px; left: 50%; translate: -50% 0; display: flex; align-items: baseline; gap: var(--sp-12); padding: var(--sp-4) var(--sp-16); white-space: nowrap; background: rgba(4, 26, 29, 0.92); border-bottom: 2px solid #2EC4B6; }
+.t-frozen b { font: 700 15px/1.3 var(--ui); color: #A9FFF4; }
+.t-frozen span { font-size: 12px; color: #BFD6D6; }
+
+/* ---- both: panels over the ground ---- */
+.shell[data-layout] .msg.hint, .shell[data-layout] .msg.alert { pointer-events: auto; }
+.shell[data-layout] .msg.hint { padding-right: var(--sp-8); }
+.shell[data-layout] .msg .plate { min-height: 44px; }
+.t-go { min-height: 44px; font-weight: 700; }
+.shell[data-layout] .msg.alert { padding-block: 0; }
+.shell[data-layout] .guide button.plate { height: 44px; padding-inline: var(--sp-16); }
+.shell[data-layout] .lesson-buttons button { min-height: 44px; }
+.shell[data-layout] .sheet.small { width: 340px; }
+.shell[data-layout] .overlay .sheet button { min-height: 44px; }
+.mission-fold { display: flex; align-items: center; gap: var(--sp-4); height: 44px; font: 700 14px/1.2 var(--epic); text-align: left; }
+.mission-fold::after { content: ''; width: 7px; height: 7px; border: solid var(--gilt); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -2px; }
+.mission-fold[aria-expanded=true]::after { rotate: 225deg; translate: 0 2px; }
+.shell[data-layout] .radio-keys { display: flex; align-items: center; gap: var(--sp-8); pointer-events: auto; }
+.shell[data-layout] .radio-keys .plate { min-height: 44px; }
+
+/* ---- tablet: the console stays, everything on it is big enough ---- */
+.shell[data-layout=tablet] { grid-template-rows: calc(48px + env(safe-area-inset-top)) minmax(0, 1fr) calc(184px + env(safe-area-inset-bottom)); }
+.shell[data-layout=tablet] .topbar { padding: var(--st0) var(--sr) 0 var(--sl); }
+.shell[data-layout=tablet] .topbar .tool { height: 44px; min-width: 44px; padding: 0 var(--sp-12); justify-content: center; }
+.shell[data-layout=tablet] .topbar .tools { gap: var(--sp-4); }
+.shell[data-layout=tablet] .console { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: var(--sp-4); padding: 0 var(--sr0) var(--sb0) var(--sl0); }
+.shell[data-layout=tablet] .groups { display: none; }
+.shell[data-layout=tablet] .panel.info { gap: var(--sp-8); }
+.shell[data-layout=tablet] .thumb { width: 46px; height: 46px; }
+.shell[data-layout=tablet] .slot { width: 44px; height: 44px; }
+.shell[data-layout=tablet] .research button { min-height: 44px; }
+.shell[data-layout=tablet] .card-grid { grid-template: repeat(3, 51px) / repeat(3, 54px); }
+.shell[data-layout=tablet] .t-card { display: flex; gap: var(--sp-4); padding: var(--sp-12) var(--sp-8); }
+.shell[data-layout=tablet] .t-extra { flex-direction: column-reverse; justify-content: flex-end; }
+.shell[data-layout=tablet] .t-extra > * { width: 56px; height: 56px; }
+.shell[data-layout=tablet] .t-tip { right: 8px; bottom: calc(100% + 8px); width: 300px; }
+.shell[data-layout=tablet] .field > .water-panel { left: auto; right: 8px; }
+.shell[data-layout=tablet] .water-panel summary { min-height: 32px; line-height: 32px; }
+.shell[data-layout=tablet] .water-panel .tool { height: 44px; }
+.shell[data-layout=tablet] .t-rail { left: calc(var(--sl) + 4px); bottom: 12px; width: 60px; }
+.shell[data-layout=tablet] .t-rail .t-key { width: 60px; height: 56px; }
+.shell[data-layout=tablet] .t-rail .t-lasso { height: 72px; }
+.shell[data-layout=tablet] .t-rail .t-tempo .t-key { height: 48px; }
+.shell[data-layout=tablet] .t-clear { inset: 8px 8px 8px 84px; }
+.shell[data-layout=tablet] .radio { width: min(440px, calc(100% - 364px)); }
+
+/* ---- phone: the ground is the whole screen ---- */
+.shell:is([data-layout=phone], [data-layout=upright]) { grid-template-rows: minmax(0, 1fr); }
+.shell[data-layout=phone] {
+  --rail: calc(var(--sl) + 52px + 8px); --deck: calc(var(--sr) + 156px + 8px);
+}
+.shell[data-layout=phone] .t-rail { width: 52px; gap: var(--sp-4); }
+.shell[data-layout=phone] .t-rail .t-key { width: 52px; height: 46px; }
+.shell[data-layout=phone] .t-rail .t-lasso { height: 56px; }
+.shell[data-layout=phone] .t-tempo { margin-bottom: 0; }
+.shell[data-layout=phone] .t-tempo .t-key { height: 44px; }
+.t-top { position: absolute; z-index: 3; inset: var(--st) var(--sr) auto var(--sl); display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.t-top > * { pointer-events: auto; }
+.t-purse { --c: 7px; display: flex; align-items: center; gap: var(--sp-12); height: 30px; padding: 0 var(--sp-12); background: linear-gradient(180deg, rgba(20, 27, 32, 0.9), rgba(8, 12, 15, 0.9)); border-bottom: 1px solid var(--bronze); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%); pointer-events: none; }
+.t-purse .res b { font-size: 15px; }
+.t-purse .clock { font-size: 14px; color: #C9D3D6; }
+.t-menu { width: 46px; height: 44px; }
+.t-map { position: absolute; z-index: 5; top: var(--st); right: calc(var(--sr) + 52px); }
+.t-map .mini { padding: 0; }
+.t-map .mini::before { content: none; }
+.t-map .mini canvas { position: static; width: 80px; height: 60px; outline: 1px solid var(--bronze); }
+.t-map.open .mini canvas { width: 196px; height: 147px; }
+.t-unfold { position: absolute; inset: 0; display: grid; place-items: end; color: var(--gilt); }
+.t-unfold .glyph { background: rgba(5, 8, 10, 0.8); }
+.t-fold { position: absolute; left: -46px; top: 0; }
+.shell[data-layout=phone] .t-card { position: absolute; z-index: 5; right: var(--sr); bottom: var(--sb); padding: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); }
+.shell[data-layout=phone] .t-card::before { content: none; }
+.shell[data-layout=phone] .card-grid { grid-template: repeat(3, 48px) / repeat(3, 50px); gap: var(--sp-4); }
+.shell[data-layout=phone] .t-card .cmd { --fill: linear-gradient(180deg, rgba(12, 17, 21, 0.94), rgba(26, 34, 41, 0.94) 70%, rgba(32, 42, 50, 0.94)); }
+.shell[data-layout=phone] .t-card .cmd.blank { visibility: hidden; }
+.shell[data-layout=phone] .t-ask { width: 46px; height: 46px; }
+.shell[data-layout=phone] .t-extra { align-items: flex-end; }
+.shell[data-layout=phone] .t-tip { width: min(264px, calc(100vw - 340px)); min-width: 232px; }
+.shell[data-layout=phone] .t-tip .tooltip { max-height: calc(100dvh - 60px); }
+.shell[data-layout=phone] .t-clear { inset: calc(var(--st) + 34px) var(--deck) calc(var(--sb) + 58px) var(--rail); }
+/* While something is being placed, only the ground and the two buttons matter. */
+.shell[data-layout=phone] .field:has(.t-site) > :is(.guide, .t-info, .radio) { display: none; }
+.t-info { position: absolute; z-index: 3; left: calc(50% + (var(--rail) - var(--deck)) / 2); bottom: var(--sb); width: max-content; max-width: calc(100% - var(--rail) - var(--deck)); display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-8); translate: -50% 0; --c: 8px; }
+.t-face { position: relative; flex: none; }
+.t-face img { display: block; image-rendering: pixelated; background: var(--ink); box-shadow: 0 0 0 1px var(--bronze); }
+.t-facts { width: 176px; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-4); }
+.t-facts h2 { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-8); font: 700 13px/16px var(--ui); white-space: nowrap; }
+.t-facts h2 small { font: 700 12px/16px var(--mono); color: #C9D3D6; }
+.t-facts p { font-size: 12px; line-height: 15px; color: #B9C4C9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 740px) { .t-facts { width: 132px; } }
+.t-line { display: block; height: 5px; background: var(--ink); box-shadow: 0 0 0 1px #2F3A42; }
+.t-line span { display: block; height: 100%; background: var(--green); }
+.t-line.low span { background: var(--red); }
+.t-line.shield span { background: var(--teal); }
+.t-line.energy span { background: var(--brass); }
+.t-line.heat span { background: var(--orange); }
+.t-line.hot span { background: #FF5A2B; }
+.t-line.ood span { background: #84CC16; }
+.t-line.head span { background: #2E9FE6; }
+.t-line.head.low span { background: #A97B3A; }
+.t-kinds { display: flex; gap: var(--sp-4); min-width: 0; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
+.t-kinds .t-key { flex: none; width: 46px; height: 46px; }
+.t-kinds .t-line { position: absolute; left: 2px; top: 2px; width: 26px; height: 4px; }
+.t-off { flex: none; }
+
+/* What talks to the player on a phone: one place each, none over a thumb. */
+.shell[data-layout=phone] .messages { bottom: auto; top: calc(var(--st) + 36px); left: var(--rail); right: var(--deck); gap: var(--sp-4); }
+.shell[data-layout=phone] .messages:has(~ .guide) { top: calc(var(--st) + 88px); }
+.shell[data-layout=phone] .messages:has(~ :is(.mission, .lesson)) { left: calc(var(--rail) + 236px); }
+.shell[data-layout=phone] .msg { padding: var(--sp-4) var(--sp-16); font-size: 13px; }
+.shell[data-layout=phone] .msg.alert { padding-block: 0; }
+.shell[data-layout=phone] .field > .guide { top: calc(var(--st) + 36px); left: var(--rail); right: auto; max-width: calc(100% - var(--rail) - var(--deck)); grid-template-columns: minmax(0, 1fr) auto auto; padding: 0 0 0 var(--sp-12); gap: var(--sp-8); }
+.shell[data-layout=phone] .guide ol { display: none; }
+.shell[data-layout=phone] .guide p { grid-area: 1 / 1; font-size: 13px; line-height: 18px; }
+.shell[data-layout=phone] .guide [data-testid=guide-go] { grid-area: 1 / 2; }
+.shell[data-layout=phone] .guide [data-testid=guide-close] { grid-area: 1 / 3; }
+.shell[data-layout=phone] .guide button.plate { padding-inline: var(--sp-12); font-size: 13px; }
+.shell[data-layout=phone] .field > .water-panel { display: none; }
+.shell[data-layout=phone] :is(.mission, .lesson) { top: calc(var(--st) + 36px); left: var(--rail); right: auto; width: 228px; padding: var(--sp-8) var(--sp-12); gap: var(--sp-4); }
+.shell[data-layout=phone] .mission ul { font-size: 12px; line-height: 1.35; }
+.shell[data-layout=phone] .gauge { font-size: 12px; }
+.shell[data-layout=phone] .gauge > b { font-size: 16px; }
+.shell[data-layout=phone] .gauge-track { height: 6px; }
+.shell[data-layout=phone] .lever { min-height: 44px; padding: var(--sp-4) var(--sp-12); }
+.shell[data-layout=phone] .lesson h2 { font-size: 14px; }
+.shell[data-layout=phone] .lesson[data-state=running] li:not(.now) { display: none; }
+.shell[data-layout=phone] .lesson li.now { font-size: 13px; line-height: 1.35; }
+.shell[data-layout=phone] .lesson-why, .shell[data-layout=phone] .lesson-live { font-size: 12px; line-height: 1.35; }
+.shell[data-layout=phone] .lesson-note { display: none; }
+.shell[data-layout=phone] .lesson-buttons { gap: var(--sp-4); }
+.shell[data-layout=phone] .lesson-buttons button { padding: 0 var(--sp-8); font-size: 13px; }
+.shell[data-layout=phone] .lesson[data-state=running] [data-testid=lesson-leave] { display: none; }
+.shell[data-layout=phone] .radio { top: auto; left: var(--rail); bottom: calc(var(--sb) + 62px); width: min(420px, calc(100% - var(--rail) - var(--deck))); padding: var(--sp-4) var(--sp-8); gap: var(--sp-8); }
+.shell[data-layout=phone] .radio-face { width: 44px; height: 48px; }
+.shell[data-layout=phone] .radio-text h3 { font-size: 12px; }
+.shell[data-layout=phone] .radio-text p { font-size: 14px; }
+.shell[data-layout=phone] .radio.shot { left: 50%; bottom: 6px; width: min(640px, calc(100% - var(--sl) - var(--sr))); }
+.shell[data-layout=phone] .radio.shot .radio-text p { font-size: 16px; }
+.shell[data-layout=phone] .letterbox { box-shadow: inset 0 40px 0 var(--ink), inset 0 -84px 0 var(--ink); }
+.shell[data-layout=phone] .mission.shot { top: 48px; }
+.shell[data-layout=phone] .t-frozen p { bottom: auto; top: calc(var(--st) - 2px); left: calc(50% + (var(--sl) - var(--sr) + 100px) / 2); width: max-content; max-width: calc(100vw - var(--sl) - var(--sr) - 396px); justify-content: center; gap: 0 var(--sp-8); flex-wrap: wrap; padding: 0 var(--sp-12); white-space: normal; }
+.shell[data-layout=phone] .t-frozen b { font-size: 13px; }
+.shell[data-layout=phone] .t-frozen span { font-size: 11px; }
+.shell[data-layout=phone] .overlay { padding: var(--st) var(--sr) var(--sb) var(--sl); }
+/* A low window has no room for one long column of buttons. */
+.shell[data-layout=phone] .sheet.small { width: min(560px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-8); padding: var(--sp-16) var(--sp-24); }
+.shell[data-layout=phone] .sheet.small > :is(h1, h2, p) { grid-column: 1 / -1; }
+.shell[data-layout=phone] .sheet.small button { padding: var(--sp-8) var(--sp-12); font-size: 15px; }
+
+/* ---- a phone held upright ---- */
+.t-turn { z-index: 15; background: rgba(5, 8, 10, 0.86); }
+.t-turn .sheet { align-items: center; text-align: center; padding: var(--sp-24); }
+.t-title { font: 700 24px/1.2 var(--ui); }
+.t-turn p { font-size: 15px; line-height: 1.6; }
+.t-phone { transform-box: fill-box; transform-origin: center; animation: turn 3.2s ease-in-out infinite; }
+@keyframes turn { 0%, 20%, 100% { transform: translateX(16px); } 50%, 85% { transform: translateX(16px) rotate(90deg); } }
+@media (prefers-reduced-motion: reduce) { .t-phone, .t-ace.ready { animation: none; } }
+
+/* No keyboard, no key to name. */
+@media (pointer: coarse) and (hover: none) { .go > span { display: none; } }
+.shell[data-layout=tablet] .messages { bottom: 56px; }

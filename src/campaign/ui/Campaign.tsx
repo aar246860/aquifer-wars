@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactElement } from 'react';
+import { useCallback, useState, type ReactElement, type ReactNode } from 'react';
 import { NEXT, t } from '../../i18n';
 import type { Game } from '../../ui/game';
 import { clock } from '../../ui/report';
@@ -138,13 +138,15 @@ export function CampaignScreens({ game, view }: Props): ReactElement | null {
   return null;
 }
 
-export function CampaignPaused({ game }: { game: Game }): ReactElement {
+/** `quality`: a switch for devices that are held in the hands. */
+export function CampaignPaused({ game, quality }: { game: Game; quality?: ReactNode }): ReactElement {
   return (
     <div className="overlay">
       <div className="sheet small">
         <h2>{t('已暫停')}</h2>
         <button className="primary" autoFocus onClick={() => game.togglePause()}>{t('繼續任務')}</button>
         <button className="secondary" data-testid="mission-again" onClick={() => game.restart()}>{t('重來本關')}</button>
+        {quality}
         <button className="secondary danger" data-testid="mission-leave" onClick={() => game.openCampaign()}>{t('離開任務')}</button>
       </div>
     </div>

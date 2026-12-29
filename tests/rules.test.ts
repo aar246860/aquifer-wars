@@ -23,7 +23,8 @@ describe('4 px proximity system', () => {
   it('uses nothing but those variables for every margin, padding and gap', () => {
     const decls = [...all.matchAll(/(?:^|[\s;{])((?:margin|padding|gap|row-gap|column-gap)(?:-[a-z]+)?)\s*:\s*([^;}]+)/g)];
     expect(decls.length).toBeGreaterThan(30);
-    const bad = decls.filter((d) => !d[2].trim().split(/\s+/).every((v) => v === '0' || /^var\(--sp-(4|8|12|16|24|32|48)\)$/.test(v))).map((d) => d[0].trim());
+    // One more kind: what a notch or the bar of a phone takes away, along the edge of the screen (`--st`, `--sr`, `--sb`, `--sl` in touch.css).
+    const bad = decls.filter((d) => !d[2].trim().split(/\s+/).every((v) => v === '0' || /^var\(--s[trbl]0?\)$/.test(v) || /^var\(--sp-(4|8|12|16|24|32|48)\)$/.test(v))).map((d) => d[0].trim());
     expect(bad).toEqual([]);
   });
 

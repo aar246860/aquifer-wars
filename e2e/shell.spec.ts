@@ -160,12 +160,11 @@ test('result: razed to the last building is not a resignation', async ({ page })
   }
 });
 
-test('cover on a phone: one line says what the game needs; on a computer it is not there', async ({ page }) => {
-  for (const [w, h, there] of [[390, 844, true], [844, 390, true], [899, 700, true], [900, 700, false], [1024, 640, false], [1280, 800, false]] as const) {
+test('cover in every size of window: on a computer no line about phones, and nothing cut off', async ({ page }) => {
+  for (const [w, h, there] of [[390, 844, false], [844, 390, false], [899, 700, false], [900, 700, false], [1024, 640, false], [1280, 800, false]] as const) {
     await page.setViewportSize({ width: w, height: h });
     await open(page);
     const note = page.getByTestId('wants-mouse');
-    if (there) await expect(note).toHaveText('親自指揮需要滑鼠與鍵盤；手機可由「自由對戰」選「電腦觀戰」。');
     await expect(note).toBeVisible({ visible: there });
     // No scroll bars, everything inside the window, and nothing on top of anything else.
     const bad = await page.evaluate(() => {

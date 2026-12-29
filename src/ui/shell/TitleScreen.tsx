@@ -33,7 +33,7 @@ export function TitleScreen({ game, hud, onPainted, onFilm }: { game: Game; hud:
       <div className="title-block">
         <h1>AQUIFER WARS</h1>
         <p>{t('含水層只有一座，解法有四派。')}</p>
-        <p className="wants-mouse" data-testid="wants-mouse">{t('親自指揮需要滑鼠與鍵盤；手機可由「自由對戰」選「電腦觀戰」。')}</p>
+        <p className="wants-mouse" data-testid="wants-mouse">{t('手機可用手指操作；對戰時請轉動裝置，以較寬的畫面進行。')}</p>
         <nav className="title-ways" aria-label={t('主選單')}>
           <button type="button" className="plate" data-testid="campaign" onClick={() => game.openCampaign()}><b>{t('劇情戰役')}</b><span>{chapter}</span></button>
           <button type="button" className="plate lit" data-testid="versus" onClick={() => game.openVersus()}><b>{t('自由對戰')}</b><span>{t('選陣營、對手與地圖')}</span></button>

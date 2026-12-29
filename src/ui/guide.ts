@@ -1,3 +1,4 @@
+import { said } from './touch/device';
 import { ECONOMY, orderBandwidth, type BuildingDef } from '../data';
 import { BUILDINGS, FIELD_NAME, UNITS, buildingFor, unitFor } from '../i18n/names';
 import { MAP_H, MAP_W, TILE } from '../engine/constants';
@@ -66,16 +67,16 @@ export function computeAdvice(sim: Sim, me: PlayerId): Advice | null {
   const d = buildingFor(faction, 'extractor'), supply = buildingFor(faction, 'supply'), done = mine.find((b) => b.type === d.id && b.done);
   if (done) {
     if (workers(sim, me).some((u) => gathers(sim, u, 'compute'))) return null;
-    return { text: t('選 2 名工兵，右鍵點{0}採集算力', d.name), mark: spot(done, 44), glow: [], go: { workers: 2, page: false } };
+    return { text: said(t('選 2 名工兵，右鍵點{0}採集算力', d.name), t('選 2 名工兵，再點{0}採集算力', d.name)), mark: spot(done, 44), glow: [], go: { workers: 2, page: false } };
   }
   const site = mine.find((b) => b.type === d.id), nodes = [...sim.resources.values()].filter((r) => r.res === 'compute' && r.amount > 0 && !r.extractor && sim.fog[me].at(r.tx, r.ty) > 0), node = near(nodes, hall);
   if (site) return raise(sim, me, d, '', null);
   if (!node) return null;
   if (d.needsField && !sim.inField(me, node.tx, node.ty, node.w, node.h)) {
     const reaches = (b: Building): boolean => Math.hypot(b.x - node.x, b.y - node.y) <= supply.field! * TILE;
-    return raise(sim, me, supply, t('選工兵，按 B、{0}，在標記處蓋{1}', supply.hotkey, supply.name), reach(sim, me, supply, node, hall), reaches);
+    return raise(sim, me, supply, said(t('選工兵，按 B、{0}，在標記處蓋{1}', supply.hotkey, supply.name), t('選工兵，按「建造」，在標記處蓋{0}', supply.name)), reach(sim, me, supply, node, hall), reaches);
   }
-  return raise(sim, me, d, t('選工兵，按 B、{0}，左鍵點標記的超算節點', d.hotkey), spot(node, 44));
+  return raise(sim, me, d, said(t('選工兵，按 B、{0}，左鍵點標記的超算節點', d.hotkey), t('選工兵，按「建造」，在標記的超算節點蓋{0}', d.name)), spot(node, 44));
 }
 
 export class Guide {
@@ -107,18 +108,18 @@ export class Guide {
     const { me, passed } = this, { faction } = sim.players[me], mine = own(sim, me), hall = mine.find((b) => BUILDINGS[b.type].role === 'hall');
     if (this.finished || !hall) return null;
     const hands = workers(sim, me), well = near(sim.wells.filter((w) => w.amount > 0), hall);
-    if (well && hands.length > 0 && !hands.some((u) => gathers(sim, u, 'data') || u.orders[0]?.t === 'build' || u.orders[0]?.t === 'construct')) return { text: t('框選工兵，右鍵點標記的觀測井採集數據'), mark: spot(well, 40), glow: ['gather'], go: { workers: ECONOMY.startWorkers, page: false } };
+    if (well && hands.length > 0 && !hands.some((u) => gathers(sim, u, 'data') || u.orders[0]?.t === 'build' || u.orders[0]?.t === 'construct')) return { text: said(t('框選工兵，右鍵點標記的觀測井採集數據'), t('框選工兵，再點標記的觀測井採集數據')), mark: spot(well, 40), glow: ['gather'], go: { workers: ECONOMY.startWorkers, page: false } };
     const supply = buildingFor(faction, 'supply'), barracks = buildingFor(faction, 'barracks'), line = unitFor(faction, 'line');
     if (!passed[0]) return computeAdvice(sim, me) ?? { text: t('等工兵帶回算力'), mark: null, glow: [], go: null };
     const camp = mine.find((b) => b.type === barracks.id && b.done);
     if (!passed[1] || !camp) {
-      if (!sim.has(me, supply.id)) return raise(sim, me, supply, t('{0}要先有{1}：選工兵，按 B、{2}', barracks.name, supply.name, supply.hotkey), null);
-      return raise(sim, me, barracks, t('選工兵，按 B、{0}{1}蓋{2}', barracks.hotkey, barracks.needsField ? t('，在{0}內', FIELD_NAME[faction]) : '', barracks.name), null);
+      if (!sim.has(me, supply.id)) return raise(sim, me, supply, said(t('{0}要先有{1}：選工兵，按 B、{2}', barracks.name, supply.name, supply.hotkey), t('{0}要先有{1}：選工兵，按「建造」', barracks.name, supply.name)), null);
+      return raise(sim, me, barracks, said(t('選工兵，按 B、{0}{1}蓋{2}', barracks.hotkey, barracks.needsField ? t('，在{0}內', FIELD_NAME[faction]) : '', barracks.name), t('選工兵，按「建造」{0}蓋{1}', barracks.needsField ? t('，在{0}內', FIELD_NAME[faction]) : '', barracks.name)), null);
     }
     const n = this.trained.size + camp.queue.length;
-    if (n < SQUAD_SIZE && sim.bandwidthUsed(me) + orderBandwidth(line) > sim.bandwidthCap(me)) return raise(sim, me, supply, t('頻寬不足：選工兵，按 B、{0}，再蓋一座{1}', supply.hotkey, supply.name), null);
-    if (this.trained.size < SQUAD_SIZE) return { text: n < SQUAD_SIZE ? t('點選{0}，按 {1} 生產{2}（{3}/{4}）', barracks.name, line.hotkey, after(line.name), this.trained.size, SQUAD_SIZE) : t('{0}生產中（{1}/{2}）', line.name, this.trained.size, SQUAD_SIZE), mark: spot(camp, 58), glow: n < SQUAD_SIZE ? [`train-${line.id}`] : [], go: n < SQUAD_SIZE ? { building: camp.id } : null };
-    return { text: t('框選部隊，按 {0}，再左鍵點敵方方向推進', attack), mark: null, glow: ['attack'], go: null };
+    if (n < SQUAD_SIZE && sim.bandwidthUsed(me) + orderBandwidth(line) > sim.bandwidthCap(me)) return raise(sim, me, supply, said(t('頻寬不足：選工兵，按 B、{0}，再蓋一座{1}', supply.hotkey, supply.name), t('頻寬不足：選工兵，再蓋一座{0}', supply.name)), null);
+    if (this.trained.size < SQUAD_SIZE) return { text: n < SQUAD_SIZE ? said(t('點選{0}，按 {1} 生產{2}（{3}/{4}）', barracks.name, line.hotkey, after(line.name), this.trained.size, SQUAD_SIZE), t('點選{0}，再點圖示生產{1}（{2}/{3}）', barracks.name, line.name, this.trained.size, SQUAD_SIZE)) : t('{0}生產中（{1}/{2}）', line.name, this.trained.size, SQUAD_SIZE), mark: spot(camp, 58), glow: n < SQUAD_SIZE ? [`train-${line.id}`] : [], go: n < SQUAD_SIZE ? { building: camp.id } : null };
+    return { text: said(t('框選部隊，按 {0}，再左鍵點敵方方向推進', attack), t('按「全軍」，再按「攻擊移動」，點敵方方向推進')), mark: null, glow: ['attack'], go: null };
   }
 
   view(sim: Sim, attack: string): GuideView {
