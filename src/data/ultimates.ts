@@ -46,7 +46,7 @@ export const ULTIMATES: Record<FactionId, UltimateDef> = {
 export const DARCY = {
   /** seconds */
   duration: 5,
-  /** Share of the damage that goes into the memory buffer; the field centre decides whether it stands on a fault. */
+  /** Share of the damage that goes into the memory buffer; for every unit the ground below it decides. */
   stored: 0.7, storedOnFault: 0.4,
   /** Of the buffer: half becomes the wave, 35 % is settled, the rest is dissipated. */
   released: 0.5, settled: 0.35,

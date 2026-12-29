@@ -206,6 +206,7 @@ export class Sim {
     return this.players[u.owner].faction === 'analyticals' && this.nav.terrainAt(u.x, u.y) === Terrain.FAULT;
   }
 
+  /** Where the shield of this unit comes to rest where it stands. */
   shieldCap(u: Unit): number { return this.onFault(u) ? u.maxShield * SHIELD.faultFactor : u.maxShield; }
 
   /** px per tick, after terrain and stance. */
@@ -367,8 +368,8 @@ export class Sim {
     for (const u of this.units.values()) {
       if (u.maxShield === 0) continue;
       const cap = this.shieldCap(u);
-      if (u.shield > cap) u.shield = cap;
-      else if (cap === u.maxShield && this.tick - u.lastCombat >= quiet) u.shield = Math.min(cap, u.shield + step);
+      if (u.shield > cap) u.shield = Math.max(cap, u.shield - SHIELD.faultLeak * u.maxShield * DT);
+      else if (this.tick - u.lastCombat >= quiet) u.shield = Math.min(cap, u.shield + step);
     }
     for (const b of this.buildings.values()) {
       if (b.maxShield > 0 && b.done && this.tick - b.lastCombat >= quiet) b.shield = Math.min(b.maxShield, b.shield + step);

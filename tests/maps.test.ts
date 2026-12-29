@@ -125,8 +125,8 @@ describe('fault', () => {
     const sim = new Sim({ seed: 1, empty: true, map: 'fault' });
     sim.spawnBuilding(0, 'boundary', 0, 0, true); sim.spawnBuilding(1, 'server', 62, 46, true);
     const a = sim.spawnUnit(0, 'theis', at(24), at(20)), b = sim.spawnUnit(1, 'upwind', at(44), at(30));
-    sim.step();
-    expect(a.shield).toBe(a.maxShield * 0.7);
+    for (let i = 0; i < 24 * 3 + 1; i++) sim.step();
+    expect(a.shield).toBeCloseTo(a.maxShield * 0.7, 6);
     expect(sim.onFault(b)).toBe(false);
   });
 });

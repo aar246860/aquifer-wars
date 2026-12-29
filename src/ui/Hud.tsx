@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import { AQUIFER, ARMOR_MATRIX, CFL, ENKF, NOISE, OOD, SUBSIDENCE, VARIANCE, type BuildingType, type UnitType } from '../data';
+import { AQUIFER, ARMOR_MATRIX, CFL, ENKF, NOISE, OOD, SHIELD, SUBSIDENCE, VARIANCE, type BuildingType, type UnitType } from '../data';
 import { HYDRO } from '../data/hydrogeology';
 import { BUILDINGS, FACTION_NAME, UNITS, buildingFor } from '../i18n/names';
 import type { Building, Unit } from '../engine/types';
@@ -117,7 +117,7 @@ function Research({ of }: { of: NonNullable<(typeof UNITS)[Unit['type']]['resear
   );
 }
 
-function UnitInfo({ u, mine, sunken, tick, alias, side }: { u: Unit; mine: boolean; side?: string; sunken: boolean; tick: number; alias: Alias }): ReactElement {
+function UnitInfo({ u, mine, sunken, leaking, tick, alias, side }: { u: Unit; mine: boolean; side?: string; sunken: boolean; leaking: boolean; tick: number; alias: Alias }): ReactElement {
   const d = UNITS[u.type];
   const w = u.mode === 'siege' && d.siege ? d.siege.weapon : d.weapon;
   const siege = ARMOR_MATRIX.siege;
@@ -130,7 +130,7 @@ function UnitInfo({ u, mine, sunken, tick, alias, side }: { u: Unit; mine: boole
         <Bar kind={u.hp / u.maxHp > 0.3 ? 'hp' : 'hp low'} label={t('結構')} value={u.hp} max={u.maxHp} />
         {d.wall && mine && <Bar kind="energy" label={t('能量')} value={Math.floor(u.energy)} max={d.wall.maxEnergy} />}
         {d.ood && <Bar kind={u.ood > OOD.warn || u.runaway > 0 ? 'ood hot' : 'ood'} label={t('幻覺')} value={u.runaway > 0 ? OOD.max : u.ood} max={OOD.max} />}
-        <p className="status">{mine ? unitStatus(u, tick) : t('敵方單位')}{tick < u.noisyUntil ? t('；雜訊霧，攻速 -{0}%', Math.round((1 - NOISE.rate) * 100)) : ''}{sunken ? t('；地層下陷，移速 -40%') : ''}</p>
+        <p className="status">{mine ? unitStatus(u, tick) : t('敵方單位')}{tick < u.noisyUntil ? t('；雜訊霧，攻速 -{0}%', Math.round((1 - NOISE.rate) * 100)) : ''}{sunken ? t('；地層下陷，移速 -40%') : ''}{leaking ? t('；斷層上，護盾流失到 {0}%', Math.round(SHIELD.faultFactor * 100)) : ''}</p>
       </div>
       <dl className="stats">
         <div><dt>{t('攻擊')}</dt><dd>{w.damage}{d.variance ? ` ±${Math.round((VARIANCE.max - 1) * 100)}%` : ''}{w.type === 'siege' ? t(' 穿甲') : t(' 普通')}{w.splash ? t('・濺射') : ''}</dd></div>
@@ -191,7 +191,7 @@ export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): Re
   const side = one && watch ? SIDE[one.owner] : undefined, mine = one?.owner === 0 || !!watch;
   let body: ReactElement;
   if (one) {
-    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} side={side} sunken={game.sim.physics.sunken(game.sim, one.x, one.y)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
+    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} side={side} sunken={game.sim.physics.sunken(game.sim, one.x, one.y)} leaking={one.maxShield > 0 && game.sim.onFault(one)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
   } else if (selected.length > 1) {
     const counts = new Map<UnitType | BuildingType, number>();
     for (const e of selected) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);

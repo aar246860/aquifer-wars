@@ -162,7 +162,7 @@ function ground(): Chapter {
         live: shields, mark: () => ({ x: at(24.6), y: at(22.6), r: 60 }), done: () => alive().length > 0 && alive().every((u) => sim.onFault(u)),
       },
       {
-        text: t('退回斷層外的標記'), why: t('在斷層上，解析派護盾上限只剩 {0}：由 {1} 降為 {2}。離開後會慢慢回充。', percent(SHIELD.faultFactor), full, Math.round(full * SHIELD.faultFactor)),
+        text: t('退回斷層外的標記'), why: t('在斷層上，解析派護盾幾秒內流失到 {0}：由 {1} 降為 {2}。離開後會慢慢回充。', percent(SHIELD.faultFactor), full, Math.round(full * SHIELD.faultFactor)),
         live: shields, mark: () => ({ x: at(16.5), y: at(23.5), r: 60 }), done: () => alive().every((u) => !sim.onFault(u)),
       },
       {

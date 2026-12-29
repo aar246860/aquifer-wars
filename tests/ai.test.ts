@@ -270,7 +270,7 @@ describe('when the army goes out', () => {
       expect(ai.phase).toBe('attack');
       const lead = army.filter((u) => u.orders[0]?.t === 'amove').reduce((a, b) => (b.x > a.x ? b : a));
       crowdOf(sim, 'swarm', n, lead.x / TILE + 4, lead.y / TILE);
-      play(1);
+      play(2);
       return ai.phase;
     };
     expect(after(6)).toBe('attack');

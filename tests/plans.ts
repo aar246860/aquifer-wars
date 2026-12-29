@@ -1,4 +1,5 @@
 import { alive, within } from '../src/campaign/director';
+import type { Unit } from '../src/engine/types';
 import { t } from '../src/i18n';
 import type { Plan } from './campaignPlay';
 
@@ -54,21 +55,27 @@ export const confidence = (gaps: readonly number[], greet = true): Plan => {
   };
 };
 
-/** Mission 5: `clever` holds fire and sends the pulse in time, the other one just shoots. */
-export const axioms = (clever: boolean): Plan => { let regroup = false; return (d, sim, h) => {
-  const troops = fighters(sim), car = h.named(d, t('基準觀測車'))[0], marks = d.play.beacons(), next = marks.find((b) => b.kind === 'strike'), exit = marks.find((b) => b.kind === 'go');
+/** Mission 5: `clever` holds fire and sends the pulse in time, the other one just shoots. The car stays behind the troops, and whoever is after it comes first. */
+export const axioms = (clever: boolean): Plan => { let away = true; return (d, sim, h) => {
+  const troops = fighters(sim), car = h.named(d, t('基準觀測車'))[0], marks = d.play.beacons(), next = marks.find((b) => b.kind === 'strike'), exit = marks.find((b) => b.kind === 'go'), home = { x: 50 * 32, y: 36 * 32 };
   if (!car) return;
   h.pump(4); h.train(16);
-  if (exit) { h.move([car], exit, 2); h.attack(troops, { x: car.x, y: car.y - 60 }, 3); return; }
-  if (!next || (troops.length < 8 && d.phase === 'siege' && d.now < 60)) return;
-  const home = { x: 50 * 32, y: 36 * 32 };
-  if (troops.length < 7) { regroup = true; } else if (troops.length >= 10) regroup = false;
-  if (regroup && d.phase === 'pulse') { h.move([car], home, 2); h.move(troops.filter((u) => !u.target), home, 4); return; }
-  const array = [...sim.buildings.values()].find((b) => b.owner === 1 && b.x === next.x)!, open = next.label.startsWith(t('護盾失效 {0}', '').trim()), clock = Number(next.label.match(/\d+$/)![0]), foes = alive(sim, 1).filter((u) => within(u, next, 9) && sim.canSee(0, u) && u.type === 'theis');
-  if (open || !clever || d.phase === 'siege') h.raze(troops, array.id); else if (foes.length > 0) h.attack(troops, foes[0], 2); else h.attack(troops, { x: next.x + 100, y: next.y + 60 }, 3);
-  h.move([car], troops.filter((u) => within(u, next, 9)).length >= 3 ? { x: next.x + 200, y: next.y + 130 } : { x: troops[0]?.x ?? car.x, y: (troops[0]?.y ?? car.y) + 40 }, 2);
-  const lever = d.play.levers!()[0];
-  if (clever && lever?.ready && (clock === 4 || clock === 5) && troops.filter((u) => within(u, next, 9)).length >= 4) lever.run();
+  const near = (at: { x: number; y: number }, r: number): Unit[] => alive(sim, 1, 'theis').filter((u) => within(u, at, r) && sim.canSee(0, u));
+  if (exit) {
+    const foes = near(car, 9);
+    if (foes.length > 0 && troops.length > 2) { h.attack(troops, foes[0], 2); h.move([car], home, 2); } else { h.move([car], exit, 2); h.attack(troops, { x: car.x, y: car.y - 60 }, 3); }
+    return;
+  }
+  if (!next) return;
+  const hunters = near(car, 7);
+  if (hunters.length > 0) { h.move([car], home, 1); sim.issue({ c: 'amove', player: 0, units: troops.filter((u) => !u.target).map((u) => u.id), x: hunters[0].x, y: hunters[0].y }); return; }
+  if (troops.length < 5) away = true; else if (troops.length >= 10) away = false;
+  if (away) { h.move([car], home, 2); h.move(troops.filter((u) => !u.target), home, 4); return; }
+  const array = [...sim.buildings.values()].find((b) => b.owner === 1 && b.x === next.x)!, open = next.label.startsWith(t('護盾失效 {0}', '').trim()), clock = Number(next.label.match(/\d+$/)![0]), foes = near(next, 9);
+  if (foes.length > 0) h.attack(troops, foes[0], 2); else if (open || !clever || d.phase === 'siege') h.raze(troops, array.id); else h.attack(troops, { x: next.x + 100, y: next.y + 60 }, 3);
+  const there = troops.filter((u) => within(u, next, 9)).length, lever = d.play.levers!()[0];
+  h.move([car], there >= 3 && foes.length === 0 ? { x: next.x + 200, y: next.y + 130 } : { x: troops[0].x + 200, y: troops[0].y + 130 }, 2);
+  if (clever && lever?.ready && (clock === 4 || clock === 5) && there >= 4) lever.run();
 }; };
 
 /** Mission 6: `core` false never casts; `shout` false tries to take the well by force. */

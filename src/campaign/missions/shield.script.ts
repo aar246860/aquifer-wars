@@ -53,7 +53,7 @@ export const BRIEFING: readonly Act[] = [
 
 export const SCENES = {
   opening: scene('開場，議會基地', lin('基準一就位。走中線，拆三座校正站。')),
-  capped: scene('第一名尖兵踏上斷層', lin('護盾剩七成。充不回去。'), eos('圖上是均質的，連護盾也要懷疑圖嗎？')),
+  capped: scene('第一名尖兵踏上斷層', lin('護盾在流失。到七成才停。'), eos('圖上是均質的，連護盾也要懷疑圖嗎？')),
   first: scene('第一座校正站倒下，補給車從基地開出', lin('第一座。補給車，走中線跟上。')),
   signal: scene('頻道混入無署名訊號', mist('中段會沉。{from} 到 {to} 秒後。'), zhou('你聽到了吧？'), lin('雜訊。繼續推進。')),
   sunk: scene('反轉。走廊中段下陷，鏡頭移到陷住的補給車', lin('補給車陷住了。', 'WARNING'), zhou('有人報過時間，你沒轉告。', 'ATTACK'), lin('我沒轉告。')),

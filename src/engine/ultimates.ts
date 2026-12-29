@@ -33,8 +33,7 @@ export function castUltimate(sim: Sim, p: PlayerId, x: number, y: number): void 
 
   const base = { id: sim.newId(), owner: p, x, y, at: sim.tick };
   if (me.faction === 'analyticals') {
-    const share = sim.nav.terrainAt(x, y) === Terrain.FAULT ? DARCY.storedOnFault : DARCY.stored;
-    sim.ultimates.push({ ...base, k: 'darcy', until: sim.tick + secs(DARCY.duration), share, pool: 0 });
+    sim.ultimates.push({ ...base, k: 'darcy', until: sim.tick + secs(DARCY.duration), pool: 0 });
   } else if (me.faction === 'numerics') {
     sim.ultimates.push({ ...base, k: 'thm', until: sim.tick + secs(THM.duration) });
     for (const u of sim.units.values()) if (u.owner === p) { u.heat = 0; u.stun = 0; }
@@ -65,7 +64,7 @@ export function stepUltimates(sim: Sim): void {
 export function bufferDamage(sim: Sim, u: Unit, raw: number, armor: number): number {
   for (const f of sim.ultimates) {
     if (f.k !== 'darcy' || f.owner !== u.owner || !inside(f, u.x, u.y, ULTIMATES.analyticals.radius)) continue;
-    const held = raw * f.share, amount = held * armor;
+    const held = raw * (sim.nav.terrainAt(u.x, u.y) === Terrain.FAULT ? DARCY.storedOnFault : DARCY.stored), amount = held * armor;
     u.delayed += amount;
     f.pool += amount;
     sim.events.push({ e: 'delayed', id: u.id, x: u.x, y: u.y, amount });

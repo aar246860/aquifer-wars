@@ -12,6 +12,8 @@ export const SHIELD = {
   outOfCombat: 6,
   /** points per second */
   regen: 4,
-  /** share of the maximum shield left on a fault zone */
+  /** On a fault zone shields leak down to this share of their maximum; up to there they recharge as anywhere. */
   faultFactor: 0.7,
+  /** what leaks away above it, share of the maximum per second */
+  faultLeak: 0.1,
 } as const;

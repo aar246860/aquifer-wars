@@ -47,18 +47,22 @@ describe('armour matrix and shields', () => {
     expect(u.shield).toBe(60);
   });
 
-  it('fault zones leave 70 % of analytic shields and stop the recharge; numerics do not care', () => {
+  it('on a fault analytic shields leak down to 70 % in three seconds and recharge up to there; numerics do not care', () => {
     const sim = arena();
     const u = sim.spawnUnit(0, 'theis', at(26), at(23));
     const foe = sim.spawnUnit(1, 'upwind', at(38), at(23));
     expect(sim.nav.terrainAt(u.x, u.y)).toBe(Terrain.FAULT);
     expect(sim.nav.terrainAt(foe.x, foe.y)).toBe(Terrain.FAULT);
     expect(sim.onFault(foe)).toBe(false);
-    sim.step();
+    run(sim, 24);
+    expect(u.shield).toBeCloseTo(54, 6);
+    run(sim, 24 * 2 + 1);
     expect(u.shield).toBe(42);
     applyDamage(sim, u, 10, 'normal', 0, 1);
-    run(sim, 24 * 10);
+    run(sim, 24 * 5);
     expect(u.shield).toBe(32);
+    run(sim, 24 * 5);
+    expect(u.shield).toBe(42);
     u.x = X; u.y = Y;
     run(sim, 48);
     expect(u.shield).toBeGreaterThan(39);

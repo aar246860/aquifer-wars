@@ -148,8 +148,8 @@ describe('lagging Darcy field', () => {
     expect(u.delayed).toBeCloseTo(70 * 0.65, 6);
   });
 
-  it('keeps only 40 % on a fault', () => {
-    const sim = field('analyticals'), u = dummy(sim, 0, 'theis', 30, 24);
+  it('keeps only 40 % for who stands on a fault, 70 % for the one beside it', () => {
+    const sim = field('analyticals'), u = dummy(sim, 0, 'theis', 30, 24), beside = dummy(sim, 0, 'theis', 34, 24);
     for (let y = 22; y < 27; y++) for (let x = 28; x < 33; x++) sim.nav.terrain[y * 64 + x] = Terrain.FAULT;
     expect(sim.nav.terrainAt(u.x, u.y)).toBe(Terrain.FAULT);
     bare(u);
@@ -158,6 +158,8 @@ describe('lagging Darcy field', () => {
     hit(sim, u, 100);
     expect(hp - u.hp).toBeCloseTo(60, 6);
     expect(u.delayed).toBeCloseTo(40, 6);
+    hit(sim, beside, 100);
+    expect(beside.delayed).toBeCloseTo(70, 6);
   });
 
   it('after 5 s settles 35 %, sends half as a wave that meets each enemy once and pushes it, and spares buildings', () => {

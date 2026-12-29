@@ -12,13 +12,13 @@ export const FACTIONS = Object.keys(FACTION_NAME) as FactionId[];
 export const MAPS: Record<MapId, { name: string; text: string }> = {
   standard: { name: t('標準對稱場'), text: t('兩側相同，高出水量井群在中央斷層帶。') },
   river: { name: t('河川補注走廊'), text: t('兩座橋渡河，河水會定期回湧；近河井群補注 2.5 倍。') },
-  fault: { name: t('高異質斷層帶'), text: t('中央走廊護盾上限降為 70%，兩側可繞行。') },
+  fault: { name: t('高異質斷層帶'), text: t('解析派護盾在中央走廊會流失到 70%，兩側可繞行。') },
 };
 /** What the ground does where the flow equation is solved. */
 export const COMPUTED: Record<MapId, string> = {
   standard: t('兩側相同；中央斷層核阻水，兩側水位各自升降。'),
   river: t('河水經河床滲入，近河井不易抽乾。'),
-  fault: t('兩道斷層核把水位切成幾塊；護盾上限降為 70%。'),
+  fault: t('兩道斷層核把水位切成幾塊；解析派護盾會流失到 70%。'),
 };
 export const PHYSICS: Record<PhysicsMode, { name: string; text: string }> = {
   legacy: { name: t('標準模式'), text: t('原有規則，教學與戰役皆採用') },

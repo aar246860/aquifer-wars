@@ -291,7 +291,7 @@ export const STORY = {
   '看了。{losses} 個。': 'I did. {losses}.',
   '那我多講一句。走廊中段，別抽水。': 'Then here\'s one more for you. Middle of the corridor: don\'t pump.',
   '基準一就位。走中線，拆三座校正站。': 'Baseline One in position. Down the middle, three calibration posts to clear.',
-  '護盾剩七成。充不回去。': 'Shield at seventy percent. It won\'t recharge.',
+  '護盾在流失。到七成才停。': 'Shield leaking. It stops at seventy percent.',
   '圖上是均質的，連護盾也要懷疑圖嗎？': 'The map says homogeneous. Must even your shield doubt the map?',
   '第一座。補給車，走中線跟上。': 'That\'s one. Supply truck, follow down the middle.',
   '中段會沉。{from} 到 {to} 秒後。': 'The middle will sink. {from} to {to} seconds from now.',

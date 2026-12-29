@@ -140,7 +140,7 @@ export interface Wall {
 
 /** An ultimate at work. A Darcy field ends in a wave; a drop ends in a squad. `at` is the tick it began. */
 export type Ultimate = { id: number; owner: PlayerId; x: number; y: number; at: number } & (
-  | { k: 'darcy'; until: number; share: number; pool: number }
+  | { k: 'darcy'; until: number; pool: number }
   | { k: 'wave'; damage: number; hit: number[] }
   | { k: 'thm'; until: number }
   | { k: 'drop'; until: number }
