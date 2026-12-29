@@ -9,7 +9,7 @@ const WAVE = { first: 4, every: 17, blades: 3, lenses: 1 } as const;
 export const SPRING = { first: 24, again: 32 } as const;
 /** Clay in the middle: harm done there in a short time makes it give way. */
 const CLAY = { wide: 230, limit: 1500, fade: 0.1, r: 116, warn: 1.3, life: 5.5, rest: 18 } as const;
-const TOWER = { hp: [1600, 1200, 1100], hit: 74, reach: 230, every: 0.95 } as const;
+const TOWER = { hp: [1750, 1300, 1200], hit: 74, reach: 230, every: 0.95 } as const;
 /** Fights between heroes are short. */
 const FIERCE = 1.35;
 /** After being unable to act, the next such effect within this time is half as long. */
@@ -140,10 +140,10 @@ export class World {
   /** Carries a unit along: `far` px in `time` seconds. */
   carry(u: Unit, a: number, far: number, time: number, own: boolean): void { u.vx = (Math.cos(a) * far) / time; u.vy = (Math.sin(a) * far) / time; u.push = time; u.dash = own; }
 
-  give(u: Unit, shield: number, time: number): void { if (!u.live) return; u.shield = Math.max(u.shield, 0) + shield; u.shieldT = Math.max(u.shieldT, time); }
+  give(u: Unit, shield: number, time: number): void { if (!u.live) return; u.shield = Math.max(u.shield, 0) + shield * u.mend; u.shieldT = Math.max(u.shieldT, time); }
   heal(u: Unit, amount: number, by: Unit | null = null): void {
     if (!u.live || u.kind !== KIND.hero || amount <= 0) return;
-    const real = Math.min(u.max - u.hp, amount); if (real < 0.5) return;
+    const real = Math.min(u.max - u.hp, amount * u.mend); if (real < 0.5) return;
     u.hp += real; if (by && by.kind === KIND.hero) by.healed += real;
     this.news.add(NEWS.heal, u.x, u.y, real, u.id);
   }
@@ -155,8 +155,8 @@ export class World {
     if (u.guard <= 0) u.guard = HOLD + time;
     return t;
   }
-  /** Stops a skill that is still being prepared; it may be tried again soon. */
-  private spoil(u: Unit): void { u.swing = 0; if (u.slot >= 0) { u.cd[u.slot] = Math.min(u.cd[u.slot], 2.5); u.slot = -1; } }
+  /** Stops a skill that is still being prepared; it may be tried again soon, and costs nothing. */
+  private spoil(u: Unit): void { u.swing = 0; if (u.slot >= 0) { if (u.wind > 0.03) u.energy = Math.min(100, u.energy + ROSTER[u.who].skills[u.slot].cost); u.cd[u.slot] = Math.min(u.cd[u.slot], 2.5); u.slot = -1; } }
   private halt(u: Unit): void { if (u.dash) { u.push = 0; u.dash = false; } }
 
   /** The Fx reaches a unit from (x, y); `k` is what is left of its strength; `way` lets pushes go along that angle. */
@@ -183,7 +183,8 @@ export class World {
     if (f.air > 0) { u.air = Math.max(u.air, this.brunt(u, f.air)); this.spoil(u); this.halt(u); }
     if (f.mute > 0) { u.mute = Math.max(u.mute, f.mute); this.spoil(u); }
     if (f.push !== 0) {
-      const a = Number.isNaN(way) ? Math.atan2(u.y - y, u.x - x) : way, d = len(u.x - x, u.y - y);
+      // What flies pulls all the way to its owner; a place pulls to its middle.
+      const line = !Number.isNaN(way), home = line && by !== null && f.push < 0, a = home ? Math.atan2(u.y - by.y, u.x - by.x) : line ? way : Math.atan2(u.y - y, u.x - x), d = home ? len(u.x - by.x, u.y - by.y) - by.r - u.r : len(u.x - x, u.y - y);
       const far = f.push > 0 ? f.push : -Math.min(-f.push, Math.max(0, d - 8));
       if (Math.abs(far) > 4) { this.carry(u, a, far, Math.max(0.14, Math.min(0.34, Math.abs(far) / 520)), false); u.swing = 0; }
     }
@@ -352,7 +353,7 @@ export class World {
     for (let j = 0; j < HEROES; j++) {
       const u = this.units[j]; if (!u.live || u.team !== h.team) continue;
       const k = u === h ? 1 : len(u.x - h.x, u.y - h.y) < 150 ? 0.5 : 0; if (!k) continue;
-      this.heal(u, u.max * 0.2 * k * u.mend, h); u.energy = Math.min(100, u.energy + 45 * k); u.haste = 3; u.hasteBy = 0.3;
+      this.heal(u, u.max * 0.2 * k, h); u.energy = Math.min(100, u.energy + 45 * k); u.haste = 3; u.hasteBy = 0.3;
     }
     this.news.add(NEWS.drink, ALTARS[i].x, ALTARS[i].y, i, h.id);
   }
@@ -559,7 +560,7 @@ export class World {
       const a = units[i]; if (!a.live || a.away > 0) continue;
       for (let j = i + 1; j < UNITS; j++) {
         const b = units[j]; if (!b.live || b.away > 0) continue;
-        const dx = b.x - a.x, dy = b.y - a.y, wall = j >= STONE0, room = (a.r + b.r) * (wall ? 1 : 0.84), d2 = dx * dx + dy * dy;
+        const dx = b.x - a.x, dy = b.y - a.y, wall = j >= STONE0, room = (a.r + b.r) * (wall ? 1 : j < HEROES ? 1.18 : 0.84), d2 = dx * dx + dy * dy;
         if (d2 >= room * room) continue;
         const d = Math.sqrt(d2), over = room - d, ux = d > 0.1 ? dx / d : i % 2 ? 1 : -1, uy = d > 0.1 ? dy / d : 0;
         if (a.dash || b.dash) continue;
@@ -583,7 +584,7 @@ export class World {
       const v = len(s.vx, s.vy), a = Math.atan2(p.y - s.y, p.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v;
     }
     s.x += s.vx * STEP; s.y += s.vy * STEP; s.left -= STEP;
-    if (s.left <= 0 && s.turn) { s.turn = false; s.vx = -s.vx; s.vy = -s.vy; s.left = s.age; s.met = 0; s.fx.push = -s.fx.push; }
+    if (s.left <= 0 && s.turn) { s.turn = false; s.vx = -s.vx; s.vy = -s.vy; s.left = s.age; s.met = 0; }
     if (s.left <= 0 || s.x < 20 || s.x > W - 20 || s.y < 0 || s.y > H) { s.live = false; return; }
     // Walls and domes of the other side stop it. Those of towers go through.
     if (s.fx.skill > -2) for (let j = 0; j < zones.length; j++) {

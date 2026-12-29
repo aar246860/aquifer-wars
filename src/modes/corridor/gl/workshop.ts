@@ -12,7 +12,7 @@ export function stageOf(tell: (share: number) => void = () => undefined): Promis
   made ??= (async () => {
     const stage = new Stage(document.createElement('canvas'), corridorLand(), await glyphSheet());
     stage.canvas.dataset.testid = 'corridor-canvas';
-    stage.canvas.addEventListener('webglcontextlost', () => { made = null; });
+    stage.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); made = null; });
     await stage.ground(tell); return stage;
   })();
   made.catch(() => { made = null; });

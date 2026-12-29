@@ -21,7 +21,7 @@ export const THUMBS = '(pointer: coarse), (max-height: 480px)';
 /** The match and everything that lies over it. */
 export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup: Setup; sound: Sound; scheme: Scheme; paused: boolean; onPause: () => void; onEnd: (m: Match) => void }): ReactElement {
   const box = useRef<HTMLDivElement>(null), hud = useRef<HTMLDivElement>(null), dials = useRef<Dials | null>(null), latest = useRef({ onPause, onEnd }), count = useRef(0);
-  const [match, setMatch] = useState<Match | null>(null), [share, setShare] = useState(0), [broken, setBroken] = useState(false), [thumbs, setThumbs] = useState(() => matchMedia(THUMBS).matches);
+  const [match, setMatch] = useState<Match | null>(null), [share, setShare] = useState(0), [broken, setBroken] = useState(false), [lost, setLost] = useState<'no' | 'mending' | 'gone'>('no'), [thumbs, setThumbs] = useState(() => matchMedia(THUMBS).matches);
   const [offer, setOffer] = useState<Offer | null>(null), [marked, setMarked] = useState(0), [fells, setFells] = useState<readonly Fell[]>([]), [call, setCall] = useState<{ id: number; text: string; bad: boolean } | null>(null), [hint, setHint] = useState(true);
   const live = useRef({ offer, marked }), hero = ROSTER[setup.picks[setup.me]], said = HEROES_SAID[hero.id], idOf = (unit: number): (typeof HERO_IDS)[number] => HERO_IDS[setup.picks[unit]], nameOf = (unit: number): string => HEROES_SAID[idOf(unit)].name;
   latest.current = { onPause, onEnd }; live.current = { offer, marked };
@@ -35,6 +35,10 @@ export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup:
       made = m; size.observe(box.current!); window.__CORRIDOR__ = m;
       m.view.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
       m.onEnd = () => latest.current.onEnd(m); m.input.onPause = () => latest.current.onPause(); setMatch(m); m.start();
+      m.onLost = () => {
+        if (gone) return; if (!m.paused) latest.current.onPause(); setLost('mending');
+        m.revive(box.current!).then(() => { if (!gone) { setLost('no'); m.start(); } }).catch((e: unknown) => { console.error(e); if (!gone) setLost('gone'); });
+      };
     }).catch((e: unknown) => { console.error(e); if (!gone) setBroken(true); });
     const hidden = (): void => { if (document.hidden && made && !made.paused && made.world.winner < 0) latest.current.onPause(); };
     document.addEventListener('visibilitychange', hidden);
@@ -53,7 +57,7 @@ export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup:
       dials.current!.read(); const sign = u.offers > 0 ? u.offer[0] * 400 + u.offer[1] * 20 + u.offer[2] + 10_000 * (u.level + u.due) : -1;
       if (sign !== shown) { shown = sign; setMarked(0); setOffer(sign < 0 ? null : { at: performance.now(), cards: [...u.offer.slice(0, u.offers)] }); }
     };
-    match.input.onCard = take;
+    match.input.onCard = take; match.onRefused = (slot, poor) => dials.current!.refuse(slot, poor);
     // A press that was meant for the view must not take a card that has only just come up.
     match.input.onSpace = () => { const { offer: o, marked: m } = live.current; if (o && performance.now() - o.at > 700) take(m); };
     match.onNews = (kind, a, b, c) => {
@@ -97,6 +101,7 @@ export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup:
             {fells.map((f) => <li key={f.id} data-foe={(f.who < SIDE ? 0 : 1) === mine}>{f.by >= 0 && f.by < HEROES ? small(f.by) : <span>{f.by >= STONE0 ? t('防禦塔') : t('小兵')}</span>}<i>{t('打倒')}</i>{small(f.who)}</li>)}
           </ol>
           <p className="cw-call" role="status" data-bad={call?.bad ?? false} data-on={!!call} key={call?.id}>{call?.text}</p>
+          {lost !== 'no' && <p className="cw-lost" role="alert">{lost === 'mending' ? t('繪圖裝置中斷，正在重建畫面，對局已暫停。') : t('畫面無法重建。請離開對戰，再重新開始。')}</p>}
           <p className="cw-fallen" data-on="false">{t('回到戰場')} <b /></p>
           {hint && <p className="cw-hint" data-testid="corridor-hint">{thumbs ? t('左手拖曳走動；按住技能拖曳瞄準，放開施放') : scheme === 'hands' ? t('WASD 走動，左鍵普攻，按住 Q F E R 瞄準、放開施放') : t('右鍵走動，左鍵普攻，按住 Q W E R 瞄準、放開施放')}</p>}
           <section className="cw-deck" data-gone="false" data-low="false" aria-label={said.name}>
@@ -124,6 +129,8 @@ export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup:
       )}
       {!match && (
         <div className="cw-curtain" data-testid="corridor-curtain" role="status">
+          {/* Every kind of layer that comes up during a match, once and almost invisible, so that the browser has met it before. */}
+          <div className="cw-warm" aria-hidden="true"><div className="cw-cast" data-state="wait"><Icon sign={skillSign(hero.id, 0)} /><i className="cw-veil" /><em>0123456789.</em></div><p className="cw-call" data-on="true">{t('北側補注井湧出')}{t('中段超抽，黏土即將沉陷')}{t('擊倒{0}', said.name)}</p><b className="cw-card" data-on="true">{said.skills[0][1]}</b></div>
           <div className="cw-faces">{side(home).map((i) => <img key={i} src={faceOf(idOf(i))} alt="" />)}<i />{side(away).map((i) => <img key={i} src={faceOf(idOf(i))} alt="" />)}</div>
           {broken ? <p>{t('這台裝置無法開啟 WebGL2，主廊亂鬥需要它。')}</p> : <><p>{t('推倒兩座塔與主堡就獲勝。塔會先打小兵；在塔下攻擊敵方英雄，塔會轉向你。')}</p><div className="cw-load"><i style={{ transform: `scaleX(${share})` }} /></div></>}
         </div>

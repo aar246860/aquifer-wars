@@ -18,7 +18,9 @@ export const TRACE = 1200;
 /** One match on the screen: the world runs in even steps, the pictures come as fast as the display wants them. */
 export class Match {
   readonly world: World; readonly minds: Minds; readonly view: View; readonly input: Input;
-  paused = false;
+  private held = false;
+  get paused(): boolean { return this.held; }
+  set paused(still: boolean) { this.held = still; this.input.rest(still); }
   /** Shares of the full sharpness that the picture has now. */
   quality: number; private readonly least: number; steady = false;
   /** ms between pictures, ms spent by the page on each, and how many there have been. */
@@ -27,12 +29,15 @@ export class Match {
   /** Asked for after every picture, about fifteen times a second for the panels. */
   onTick: () => void = () => undefined; private tick = 0;
   onEnd: () => void = () => undefined; private ended = false;
+  onRefused: (slot: number, poor: boolean) => void = () => undefined;
+  /** The graphics card has let go of the picture. */
+  onLost: () => void = () => undefined;
   onNews: (kind: number, a: number, b: number, c: number) => void = () => undefined;
 
-  private constructor(readonly setup: Setup, readonly stage: Stage, pack: Pack, readonly sound: Sound, field: HTMLElement) {
+  private constructor(readonly setup: Setup, public stage: Stage, pack: Pack, readonly sound: Sound, field: HTMLElement) {
     this.world = new World(setup.seed, setup.picks); this.minds = new Minds(this.world, setup.me, setup.me < 3 ? setup.wits : [setup.wits[1], setup.wits[0]]);
     this.view = new View(stage, this.world, pack, setup.me); this.input = new Input(field, this.view, this.world, setup.me);
-    this.input.onRefused = () => sound.play('no', 0.5); this.input.onFirst = () => sound.wake();
+    this.input.onRefused = (slot, poor) => { sound.play('no', 0.5); this.onRefused(slot, poor); }; this.input.onFirst = () => sound.wake();
     this.view.hear = (kind, x, y, a, b, c, d) => {
       sound.hear(this.world, this.me, kind, x, y, a, b, c, d); this.onNews(kind, a, b, c);
       // The whole match holds its breath for a moment when somebody falls, or when the player's great blow lands.
@@ -46,8 +51,18 @@ export class Match {
   static async open(field: HTMLElement, setup: Setup, sound: Sound, tell: (share: number) => void): Promise<Match> {
     const sets = ['field', ...new Set(setup.picks.map((p) => HERO_IDS[p]))].filter(present), [pack, stage] = await Promise.all([loadPack(sets, (s) => tell(s * 0.6)), stageOf(), sound.ready()]);
     await stage.cast(pack, (s) => tell(0.6 + s * 0.35)); field.prepend(stage.canvas);
-    const m = new Match(setup, stage, pack, sound, field); m.fit(); m.rehearse(); void sound.playTune(ROSTER[setup.picks[setup.me]].faction); tell(1);
+    const m = new Match(setup, stage, pack, sound, field); m.watch(); m.fit(); m.rehearse(); void sound.playTune(ROSTER[setup.picks[setup.me]].faction); tell(1);
     return m;
+  }
+
+  private watch(): void { this.stage.canvas.addEventListener('webglcontextlost', () => { this.stop(); this.onLost(); }, { once: true }); }
+  /** A new stage with the same pictures in place of one whose card is gone. The match itself has lost nothing. */
+  async revive(field: HTMLElement): Promise<void> {
+    const sets = ['field', ...new Set(this.setup.picks.map((p) => HERO_IDS[p]))].filter(present);
+    for (let again = 0; ; again++) {
+      try { const [pack, stage] = await Promise.all([loadPack(sets, () => undefined), stageOf()]); await stage.cast(pack, () => undefined); this.stage.canvas.remove(); this.stage = stage; break; } catch (e) { if (again > 3) throw e; await new Promise((r) => { setTimeout(r, 700 * (again + 1)); }); }
+    }
+    field.prepend(this.stage.canvas); this.view.move(this.stage); this.watch(); this.fit();
   }
 
   /** Pictures that nobody sees: every kind of light, mark and number once, so that the card has finished all its programs. */

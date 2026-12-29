@@ -34,6 +34,12 @@ export class Dials {
   relabel(): void { this.root.querySelectorAll('.cw-row .cw-cast kbd').forEach((e, i) => { e.textContent = KEYS[this.match.input.scheme][i]; }); }
   private put(i: number, v: number): boolean { if (this.was[i] === v) return false; this.was[i] = v; return true; }
 
+  /** A nudge on the button, and on the energy when that is what is missing. */
+  refuse(slot: number, poor: boolean): void {
+    const shake = [{ translate: '0' }, { translate: '-4px' }, { translate: '4px' }, { translate: '0' }], how = { duration: 160 };
+    this.casts[slot].e.animate(shake, how); if (poor) this.fuel.parentElement!.animate([{ filter: 'brightness(2.6)' }, { filter: 'none' }], { duration: 420 });
+  }
+
   read(): void {
     const { was } = this, { world: w, me } = this.match, { units } = w, u = units[me], mine = u.team;
     if (this.put(0, Math.floor(w.t))) this.time.textContent = clock(w.t);

@@ -1,8 +1,14 @@
 import { ahead, ALTARS, CY, HEROES, homeX, MINION0, northOf, SIDE, southOf, STEP, W, len } from './field';
-import { ROSTER, WHO, type Skill } from './roster';
+import { COMMON, ROSTER, WHO, type CommonId, type Role, type Skill } from './roster';
 import { FORM, KIND, TRAIT, type Unit, type Zone } from './units';
 import { around, WAY } from './steer';
 import type { World } from './world';
+
+/** What a computer player likes about the cards for everybody, by the kind of hero. A hero's own cards count 3. */
+const TASTE: Record<Role, Partial<Record<CommonId, number>>> = {
+  vanguard: { storage: 4, confine: 3.5, relief: 3, recharge: 2.5 }, control: { gradient: 4, recharge: 3.5, storage: 2 }, skirmisher: { yield: 3.5, gradient: 3.5, conduct: 2.5, storage: 2.5 },
+  marksman: { pump: 4, yield: 3.5, conduct: 2 }, support: { recharge: 4, gradient: 3.5, conduct: 2, storage: 2 },
+};
 
 /** What a computer player is about. Kept as a number so that a test, or the debug view, can ask. */
 export const MOOD = { push: 0, fight: 1, retreat: 2, drink: 3, regroup: 4 } as const;
@@ -23,6 +29,8 @@ class Mind {
   /** Where it stood a while ago, to find out that it is caught somewhere. */
   ox = 0; oy = 0; oT = 0; loose = 0;
   cardT = 0;
+  /** Walking away from somebody who came too close. */
+  back = false;
 }
 
 /**
@@ -71,11 +79,17 @@ export class Minds {
 
   private one(h: Unit, m: Mind): void {
     const { w } = this;
-    if (h.offers > 0) { if ((m.cardT += STEP) > 0.8) { m.cardT = 0; w.choose(h, Math.floor(w.roll() * h.offers)); } }
+    if (h.offers > 0) { if ((m.cardT += STEP) > 0.8) { m.cardT = 0; w.choose(h, this.like(h)); } }
     if (!h.live) { h.mx = h.my = 0; m.mood = MOOD.push; m.dodge = 0; m.oT = 0; return; }
     this.notice(h, m);
     if ((m.wait -= STEP) <= 0) { m.wait = 0.17 + 0.06 * w.roll() + 0.4 * this.slack(h.team); this.think(h, m); }
     this.steer(h, m);
+  }
+
+  private like(h: Unit): number {
+    const taste = TASTE[ROSTER[h.who].role]; let best = 0, value = -1;
+    for (let i = 0; i < h.offers; i++) { const c = h.offer[i], v = (c < 4 ? 3 : (taste[COMMON[c - 4]] ?? 1)) + 1.6 * this.w.roll(); if (v > value) { value = v; best = i; } }
+    return best;
   }
 
   // ---- seeing what is about to happen ------------------------------------------------------
@@ -91,8 +105,9 @@ export class Minds {
       if (!z.open && h.team !== z.fx.team) continue;
       const lasts = z.fired && z.life > 0.4;
       if (!(z.delay > 0 && m.saw[i] === 1 && warned > late) && !lasts) continue;
-      if (!w.inside(z, h.x, h.y, h.r + 10)) continue;
-      // Not worth it for a scratch while chasing, but always for what stuns.
+      // What only slows is no reason to turn round.
+      if (lasts && z.fx.damage <= 0 && z.fx.root <= 0 && z.fx.stun <= 0) continue;
+      if (!w.inside(z, h.x, h.y, h.r + (lasts ? 0 : 10))) continue;
       this.leave(h, m, z);
     }
     for (let i = 0; i < shots.length; i++) {
@@ -101,7 +116,7 @@ export class Minds {
       if (m.heard[i] !== 1 || s.age < late * 0.7) continue;
       const v = len(s.vx, s.vy), ux = s.vx / v, uy = s.vy / v, dx = h.x - s.x, dy = h.y - s.y, along = dx * ux + dy * uy, side = dx * -uy + dy * ux;
       if (along < 0 || along > v * 0.6 || Math.abs(side) > s.r + h.r + 8) continue;
-      const k = side >= 0 ? 1 : -1; m.dx = -uy * k; m.dy = ux * k; m.dodge = 0.16; this.wall(h, m);
+      const k = side >= 0 ? 1 : -1; if (m.dodge <= 0) { m.dx = -uy * k; m.dy = ux * k; this.wall(h, m); } m.dodge = 0.28;
     }
   }
   private leave(h: Unit, m: Mind, z: Zone): void {
@@ -110,10 +125,26 @@ export class Minds {
       const c = Math.cos(z.turn), s = Math.sin(z.turn), side = -ax * s + ay * c, k = side >= 0 ? 1 : -1, square = z.form === FORM.bar && z.r2 > z.r * 0.8;
       if (!square) { ax = -s * k; ay = c * k; } else { ax /= d; ay /= d; }
     } else if (z.form === FORM.ring && z.r2 > 40 && d < (z.r + z.r2) / 2) { ax = -ax / d; ay = -ay / d; } else { ax /= d; ay /= d; }
-    m.dx = ax; m.dy = ay; m.dodge = 0.12; this.wall(h, m);
+    // One way out, and no turning round half way.
+    if (m.dodge <= 0 || m.dx * ax + m.dy * ay < 0.4) { m.dx = ax; m.dy = ay; this.wall(h, m); }
+    m.dodge = 0.3;
+    // Nobody swings while the ground is about to go up: a swing takes half the pace.
+    if (z.delay > 0) { h.want = -1; h.free = false; }
     // Whoever has a leap to save itself uses it when walking is too slow.
     const need = z.r + h.r - d;
-    if (z.delay > 0 && z.fx.skill % 4 === 3 && need > h.speed * z.delay) this.flee(h, h.x + m.dx * 200, h.y + m.dy * 200);
+    if (z.delay > 0 && (z.fx.skill % 4 === 3 || z.fx.stun > 0 || z.fx.air > 0) && need > h.speed * z.delay) this.flee(h, h.x + m.dx * 200, h.y + m.dy * 200);
+  }
+  /** Does not walk into a place that hurts: past it, or it waits. Writes to WAY. */
+  private skirt(h: Unit, m: Mind, dx: number, dy: number): void {
+    const { zones } = this.w; WAY[0] = dx; WAY[1] = dy;
+    if (m.mood === MOOD.retreat || dx * dx + dy * dy < 0.01) return;
+    for (let i = 0; i < zones.length; i++) {
+      const z = zones[i]; if (!z.live || z.fx.team === h.team || !z.open || z.trait === TRAIT.wall || z.trait === TRAIT.post || z.trait === TRAIT.dome || (z.delay > 0 ? m.saw[i] !== 1 : z.life < 0.3 || (z.fx.damage <= 0 && z.fx.root <= 0 && z.fx.stun <= 0))) continue;
+      if (!this.w.inside(z, h.x + dx * 40, h.y + dy * 40, h.r + 14) || this.w.inside(z, h.x, h.y, h.r)) continue;
+      if (z.form === FORM.bar || z.form === FORM.cone) { WAY[0] = WAY[1] = 0; return; }
+      const ax = z.x - h.x, ay = z.y - h.y, d = len(ax, ay) || 1, into = (dx * ax + dy * ay) / d; if (into <= 0) continue;
+      WAY[0] = dx - (into * ax) / d; WAY[1] = dy - (into * ay) / d; return;
+    }
   }
   /** Does not dodge into the rock: slides along it. */
   private wall(h: Unit, m: Mind): void {
@@ -148,18 +179,20 @@ export class Minds {
       if (d < nearD) { nearD = d; near = p; }
     }
     const tower = w.under(h.x, h.y, t, 24), locked = tower >= 0 && units[tower].lock === h.id;
-    const low = tank ? 0.24 : close ? 0.27 : 0.3, outdone = theirs > mine * 1.55 && theirs > 0;
+    // Nobody of the others is left, or two fewer: the walls come first.
+    const siege = w.standing(1 - t) === 0 || w.standing(t) - w.standing(1 - t) >= 2;
+    const low = siege ? 0.2 : tank ? 0.24 : close ? 0.27 : 0.3, outdone = theirs > mine * 1.55 && theirs > 0;
     // ---- which mood
     if (m.mood === MOOD.retreat || m.mood === MOOD.drink) {
-      const well = life > (w.t > 420 ? 0.55 : 0.72) || (life > 0.5 && !outdone && m.moodT > 9);
+      const well = life > (w.t > 420 ? 0.55 : 0.72) || (life > 0.5 && !outdone && m.moodT > 9) || (siege && life > 0.34 && m.mood === MOOD.retreat);
       if (well) this.turn(m, MOOD.push);
     } else if (life < low || (outdone && life < 0.62)) this.turn(m, MOOD.retreat);
-    if (m.mood === MOOD.regroup && (mates > 0 || m.moodT > 6)) this.turn(m, MOOD.push);
+    if (m.mood === MOOD.regroup && ((mates > 0 && !outdone && m.moodT > 0.9) || m.moodT > 6)) this.turn(m, MOOD.push);
     if (m.mood === MOOD.push || m.mood === MOOD.fight || m.mood === MOOD.regroup) {
       if (outdone && mates === 0 && this.w.standing(t) > 1) this.turn(m, MOOD.regroup);
     }
     // Wells: whoever needs one, and is nearer to it than everybody of the other side.
-    const need = life < 0.72 || h.energy < 30;
+    const need = siege ? life < 0.34 : life < 0.72 || h.energy < 30;
     if (m.mood !== MOOD.drink && need) {
       for (let i = 0; i < 2; i++) {
         const a = ALTARS[i], d = len(a.x - h.x, a.y - h.y); if (w.spring[i] > d / h.speed + 0.8 || d > 520 || w.under(a.x, a.y, t) >= 0) continue;
@@ -183,8 +216,8 @@ export class Minds {
     }
     if (best < -0.6) aim = null;
     m.aim = aim ? aim.id : -1;
-    if (m.mood === MOOD.push && aim && !outdone) this.turn(m, MOOD.fight);
-    if (m.mood === MOOD.fight && !aim) this.turn(m, MOOD.push);
+    if (m.mood === MOOD.push && aim && !outdone && m.moodT > 0.3) this.turn(m, MOOD.fight);
+    if (m.mood === MOOD.fight && !aim && m.moodT > 0.5) this.turn(m, MOOD.push);
 
     // ---- where to go
     const f = ahead(t);
@@ -193,15 +226,16 @@ export class Minds {
       const wallAt = w.front(t), home = life < 0.42 || (near !== null && nearD < 260 && Math.abs(wallAt.x - h.x) < 120);
       m.gx = home ? homeX(t) : wallAt.x - f * 90; m.gy = CY + (h.id % SIDE - 1) * 40;
       if (near && nearD < 230 && life < 0.4) this.flee(h, h.x - f * 200, h.y);
-    } else if (m.mood === MOOD.regroup) { const wallAt = w.front(t); m.gx = wallAt.x + f * 20; m.gy = CY + (h.id % SIDE - 1) * 50; } else if (m.mood !== MOOD.drink) this.stand(h, m, aim, dive);
+    } else if (m.mood === MOOD.regroup) { const wallAt = w.front(t); m.gx = wallAt.x - f * 64; m.gy = CY + (h.id % SIDE - 1) * 56; } else if (m.mood !== MOOD.drink) this.stand(h, m, aim, dive);
 
     // Out of the tower's reach as soon as it looks this way, or when nobody stands in front any more.
     m.loose = Math.max(0, m.loose - 0.2);
-    if (tower >= 0 && m.mood !== MOOD.drink && ((locked && life < 0.55) || !dive) && !(aim && aim.hp < h.hit * 1.6 && life > 0.5)) { const s = units[tower]; m.gx = s.x - f * (s.reach + 70); m.gy = h.y + (h.y < s.y ? -20 : 20); if (locked) m.loose = 0.5; }
+    if (tower >= 0 && m.mood !== MOOD.drink && ((locked && life < (siege ? 0.3 : 0.55)) || !dive) && !(aim && aim.hp < h.hit * 1.6 && life > 0.5)) { const s = units[tower]; m.gx = s.x - f * (s.reach + 70); m.gy = h.y + (h.y < s.y ? -20 : 20); if (locked) m.loose = 0.5; }
 
     // ---- plain attacks
     h.want = -1; h.free = true;
     if (aim && m.mood !== MOOD.retreat && (tower < 0 || dive === 2)) h.want = aim.id;
+    else if (siege && dive && !aim) h.want = w.front(1 - t).id;
     else if (aim && m.mood === MOOD.retreat && nearD < h.reach && tower < 0) h.want = near ? near.id : -1;
 
     if (h.slot < 0 && h.next < 0 && h.mute <= 0 && (m.rest -= 0.2) <= 0 && this.use(h, m, aim, near, nearD, life, theirs / Math.max(0.1, mine), tower, dive)) m.rest = 0.12 + 0.3 * w.roll() + 0.3 * (1 - this.wits[t]) + 4 * this.slack(t);
@@ -219,7 +253,7 @@ export class Minds {
     if (shields >= 2 && life > 0.42) return life > 0.6 && our > their ? 2 : 1;
     // After a fight that was won a side takes its chance, with one in front or with two more on the field than the others.
     if (shields >= 1 && our > their && life > 0.45) return 1;
-    if (our - their >= 2 && life > 0.5) return 1;
+    if ((our - their >= 2 && life > 0.42) || (their === 0 && life > 0.26)) return 1;
     return 0;
   }
 
@@ -231,10 +265,10 @@ export class Minds {
       const d = len(aim.x - h.x, aim.y - h.y) || 1, ux = (h.x - aim.x) / d, uy = (h.y - aim.y) / d;
       // By hand: right up to it. From afar: at the edge of the reach, and back when somebody comes close.
       const chase = aim.hp < aim.max * 0.42;
-      let keep = close ? h.r + aim.r + 4 : h.reach * (chase ? 0.62 : 0.88) + aim.r;
+      let keep = close ? (h.r + aim.r) * 1.2 : h.reach * (chase ? 0.62 : 0.88) + aim.r;
       if (hero.role === 'support') keep += 14;
       m.gx = aim.x + ux * keep; m.gy = aim.y + uy * keep;
-      if (!close && !chase) { m.gx -= f * 14; if (d < keep - 40) { m.gx = h.x - f * 90; m.gy = h.y + uy * 40; } m.gy += lane * 16; }
+      if (!close && !chase) { m.gx -= f * 14; if (d < keep - (m.back ? 8 : 48)) { m.back = true; m.gx = h.x - f * 90; m.gy = h.y + uy * 40; } else m.back = false; m.gy += lane * 16; } else m.back = false;
       // Vanguards stand between the other side and whoever is behind them.
       if (hero.role === 'vanguard') for (let i = 0; i < HEROES; i++) { const u = w.units[i]; if (u.team === t && u !== h && u.live && u.shot > 0 && u.calm < 1.2 && u.foe >= 0 && len(u.x - h.x, u.y - h.y) < 260) { const p = w.units[u.foe]; if (w.shown(p, t) && len(p.x - u.x, p.y - u.y) < 200) { m.gx = p.x + (u.x - p.x) * 0.2; m.gy = p.y + (u.y - p.y) * 0.2; } } }
     } else {
@@ -329,9 +363,9 @@ export class Minds {
   }
 
   private lx = 0; private ly = 0;
-  /** Where somebody will be in a moment, more or less. */
   /** How far a side is below an even match. */
   private slack(team: number): number { return Math.max(0, 0.7 - this.wits[team]); }
+  /** Where somebody will be in a moment, more or less. */
   private lead(h: Unit, p: Unit, time: number): void {
     const { w } = this, wit = this.wits[h.team], k = Math.min(0.8, time) * (0.35 + 0.5 * wit) / STEP, off = 12 + 42 * (1 - wit) + 110 * this.slack(h.team);
     this.lx = p.x + (p.x - p.px) * k + (w.roll() - 0.5) * off; this.ly = p.y + (p.y - p.py) * k + (w.roll() - 0.5) * off;
@@ -357,6 +391,7 @@ export class Minds {
       const ex = h.x - u.x, ey = h.y - u.y, e = len(ex, ey); if (e > 54) continue;
       const k = (1 - e / 54) * 0.8; dx += (e > 0.1 ? ex / e : 0) * k; dy += (e > 0.1 ? ey / e : h.id > u.id ? 1 : -1) * k;
     }
+    this.skirt(h, m, dx, dy); dx = WAY[0]; dy = WAY[1];
     // Around walls.
     around(w, h, dx, dy); dx = WAY[0]; dy = WAY[1];
     // Off the rock.
@@ -364,7 +399,8 @@ export class Minds {
     // Caught somewhere: a few steps to the side.
     if ((m.oT += STEP) > 1.6) { if (d > 90 && len(h.x - m.ox, h.y - m.oy) < 14 && !w.unable(h) && h.root <= 0 && h.swing <= 0 && m.mood !== MOOD.fight) { this.stuck++; m.dx = -dy; m.dy = dx; if (h.y > CY) { m.dy = -Math.abs(m.dy) - 0.4; } else m.dy = Math.abs(m.dy) + 0.4; m.dodge = 0.5; } m.ox = h.x; m.oy = h.y; m.oT = 0; }
     const l = len(dx, dy); if (l > 1) { dx /= l; dy /= l; }
-    h.mx = dx; h.my = dy;
+    // A body has weight: nobody jerks to and fro.
+    h.mx += (dx - h.mx) * 0.16; h.my += (dy - h.my) * 0.16;
   }
 }
 

@@ -1,5 +1,5 @@
 import type { View } from './gl/view';
-import { ROSTER } from './sim/roster';
+import { OPENS, ROSTER, WHO } from './sim/roster';
 import { around, WAY } from './sim/steer';
 import { KIND } from './sim/units';
 import type { World } from './sim/world';
@@ -26,7 +26,10 @@ export class Input {
   onSpace: () => void = () => undefined;
   onPause: () => void = () => undefined;
   onFirst: () => void = () => undefined;
-  onRefused: () => void = () => undefined;
+  /** A skill cannot be used now: `poor` when only energy is missing. */
+  onRefused: (slot: number, poor: boolean) => void = () => undefined;
+  /** The match stands still: nothing that is pressed now may count later. */
+  private still = false;
   private readonly off: (() => void)[] = [];
 
   constructor(private readonly field: HTMLElement, private readonly view: View, private world: World, private me: number) {
@@ -38,6 +41,7 @@ export class Input {
     on('contextmenu', (e) => e.preventDefault(), field);
   }
   start(world: World, me: number): void { this.world = world; this.me = me; this.drop(); this.going = false; }
+  rest(still: boolean): void { this.still = still; if (still) this.drop(); }
   private drop(): void { this.down.clear(); this.walking = this.striking = this.strike = false; this.held = this.thumb = -1; this.stickX = this.stickY = 0; this.view.aim.slot = -1; }
   private point(e: PointerEvent): void { const r = this.field.getBoundingClientRect(); this.mx = (e.clientX - r.left) / r.width; this.my = (e.clientY - r.top) / r.height; }
 
@@ -47,6 +51,7 @@ export class Input {
   }
   private key(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target instanceof HTMLElement && /INPUT|SELECT/.test(e.target.tagName))) return;
+    if (this.still) { if (e.code === 'Escape' && !e.repeat) this.onPause(); return; }
     if (e.code === 'Space') e.preventDefault();
     if (e.repeat) return;
     this.onFirst(); this.down.add(e.code);
@@ -55,10 +60,16 @@ export class Input {
     if (/^Digit[123]$/.test(e.code)) { this.onCard(Number(e.code[5]) - 1); return; }
     const slot = this.slotOf(e.code); if (slot >= 0) this.press(slot);
   }
+  /** Says so when a skill will not be ready within the moment for which an order is kept. */
+  private refused(slot: number): boolean {
+    const u = this.world.units[this.me]; if (this.world.ready(u, slot)) return false;
+    const shut = slot === 3 && u.level < OPENS, wait = u.cd[slot] > 0.32, poor = u.energy + 1.6 * u.flow < ROSTER[u.who].skills[slot].cost && !(u.who === WHO.null && slot === 1 && u.c > 0);
+    if (shut || wait || poor) this.onRefused(slot, !shut && !wait); return shut || wait || poor;
+  }
   /** What needs no aim goes off at once; everything else shows where it will land until the key comes up again. */
   private press(slot: number): void {
     const u = this.world.units[this.me]; if (!u.live) return;
-    if (!this.world.ready(u, slot) && u.cd[slot] > 0.32) { this.onRefused(); return; }
+    if (this.refused(slot)) return;
     if (ROSTER[u.who].skills[slot].aim === 'self') { this.world.ask(u, slot, this.view.worldX(this.mx), this.view.worldY(this.my)); return; }
     this.held = slot;
   }
@@ -75,7 +86,7 @@ export class Input {
   loose(slot: number, cancel: boolean): void {
     if (this.thumb !== slot) return; const u = this.world.units[this.me];
     this.aimThumb(); const { x, y } = this.view.aim; this.thumb = -1; this.view.aim.slot = -1; this.view.aim.cancel = false;
-    if (cancel || !u.live) return; if (!this.world.ready(u, slot) && u.cd[slot] > 0.32) { this.onRefused(); return; }
+    if (cancel || !u.live || this.refused(slot)) return;
     this.world.ask(u, slot, x, y);
   }
   /** A finger on an enemy: strike that one first. */
@@ -108,9 +119,13 @@ export class Input {
     if (this.going) { const dx = this.goalX - u.x, dy = this.goalY - u.y, d = Math.hypot(dx, dy); if (d < 7) this.going = false; else { x = (dx / d) * Math.min(1, d / 18); y = (dy / d) * Math.min(1, d / 18); } }
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (l > 0.05) { around(w, u, x, y); x = WAY[0]; y = WAY[1]; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } }
-    u.mx = x; u.my = y;
     if (this.striking && u.want < 0) this.choose();
     if (this.strike) { const p = this.nearest(u.x, u.y, u.reach + 150); if (p >= 0) u.want = p; }
+    // Holding the attack walks up to the target, unless the player walks somewhere else.
+    if ((this.striking || this.strike) && u.want >= 0 && l <= 0.05) {
+      const p = w.units[u.want]; if (p.live && w.shown(p, u.team) && w.gap(u, p) > u.reach - 6) { const d = Math.hypot(p.x - u.x, p.y - u.y) || 1; around(w, u, (p.x - u.x) / d, (p.y - u.y) / d); x = WAY[0]; y = WAY[1]; }
+    }
+    u.mx = x; u.my = y;
   }
   /** Once for each picture: where the player looks, and what is being aimed. */
   look(): void {

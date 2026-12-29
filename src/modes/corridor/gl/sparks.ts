@@ -47,14 +47,14 @@ export class Sparks {
     for (let i = 0; i < n; i++) { const b = a + rnd(-0.75, 0.75), v = rnd(130, 330) * (0.7 + k * 0.4); this.add(P.streak, x, y, 14, Math.cos(b) * v, Math.sin(b) * v, rnd(10, 70), rnd(0.12, 0.28), rnd(1.1, 2), 0, 0, 160, hue + (i & 1), 1.8, 1); }
     this.add(P.flash, x, y, 14, 0, 0, 0, 0.1, 15 + 9 * k, 50, 0, 0, hue, 1.6, 0.85);
   }
-  /** Something goes off on the ground in the manner of a faction, within `r`. */
-  blast(hue: number, x: number, y: number, r: number, k: number): void {
+  /** Something goes off on the ground in the manner of a faction, within `r`. Its border has the colour of the side it belongs to. */
+  blast(hue: number, x: number, y: number, r: number, k: number, side = hue): void {
     const n = Math.min(46, Math.round((10 + r * 0.16) * k));
     this.light(x, y, 26, r * 2.2, hue, Math.min(2.2, 1.7 * k), 0.24);
-    this.add(P.ring, x, y, 0, 0, 0, 0, 0.34, r * 0.5, r * 1.7, 0, 0, hue, 1.1, 0.9);
+    this.add(P.ring, x, y, 0, 0, 0, 0, 0.34, r * 0.5, r * 1.7, 0, 0, side, 1.1, 0.9);
     if (hue === HUE.analyticals) {
       // Water that stands up in rings, gold sparks on its crest.
-      this.add(P.surge, x, y, 0, 0, 0, 0, 0.4, r * 0.6, r * 1.2, 0, 0, hue, 0.3, r > 100 ? 0.45 : 0.7);
+      this.add(P.surge, x, y, 0, 0, 0, 0, 0.4, r * 0.6, r * 1.2, 0, 0, side, 0.3, r > 100 ? 0.45 : 0.7);
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rnd(-0.1, 0.1), v = r * rnd(1.2, 2.1); this.add(P.streak, x + Math.cos(a) * r * 0.35, y + Math.sin(a) * r * 0.35, 4, Math.cos(a) * v, Math.sin(a) * v, rnd(40, 130), rnd(0.25, 0.5), rnd(1.2, 2.2), 0, 0, 260, hue + (i % 3 === 0 ? 1 : 0), 1.5, 1); }
     } else if (hue === HUE.numerics) {
       // Molten: a short white flash, embers in all directions, black smoke along the border. The middle stays clear, there stand the heroes.

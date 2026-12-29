@@ -1,7 +1,11 @@
-import { GROUND_FS, HEAD, NOISE } from '../../../render/stage2/shaders';
+import { GROUND_FS, HEAD, NOISE, PUFF_FS } from '../../../render/stage2/shaders';
 
 /** The ground of the big maps; only the front that runs over it takes the colour of the hero it comes from. */
 export const TINTED_FS = GROUND_FS.replace('uniform vec4 wave;', 'uniform vec4 wave; uniform vec3 tint;').replace('vec3(.05, .95, .86) * smoothstep(3.4', 'tint * smoothstep(3.4').replace('vec3(.75, 1., .98) * smoothstep(7.6', 'mix(tint, vec3(1.), .45) * smoothstep(7.6').replace('vec3(1., .66, .12) * smoothstep(2.1', 'tint * .7 * smoothstep(2.1');
+
+/** Light and smoke as on the big maps, but thin where a body stands: whoever fights in the middle of a blow can still be told apart. */
+export const SPARED_FS = `${PUFF_FS.replace('void main()', 'uniform sampler2D M; void paint()')}
+void main() { paint(); if ((f.y > .5 && f.y < 2.5) || f.y > 5.5) { float s = 1. - .74 * smoothstep(.03, .12, texelFetch(M, ivec2(gl_FragCoord.xy), 0).b); o *= s; glow *= s; } }`;
 
 /** Marks on the ground: warnings before a blow, fields that last, the aim of the player, rings under heroes. Written into colour and glow of the ground before anything stands on it. */
 export const MARK = { warn: 0, field: 1, aim: 2, ring: 3, spring: 4, wall: 5 } as const;

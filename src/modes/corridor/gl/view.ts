@@ -5,6 +5,7 @@ import { HERO_IDS, ROSTER, WHO } from '../sim/roster';
 import { FORM, KIND, NEWS, POSE, RING, TRAIT, WIDTH, type Shot, type Unit, type Zone } from '../sim/units';
 import { SPRING, type World } from '../sim/world';
 import { GLYPHS } from './glyphs';
+import { rangeOf, sizeOf } from '../sim/skills';
 import type { Pack } from './pack';
 import { MARK, TAG } from './shaders';
 import { HUE, HUES, P, Sparks } from './sparks';
@@ -44,7 +45,7 @@ export class View {
   private readonly number = new Float32Array(NUMBERS * 8); private nextNumber = 0;
   private readonly hues = new Uint8Array(HEROES);
 
-  constructor(private readonly stage: Stage, private world: World, private readonly pack: Pack, public me: number) {
+  constructor(private stage: Stage, private world: World, private readonly pack: Pack, public me: number) {
     const find = (name: string): number => pack.names.get(name) ?? -1;
     this.bodies = new Int16Array(HERO_IDS.length * BODY * TURNS).fill(-1);
     HERO_IDS.forEach((id, h) => {
@@ -57,6 +58,9 @@ export class View {
     for (let team = 0; team < 2; team++) for (let core = 0; core < 2; core++) { const name = `field/${core ? 'core' : 'tower'}/${team}`, o = (team * 2 + core) * 16; this.stones[o] = find(name); for (let i = 0; i < 12; i++) this.stones[o + 1 + i] = find(`${name}/moving/${i}`); }
     this.start(world, me);
   }
+
+  /** The card has been lost and the stage is a new one. The pictures lie in it as before. */
+  move(stage: Stage): void { this.stage = stage; stage.tableNew = true; }
 
   start(world: World, me: number): void {
     this.world = world; this.me = me; this.read = world.news.n; this.sparks.clear(); this.shown.fill(1); this.fallen.fill(9); this.number.fill(0);
@@ -86,6 +90,7 @@ export class View {
     for (let i = 0; i < w.zones.length; i++) if (w.zones[i].live) this.zone(w.zones[i], dt);
     for (let i = STONE0; i < UNITS; i++) this.stone(w.units[i], k, dt);
     for (let i = MINION0; i < STONE0; i++) this.minion(w.units[i], k, dt);
+    this.spread(k);
     for (let i = 0; i < HEROES; i++) this.hero(w.units[i], k, dt);
     for (let i = 0; i < w.shots.length; i++) if (w.shots[i].live) this.shot(w.shots[i], k);
     this.pointer(me, k);
@@ -146,9 +151,9 @@ export class View {
     if (z.life <= 0 || (z.whole < 0.4 && z.trait === TRAIT.none)) return;
     const fade = Math.min(1, z.life * 3) * (ally ? 0.62 : 0.85), hr = HUES[hue * 3], hg = HUES[hue * 3 + 1], hb = HUES[hue * 3 + 2];
     if (z.trait === TRAIT.wall) {
-      stage.mark(MARK.wall, FORM.bar, z.x, z.y, z.r, z.r2, z.turn, 1, hr, hg, hb, fade);
+      stage.mark(MARK.wall, FORM.bar, z.x, z.y, z.r, z.r2 + 3, z.turn, 1, r, g, b, fade);
       const c = Math.cos(z.turn) * z.r, s = Math.sin(z.turn) * z.r;
-      for (let i = 0; i < 3; i++) stage.puff(z.x, z.y - (6 + i * 13) * LIFT, c, s, 3.4 - i * 0.6, P.beam, 0, 0, hr, hg, hb, fade * (0.85 - i * 0.2));
+      for (let i = 0; i < 3; i++) stage.puff(z.x, z.y - (6 + i * 13) * LIFT, c, s, 3.4 - i * 0.6, P.beam, 0, 0, i ? hr : r, i ? hg : g, i ? hb : b, fade * (0.85 - i * 0.2));
       for (let i = -3; i <= 3; i++) stage.puff(z.x + (c * i) / 3, z.y + (s * i) / 3 - 15, 0.01, -15, 2.4, P.beam, 0, 0, HUES[hue * 3 + 3], HUES[hue * 3 + 4], HUES[hue * 3 + 5], fade * 0.7);
       stage.light(z.x, z.y, 24, z.r * 1.8, hr * 0.8, hg * 0.8, hb * 0.8); return;
     }
@@ -184,6 +189,18 @@ export class View {
     if (u.hp < u.max) this.bar(x, y - 30, 15, 2.2, u, ally, 0, true);
   }
 
+  /** Heroes who stand close together: the bars of those behind move up until each can be read. */
+  private readonly order = new Int8Array([0, 1, 2, 3, 4, 5]); private readonly raise = new Float32Array(HEROES); private readonly barY = new Float32Array(HEROES);
+  private spread(k: number): void {
+    const { units } = this.world, { order, barY, raise } = this;
+    for (let i = 1; i < HEROES; i++) { const a = order[i]; let j = i - 1; while (j >= 0 && units[order[j]].y < units[a].y) { order[j + 1] = order[j]; j--; } order[j + 1] = a; }
+    for (let n = 0; n < HEROES; n++) {
+      const u = units[order[n]]; let y = mix(u.py, u.y, k); const from = y;
+      if (u.live && this.shown[u.id] > 0.1) for (let again = 0; again < 3; again++) for (let j = 0; j < n; j++) { const p = units[order[j]]; if (p.live && this.shown[p.id] > 0.1 && Math.abs(p.x - u.x) < 74 && Math.abs(barY[p.id] - y) < 15) y = barY[p.id] - 15; }
+      barY[u.id] = y; raise[u.id] += (from - y - raise[u.id]) * 0.2;
+    }
+  }
+
   private hero(u: Unit, k: number, dt: number): void {
     const { stage, world: w } = this, me = w.units[this.me], ally = u.team === me.team, own = u.id === this.me, hue = this.hues[u.id], o = u.who * BODY * TURNS;
     let x = mix(u.px, u.x, k), y = mix(u.py, u.y, k); const f = this.fallen;
@@ -203,7 +220,7 @@ export class View {
     if (u.hold > 0) { x += Math.sin(this.time * 170) * 1.7; y += Math.cos(this.time * 150) * 0.8; }
     const charge = u.slot >= 0 ? 1 + 1.4 * (1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind)) : 1, edge = ally ? (own ? -2.92 : -2.62) : -6.72, cut = this.bodies[o + frame * TURNS + t];
     if (u.dash && u.push > 0) for (let i = 1; i < 4; i++) stage.sprite(cut, x - u.vx * i * 0.022, y - u.vy * i * 0.022, y - i, 0, 1, high, 0.34 - i * 0.08, 0, 1, hue / 2);
-    stage.sprite(cut, x, y, y, u.flash * 0.75, 1.15 * charge, high, here, edge);
+    stage.sprite(cut, x, y, y, u.flash * 0.34, 1.15 * charge, high, here, edge);
     const r = HUES[(ally ? HUE.ally : HUE.foe) * 3], g = HUES[(ally ? HUE.ally : HUE.foe) * 3 + 1], b = HUES[(ally ? HUE.ally : HUE.foe) * 3 + 2];
     stage.mark(MARK.ring, FORM.circle, x, y, own ? 24 : 21, 0, u.face, 1, own ? 0.3 : r, own ? 0.5 : g, own ? 0.3 : b, here, 1, own ? 0.75 : 0.55);
     stage.light(x, y, 34, own ? 130 : 92, HUES[hue * 3] * 0.42 * here, HUES[hue * 3 + 1] * 0.42 * here, HUES[hue * 3 + 2] * 0.42 * here);
@@ -219,7 +236,7 @@ export class View {
     if (u.mute > 0) stage.puff(x, top - 20, 11, 0, 2.2, P.beam, 0, 0, 0.5, 1, 0.1, 1);
     if (u.who === WHO.null && u.c > 0) { stage.mark(MARK.ring, FORM.circle, u.a, u.b, 18, 0, this.time * 3, 1, 0.45, 1, 0.08, 0.9, 1, 0.9); stage.sprite(this.bodies[o + t], u.a, u.b, u.b, 0, 1, 0, 0.5 * Math.min(1, u.c), 0, 1, 2); }
     if (u.who === WHO.mesh && u.b > 0) { stage.light(x, y, 30, 90, 1.6, 0.5, 0.08); this.plates(x, y, hue, 3, 24, 5, 3.2, here); }
-    this.bar(x, y - 58 - high * LIFT, own ? 34 : 30, own ? 5 : 4.2, u, ally, here, true);
+    this.bar(x, y - 58 - high * LIFT - this.raise[u.id], own ? 34 : 30, own ? 5 : 4.2, u, ally, here, true);
   }
 
   /** Plates of light that circle around a hero while something protects or arms it. */
@@ -282,13 +299,14 @@ export class View {
   /** While a skill is held: how far it goes, and exactly what it will cover. */
   private pointer(me: Unit, k: number): void {
     const { aim, stage } = this; if (aim.slot < 0 || !me.live) return;
-    const s = ROSTER[me.who].skills[aim.slot], x = mix(me.px, me.x, k), y = mix(me.py, me.y, k), dx = aim.x - x, dy = aim.y - y, d = len(dx, dy) || 1, a = Math.atan2(dy, dx), ready = this.world.ready(me, aim.slot) && !aim.cancel, r = ready ? 0.35 : 0.7, g = ready ? 1 : 0.72, b = ready ? 0.92 : 0.75, o = ready ? 0.95 : 0.5, f = Math.min(1, s.range / d);
-    if (s.range > 0 && s.range < 700) stage.mark(MARK.ring, FORM.circle, x, y, s.range, 0, 0, 1, r, g, b, o, 0, 0.5);
-    if (s.aim === 'line' || s.aim === 'dash') { const l = Math.min(700, s.range) / 2; stage.mark(MARK.aim, FORM.bar, x + Math.cos(a) * (l + 12), y + Math.sin(a) * (l + 12), l, Math.max(9, s.size), a, 1, r, g, b, o); }
-    else if (s.aim === 'cone') stage.mark(MARK.aim, FORM.cone, x, y, s.range, Math.max(0.2, s.size), a, 1, r, g, b, o);
-    else if (s.aim === 'circle' || s.aim === 'ring') stage.mark(MARK.aim, FORM.circle, x + dx * f, y + dy * f, Math.max(24, s.size), 0, 0, 1, r, g, b, o);
-    else if (s.aim === 'bar') stage.mark(MARK.aim, FORM.bar, x + dx * f, y + dy * f, s.size, 10, a + Math.PI / 2, 1, r, g, b, o);
-    else stage.mark(MARK.aim, FORM.circle, x, y, Math.max(34, s.size), 0, 0, 1, r, g, b, o);
+    const s = ROSTER[me.who].skills[aim.slot], range = rangeOf(me, aim.slot), size = sizeOf(me, aim.slot), x = mix(me.px, me.x, k), y = mix(me.py, me.y, k), dx = aim.x - x, dy = aim.y - y, d = len(dx, dy) || 1, a = Math.atan2(dy, dx), ready = this.world.ready(me, aim.slot) && !aim.cancel, r = ready ? 0.35 : 0.7, g = ready ? 1 : 0.72, b = ready ? 0.92 : 0.75, o = ready ? 0.95 : 0.5, f = Math.min(1, range / d);
+    if (range > 0 && range < 700) stage.mark(MARK.ring, FORM.circle, x, y, range, 0, 0, 1, r, g, b, o, 0, 0.5);
+    if (s.aim === 'line' || s.aim === 'dash') { const l = Math.min(700, range) / 2; stage.mark(MARK.aim, FORM.bar, x + Math.cos(a) * (l + 12), y + Math.sin(a) * (l + 12), l, Math.max(9, size), a, 1, r, g, b, o); }
+    else if (s.aim === 'cone') stage.mark(MARK.aim, FORM.cone, x, y, range, Math.max(0.2, size), a, 1, r, g, b, o);
+    else if (me.who === WHO.mesh && aim.slot === 3) stage.mark(MARK.aim, FORM.bar, x + dx * f, y + dy * f, size, size, a, 1, r, g, b, o);
+    else if (s.aim === 'circle' || s.aim === 'ring') stage.mark(MARK.aim, FORM.circle, x + dx * f, y + dy * f, Math.max(24, size), 0, 0, 1, r, g, b, o);
+    else if (s.aim === 'bar') stage.mark(MARK.aim, FORM.bar, x + dx * f, y + dy * f, size, 10, a + Math.PI / 2, 1, r, g, b, o);
+    else stage.mark(MARK.aim, FORM.circle, x, y, Math.max(34, size), 0, 0, 1, r, g, b, o);
   }
 
   // ---- news --------------------------------------------------------------------------------
@@ -298,6 +316,7 @@ export class View {
     if (news.n - this.read > RING) this.read = news.n - RING;
     for (; this.read < news.n; this.read++) { const i = (this.read % RING) * WIDTH; this.event(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5], d[i + 6], d[i + 7]); this.hear?.(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5], d[i + 6], d[i + 7]); }
   }
+  private sideOf(team: number): number { return team === this.world.units[this.me].team ? HUE.ally : HUE.foe; }
   private hueOf(skill: number): number { return skill >= 0 ? HUE[ROSTER[skill >> 2].faction] : HUE.foe; }
 
   private event(kind: number, x: number, y: number, a: number, b: number, c: number, d: number, e: number): void {
@@ -311,12 +330,12 @@ export class View {
       }
       case NEWS.heal: if (a > 8) { sparks.spring(HUE.heal, x, y, 16, Math.min(9, 2 + a / 25)); if (b === this.me || a > 40) this.say(b, x, y, a, 2); } break;
       case NEWS.cast: {
-        const u = w.units[a], hue = this.hues[u.id]; sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.22, 44, -150, 0, 0, hue, 0.9, 0.8); sparks.light(x, y, 26, 110, hue, b === 3 ? 2.4 : 1.1, e + 0.18);
-        if (b === 3) { this.surge(x, y, hue, 0.5, 170); this.jolt(3 * near, 0); for (let i = 0; i < 18; i++) { const q = (i / 18) * TAU; sparks.add(P.streak, x + Math.cos(q) * 60, y + Math.sin(q) * 60, 4, -Math.cos(q) * 190, -Math.sin(q) * 190, 30, 0.3, 2, 0, 0, 0, hue, 1.7, 1); } }
+        const u = w.units[a], hue = this.hues[u.id], side = this.sideOf(u.team); sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.22, 44, -150, 0, 0, side, 0.9, 0.8); sparks.light(x, y, 26, 110, hue, b === 3 ? 2.4 : 1.1, e + 0.18);
+        if (b === 3) { this.surge(x, y, side, 0.5, 170); this.jolt(3 * near, 0); for (let i = 0; i < 18; i++) { const q = (i / 18) * TAU; sparks.add(P.streak, x + Math.cos(q) * 60, y + Math.sin(q) * 60, 4, -Math.cos(q) * 190, -Math.sin(q) * 190, 30, 0.3, 2, 0, 0, 0, hue, 1.7, 1); } }
         break;
       }
       case NEWS.burst: {
-        const hue = this.hueOf(b), big = b % 4 === 3; if (d === FORM.bar) this.strip(hue, x, y, a, e); else sparks.blast(hue, x, y, a, big ? 1.5 : 0.9); if (big) { this.jolt(9 * near, Math.random() * TAU); stage.decal(x, y, a * 0.5, 0.12); this.surge(x, y, hue, 0.85, a * 1.7); } else this.jolt(2.6 * near, Math.random() * TAU);
+        const hue = this.hueOf(b), big = b % 4 === 3; if (d === FORM.bar) this.strip(hue, x, y, a, e); else sparks.blast(hue, x, y, a, big ? 1.5 : 0.9, this.sideOf(c)); if (big) { this.jolt(9 * near, Math.random() * TAU); stage.decal(x, y, a * 0.5, 0.12); this.surge(x, y, this.sideOf(c), 0.85, a * 1.7); } else this.jolt(2.6 * near, Math.random() * TAU);
         break;
       }
       case NEWS.shoot: if (b >= 0) sparks.add(P.flash, x, y, 10, 0, 0, 0, 0.09, 16, 60, 0, 0, this.hueOf(b), 1.4, 0.9); break;

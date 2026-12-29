@@ -1,10 +1,10 @@
 import { CHANNELS, LIFT, PAGE } from '../../../render/stage2/atlas';
 import { QUILT, quilt, type Land } from '../../../render/stage2/land';
 import { LOW, paint, type Painting } from '../../../render/stage2/painter';
-import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, TUFT_FS, TUFT_VS, UP_FS } from '../../../render/stage2/shaders';
+import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, TUFT_FS, TUFT_VS, UP_FS } from '../../../render/stage2/shaders';
 import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../../engine/constants';
 import { CUT, type Pack } from './pack';
-import { MARK_FS, MARK_VS, TAG_FS, TAG_VS, TINTED_FS } from './shaders';
+import { MARK_FS, MARK_VS, TAG_FS, TAG_VS, TINTED_FS, SPARED_FS } from './shaders';
 
 type GL = WebGL2RenderingContext;
 interface Target { fb: WebGLFramebuffer; tex: WebGLTexture[]; w: number; h: number }
@@ -21,7 +21,7 @@ export class List {
   constructor(readonly fields: number, readonly most: number) { this.data = new Float32Array(fields * 4 * most); }
 }
 
-const SOURCES = { shadow: [SPRITE_VS, SHADOW_FS], decal: [DECAL_VS, DECAL_FS], ground: [FULL_VS, TINTED_FS], mark: [MARK_VS, MARK_FS], sprite: [SPRITE_VS, SPRITE_FS], light: [FULL_VS, LIGHT_FS], tuft: [TUFT_VS, TUFT_FS], puff: [PUFF_VS, PUFF_FS], down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], final: [FULL_VS, FINAL_FS], tag: [TAG_VS, TAG_FS] } as const;
+const SOURCES = { shadow: [SPRITE_VS, SHADOW_FS], decal: [DECAL_VS, DECAL_FS], ground: [FULL_VS, TINTED_FS], mark: [MARK_VS, MARK_FS], sprite: [SPRITE_VS, SPRITE_FS], light: [FULL_VS, LIGHT_FS], tuft: [TUFT_VS, TUFT_FS], puff: [PUFF_VS, SPARED_FS], down: [FULL_VS, DOWN_FS], up: [FULL_VS, UP_FS], final: [FULL_VS, FINAL_FS], tag: [TAG_VS, TAG_FS] } as const;
 type Pass = keyof typeof SOURCES;
 function link(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
   const p = gl.createProgram();
@@ -125,7 +125,7 @@ export class Stage {
   /** What never changes is told to the programs once. */
   private settle(): void {
     const { gl, land: { mood } } = this, long = Math.hypot(...LOW), four: Record<string, readonly number[]> = { deepC: mood.deep, shallowC: mood.shallow, mirrorC: mood.mirror, glintC: mood.glint, scrubC: mood.scrub, sunC: mood.sun, skyC: mood.sky, bounceC: mood.bounce, darkC: mood.dark, brightC: mood.bright };
-    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5 }, tag: { T: 0 } };
+    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5 }, tag: { T: 0 } };
     for (const [name, { p, at }] of Object.entries(this.programs)) {
       gl.useProgram(p);
       for (const [n, v] of Object.entries(four)) if (at[n]) gl.uniform4f(at[n], v[0], v[1], v[2], 1);
@@ -237,7 +237,7 @@ export class Stage {
     at = this.on('light', lit.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform1f(at.time, time); gl.uniform1i(at.count, this.lights);
     if (this.lights > 0) { gl.uniform4fv(at.P, this.lightP); gl.uniform3fv(at.K, this.lightK); }
     for (let i = 0; i < 4; i++) this.bind(i, g.tex[i]); this.bind(4, this.quilt); this.full();
-    if (this.puffs.n > 0) { at = this.on('puff', lit.fb, w, h); gl.uniform4fv(at.view, view); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(this.puffs); gl.disable(gl.BLEND); }
+    if (this.puffs.n > 0) { at = this.on('puff', lit.fb, w, h); gl.uniform4fv(at.view, view); this.bind(0, g.tex[3]); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(this.puffs); gl.disable(gl.BLEND); }
 
     let from = lit.tex[1], fw = lit.w, fh = lit.h;
     for (let i = 0; i < bloom.length; i++) { const b = bloom[i]; at = this.on('down', b.fb, b.w, b.h); gl.uniform2f(at.px, 0.5 / fw, 0.5 / fh); this.bind(0, from); this.full(); from = b.tex[0]; fw = b.w; fh = b.h; }
