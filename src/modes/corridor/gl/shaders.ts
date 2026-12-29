@@ -6,9 +6,9 @@ export const TINTED_FS = GROUND_FS.replace('uniform vec4 wave;', 'uniform vec4 w
 /** Bodies that lean: every row of a sprite moves aside by its height above the feet. Their shadows stay where they are. */
 export const LEANING_VS = SPRITE_VS.replace('uniform vec4 view;', 'layout(location=5) in vec4 lean; uniform vec4 view;').replace('p = (p - view.xy)', 'p += lean.xy * max(0., lean.z - w.y) * (1. - onGround); p = (p - view.xy)');
 /** A body that has been struck is a white silhouette for a moment, not only a brighter one. */
-export const STRUCK_FS = SPRITE_FS.replace('e * f.y + vec3(1., .97, .9) * f.x * .9', 'e * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.7');
-/** Around the core of a great blow the picture grows dark and pale for a moment, so that the eye has one place to go. */
-export const DUSK_FS = FINAL_FS.replace('uniform vec2 world;', 'uniform vec2 world; uniform vec4 dusk;').replace('vec2 v = t - .5; o =', 'if (dusk.w > 0.) { float far = smoothstep(dusk.z * .8, dusk.z * 2.3, length(p - dusk.xy)); l = dot(c, vec3(.3, .59, .11)); c = mix(c, mix(vec3(l), c, .5) * vec3(.30, .33, .44), far * dusk.w); } vec2 v = t - .5; o =');
+export const STRUCK_FS = SPRITE_FS.replace('e * f.y + vec3(1., .97, .9) * f.x * .9', 'e * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.15');
+/** Around the core of a great blow the ground grows dark and pale for a moment, so that the eye has one place to go. Bodies keep their colours. */
+export const DUSK_FS = FINAL_FS.replace('uniform vec2 world;', 'uniform vec2 world; uniform vec4 dusk; uniform sampler2D B;').replace('vec2 v = t - .5; o =', 'if (dusk.w > 0.) { float far = smoothstep(dusk.z * .8, dusk.z * 2.3, length(p - dusk.xy)) * (1. - .75 * smoothstep(.2, .8, texture(B, t).a)); l = dot(c, vec3(.3, .59, .11)); c = mix(c, mix(vec3(l), c, .5) * vec3(.30, .33, .44), far * dusk.w); } vec2 v = t - .5; o =');
 
 /** Light and smoke as on the big maps, but thin where a body stands: whoever fights in the middle of a blow can still be told apart. And two blades: 9 sweeps, 10 stands. */
 export const SPARED_FS = `${PUFF_FS.replace('void main()', 'uniform sampler2D M; void paint()')}
@@ -19,7 +19,7 @@ void blade() {
   float body = f.y > 9.5 ? sqrt(max(0., 1. - pow(abs(along * 2. - 1.), 2.))) : pow(along, .7) * smoothstep(1., .93, along), in_ = .97 - .40 * body, a = smoothstep(in_ - px, .95, r) * smoothstep(.985, .985 - px * 1.5, r) * body, edge = smoothstep(.86, .93, r) * smoothstep(.985, .985 - px * 1.5, r) * body;
   vec3 c = (k.rgb * a * a * .8 + mix(k.rgb, vec3(1.), .8) * edge * 1.1) * (f.y > 9.5 ? 1. : 1. - f.z * f.z) * k.a; o = vec4(c, a * .25 * k.a); glow = vec4(c * .7, 0.);
 }
-void main() { if (f.y > 8.5) blade(); else paint(); float much = (f.y > .5 && f.y < 2.5) || f.y > 5.5 ? .74 : f.y < 3.5 ? .5 : 0., s = 1. - much * smoothstep(.03, .12, texelFetch(M, ivec2(gl_FragCoord.xy), 0).b); o *= s; glow *= s; }`;
+void main() { if (f.y > 8.5) blade(); else paint(); float much = (f.y > .5 && f.y < 2.5) || f.y > 5.5 ? .74 : f.y < 3.5 ? .68 : 0., s = 1. - much * smoothstep(.03, .12, texelFetch(M, ivec2(gl_FragCoord.xy), 0).b); o *= s; glow *= s; }`;
 
 /** Marks on the ground: warnings before a blow, fields that last, the aim of the player, rings under heroes. Written into colour and glow of the ground before anything stands on it. */
 export const MARK = { warn: 0, field: 1, aim: 2, ring: 3, spring: 4, wall: 5, sign: 6, wedge: 7, cut: 8 } as const;
@@ -58,10 +58,11 @@ void main() {
     // The ground answers in the manner of a faction (m.y). It lies under all bodies, so it may be clear and sharp. h.z: age.
     float q = h.z, front = 1. - pow(1. - min(1., q * 1.5 + .12), 3.), gone = pow(1. - q, 1.4), s = l / (r * front), at = atan(p.y, p.x) / 6.28318, seed = hash(floor(a.xy)); int way = int(m.y + .5); if (s > 1.02) discard; light = 0.; dark = .2 * gone;
     if (way == 0) { float u = -log(max(s, .02)) / .42, line = smoothstep(.10 + px / r * 3., .03, abs(fract(u + .5) - .5)) * exp(-u * .42), tick = step(.55, fract(at * 48.)) * smoothstep(.10, .02, abs(s - .86)); light = line * 1.3 + tick * .7; dark = .42 * gone; }
-    else if (way == 1) { vec2 c = plate(w / 23. + seed); float out_ = .70 + .30 * c.y; if (s > out_) discard; float crack = smoothstep(.13, .02, c.x), late = smoothstep(.25, .95, s); light = crack * mix(.55, 1.25, late) * (.4 + .6 * c.y) + smoothstep(.12, 0., out_ - s) * .55 * late; dark = mix(.88, .72, crack) * gone; }
+    else if (way == 1) { vec2 c = plate(w / 23. + seed); float out_ = .70 + .30 * c.y; if (s > out_) discard; float crack = smoothstep(.13, .02, c.x), late = smoothstep(.25, .95, s); light = crack * mix(.4, 1.25, late) * (.4 + .6 * c.y) + smoothstep(.12, 0., out_ - s) * .55 * late; dark = mix(.88, .72, crack) * gone; }
     else if (way == 2) { float c = cos(m.z), z = sin(m.z); vec2 v = vec2(c * p.x + z * p.y, -z * p.x + c * p.y); float tall = max(9., r * .15), row = floor(v.y / tall), run = v.x / r - mix(-1.3, 1.3, min(1., q * 1.9 + hash(vec2(row, seed)) * .35)), line = smoothstep(1.4 + px, .6, abs(fract(v.y / tall) * tall)) , lead = smoothstep(.10, 0., abs(run)); light = (line * .75 + .10 * step(.5, fract(v.x / 9.))) * step(run, 0.) + lead * 1.3; dark = .5 * gone * step(run, 0.); }
     else { float n = 7., cell = floor(at * n + seed * n), bend = (noise(vec2(l * .07, cell * 9.)) - .5) * .5, off = abs(fract(at * n + seed * n) - .5 - bend) * 6.28318 / n * l, thick = 5.5 * (1. - s) + 1.2, rift = smoothstep(thick + px, thick - px, off), lip = smoothstep(2.6 + px, .6, abs(off - thick)); light = lip * 1.2 + rift * .35 + smoothstep(.16, 0., s) * .8; dark = max(rift * .92, .25) * gone; if (light + rift < .02) discard; }
-    light *= gone;
+    // The middle, where the heroes stand, goes dark first; the border tells how far it reached.
+    light *= gone * mix(max(0., 1. - q * 3.2), 1., smoothstep(.45, .85, s));
   } else if (kind == 7) {
     // A wedge of pressure: a hard front that runs outwards, streaks behind it, nothing before it.
     float q = h.z, front = 1. - pow(1. - min(1., q * 1.6 + .2), 3.), gone = pow(1. - q, 1.3), at = atan(p.y, p.x) / a.w; if (go > front) discard;

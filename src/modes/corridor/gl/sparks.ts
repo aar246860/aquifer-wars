@@ -67,7 +67,7 @@ export class Sparks {
     const n = Math.round(Math.min(40, (9 + r * 0.13) * k) * (FEEL.trails ? FEEL.density : 0)), on = Number.isNaN(way) ? 0 : r * 1.3, wx = on ? Math.cos(way) * on : 0, wy = on ? Math.sin(way) * on : 0;
     this.sign(MARK.sign, FORM.circle, x, y, r, 0, on ? way : 0, hue, Math.min(1.5, 0.8 + k * 0.4), 0.34 + 0.16 * k);
     this.light(x, y, 26, r * 2.2, hue, Math.min(2.2, 1.7 * k), 0.24);
-    this.add(P.ring, x, y, 0, 0, 0, 0, 0.34, r * 0.5, r * 1.7, 0, 0, side, 1.1, 0.9);
+    this.add(P.ring, x, y, 0, 0, 0, 0, 0.34, r * 0.5, r * 1.7, 0, 0, side, 0.9, 0.6);
     if (hue === HUE.analyticals) {
       // The rings of a well on the ground, gold sparks on the outermost.
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rnd(-0.1, 0.1), v = r * rnd(1.2, 2.1); this.add(P.streak, x + Math.cos(a) * r * 0.35, y + Math.sin(a) * r * 0.35, 4, Math.cos(a) * v + wx, Math.sin(a) * v + wy, rnd(40, 130), rnd(0.2, 0.42), rnd(1.2, 2.2), 0, 0, 260, hue + (i % 3 === 0 ? 1 : 0), 1.7, 1); }

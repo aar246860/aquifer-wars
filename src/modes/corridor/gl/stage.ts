@@ -136,7 +136,7 @@ export class Stage {
   /** What never changes is told to the programs once. */
   private settle(): void {
     const { gl, land: { mood } } = this, long = Math.hypot(...LOW), four: Record<string, readonly number[]> = { deepC: mood.deep, shallowC: mood.shallow, mirrorC: mood.mirror, glintC: mood.glint, scrubC: mood.scrub, sunC: mood.sun, skyC: mood.sky, bounceC: mood.bounce, darkC: mood.dark, brightC: mood.bright };
-    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, band: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5 }, tag: { T: 0 } };
+    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, band: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5, B: 6 }, tag: { T: 0 } };
     for (const [name, { p, at }] of Object.entries(this.programs)) {
       gl.useProgram(p);
       for (const [n, v] of Object.entries(four)) if (at[n]) gl.uniform4f(at[n], v[0], v[1], v[2], 1);
@@ -260,7 +260,7 @@ export class Stage {
     for (let i = bloom.length - 1; i > 0; i--) { const b = bloom[i], to = bloom[i - 1]; at = this.on('up', to.fb, to.w, to.h); gl.uniform2f(at.px, 1 / b.w, 1 / b.h); this.bind(0, b.tex[0]); this.full(); }
     gl.disable(gl.BLEND);
     at = this.on('final', null, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform1f(at.time, time); gl.uniform1f(at.bend, this.bend); gl.uniform4fv(at.dusk, this.dusk);
-    this.bind(0, lit.tex[0]); this.bind(1, bloom[0].tex[0]); this.bind(2, g.tex[0]); this.bind(3, g.tex[2]); this.bind(4, this.none); this.bind(5, this.quilt); this.full();
+    this.bind(0, lit.tex[0]); this.bind(1, bloom[0].tex[0]); this.bind(2, g.tex[0]); this.bind(3, g.tex[2]); this.bind(4, this.none); this.bind(5, this.quilt); this.bind(6, g.tex[3]); this.full();
     if (this.tags.n > 0) { at = this.on('tag', null, w, h); gl.uniform2f(at.size, w, h); gl.uniform1f(at.time, time); this.bind(0, this.glyphs); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(this.tags); gl.disable(gl.BLEND); }
   }
 

@@ -156,18 +156,19 @@ export class View {
 
   private zone(z: Zone, dt: number): void {
     const { stage, world: w } = this, ally = z.fx.team === w.units[this.me].team, owner = z.fx.owner >= 0 ? w.units[z.fx.owner] : null, hue = owner && owner.kind === KIND.hero ? this.hues[owner.id] : HUE.clay;
-    const h = z.trait === TRAIT.clay ? HUE.clay : ally ? HUE.ally : HUE.foe, r = HUES[h * 3], g = HUES[h * 3 + 1], b = HUES[h * 3 + 2];
+    // What threatens the player is loud, the player's own is clear, and what the others of the team do stays in the background.
+    const mine = z.fx.owner === this.me, h = z.trait === TRAIT.clay ? HUE.clay : ally ? HUE.ally : HUE.foe, r = HUES[h * 3], g = HUES[h * 3 + 1], b = HUES[h * 3 + 2];
     if (z.trait === TRAIT.clay) {
       const c = stage.cracks; let n = 0; while (n < 8 && c[n * 4 + 2] > 0) n++; if (n < 8) { c[n * 4] = z.x; c[n * 4 + 1] = z.y; c[n * 4 + 2] = z.r; c[n * 4 + 3] = z.delay > 0 ? 0.5 * (1 - z.delay / z.first) : 0.5 + 0.5 * Math.min(1, z.life); }
       stage.mark(z.delay > 0 ? MARK.warn : MARK.field, FORM.circle, z.x, z.y, z.r, 0, 0, z.delay > 0 ? 1 - z.delay / z.first : 1, r, g, b, z.delay > 0 ? 0.7 : 0.5, 1); return;
     }
     // A trap is only shown to those who set it.
     if (!z.open && !ally && (z.first - z.delay > 0.45 || z.fired)) return;
-    if (z.delay > 0) { if (z.first > 0.03) stage.mark(MARK.warn, z.form, z.x, z.y, z.r, z.r2, z.turn, 1 - z.delay / z.first, r, g, b, ally ? 0.32 : 0.92, ally ? 0 : 1); return; }
+    if (z.delay > 0) { if (z.first > 0.03) stage.mark(MARK.warn, z.form, z.x, z.y, z.r, z.r2, z.turn, 1 - z.delay / z.first, r, g, b, mine ? 0.34 : ally ? 0.13 : 0.92, ally ? 0 : 1); return; }
     if (z.life <= 0 || (z.whole < 0.4 && z.trait === TRAIT.none)) return;
-    const fade = Math.min(1, z.life * 3) * (ally ? 0.62 : 0.85), hr = HUES[hue * 3], hg = HUES[hue * 3 + 1], hb = HUES[hue * 3 + 2];
+    const fade = Math.min(1, z.life * 3) * (mine ? 0.4 : ally ? 0.26 : 0.85), hr = HUES[hue * 3], hg = HUES[hue * 3 + 1], hb = HUES[hue * 3 + 2];
     if (z.trait === TRAIT.wall) {
-      stage.mark(MARK.wall, FORM.bar, z.x, z.y, z.r, z.r2 + 3, z.turn, 1, r, g, b, fade);
+      stage.mark(MARK.wall, FORM.bar, z.x, z.y, z.r, z.r2 + 3, z.turn, 1, r, g, b, Math.max(0.55, fade));
       const c = Math.cos(z.turn) * z.r, s = Math.sin(z.turn) * z.r;
       for (let i = 0; i < 3; i++) stage.puff(z.x, z.y - (6 + i * 13) * LIFT, c, s, 3.4 - i * 0.6, P.beam, 0, 0, i ? hr : r, i ? hg : g, i ? hb : b, fade * (0.85 - i * 0.2));
       for (let i = -3; i <= 3; i++) stage.puff(z.x + (c * i) / 3, z.y + (s * i) / 3 - 15, 0.01, -15, 2.4, P.beam, 0, 0, HUES[hue * 3 + 3], HUES[hue * 3 + 4], HUES[hue * 3 + 5], fade * 0.7);
