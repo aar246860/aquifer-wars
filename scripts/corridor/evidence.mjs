@@ -4,7 +4,7 @@ const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gp
 const url = `http://localhost:${process.env.AW_PORT ?? 5217}/?corridor&debug&unlock&picks=zhou,lin,mist,mesh,pinn,tide&seed=8`;
 for (const [w, h, hand, dpr] of [[1440, 900, false, 2], [1180, 820, true, 2], [844, 390, true, 3]]) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: hand, isMobile: hand, deviceScaleFactor: dpr }), page = await context.newPage(); page.on('pageerror', (e) => console.log(e.message));
-  const t0 = Date.now(); await page.goto(url); await page.waitForFunction(() => window.__CORRIDOR__?.frames > 3, null, { timeout: 90000 }); console.log(w, 'opens in', Date.now() - t0, 'ms');
+  const t0 = Date.now(); await page.goto(w === 1180 ? url.replace('seed=8', 'seed=5') : url); await page.waitForFunction(() => window.__CORRIDOR__?.frames > 3, null, { timeout: 90000 }); console.log(w, 'opens in', Date.now() - t0, 'ms');
   // To the thickest fight of the first five minutes, watched from the player's place.
   const best = await page.evaluate(() => { const m = window.__CORRIDOR__, v = m.world, mind = m.minds; mind.human = -1; let best = 0; while (v.t < 330 && v.winner < 0) { mind.step(); v.step(); const near = v.units.slice(0, 6).filter((u) => u.live && Math.hypot(u.x - v.units[0].x, u.y - v.units[0].y) < 330).length, hot = v.zones.filter((z) => z.live && z.fx.damage > 0).length; if (v.t > 130 && v.units[0].live && near === 6 && hot >= 3) { best = v.t; break; } } mind.human = -1; m.view.start(v, 0); return best; });
   await page.waitForTimeout(500); await page.screenshot({ path: `${D}/fight-${w}x${h}.png` }); console.log(w, 'fight at', best.toFixed(1));

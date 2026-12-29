@@ -307,7 +307,7 @@ export const CORRIDOR = {
   '近戰': 'Melee',
   '遠程': 'Ranged',
   '隊友': 'Teammate',
-  '與隊友互換': 'Swap with teammate',
+  '與隊友互換': 'Swap',
   '隨機亂鬥': 'Random draw',
   '自由選角': 'Free choice',
   '選角方式': 'How heroes are chosen',
