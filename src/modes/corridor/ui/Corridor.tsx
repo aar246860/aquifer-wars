@@ -8,7 +8,7 @@ import { HEROES_SAID, t } from '../words';
 import { Choose } from './Choose';
 import { clock } from './dials';
 import { faceOf } from './faces';
-import { Field } from './Field';
+import { Field, THUMBS } from './Field';
 import { keep, recall, WITS, type Kept } from './kept';
 import './corridor.css';
 
@@ -62,7 +62,7 @@ export function Corridor({ straight }: { straight: Setup | null }): ReactElement
           <div className="sheet cw-sheet">
             <h2>{t('暫停')}</h2>
             <button type="button" className="primary" autoFocus data-testid="corridor-resume" onClick={pause}>{t('繼續對戰')}</button>
-            <Schemes name="scheme" kept={kept} onKeep={onKeep} />
+            {!matchMedia(THUMBS).matches && <Schemes name="scheme" kept={kept} onKeep={onKeep} />}
             <label className="cw-volume"><span>{t('音量')}</span><input type="range" min="0" max="1" step="0.05" value={kept.volume} onChange={(e) => onKeep({ volume: Number(e.target.value) })} /></label>
             <div className="cw-two">
               <button type="button" className="secondary" aria-pressed={kept.music} onClick={() => onKeep({ music: !kept.music })}>{kept.music ? t('關閉音樂') : t('開啟音樂')}</button>
@@ -89,10 +89,10 @@ export function Corridor({ straight }: { straight: Setup | null }): ReactElement
           </div>
         </div>
       )}
-      <dialog ref={help} className="sheet keys" data-testid="corridor-keys" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+      <dialog ref={help} className="sheet keys cw-keys" data-testid="corridor-keys" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
         <h2>{t('操作與規則')}</h2>
-        <Schemes name="keys" kept={kept} onKeep={onKeep} />
-        <dl className="controls">{[...KEYED[kept.scheme], ...BOTH, ...RULES].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        {!matchMedia(THUMBS).matches && <Schemes name="keys" kept={kept} onKeep={onKeep} />}
+        <dl className="controls">{(matchMedia(THUMBS).matches ? [BOTH[3], ...RULES] : [...KEYED[kept.scheme], ...BOTH, ...RULES]).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <button type="button" className="primary" onClick={() => help.current!.close()}>{t('關閉')}</button>
       </dialog>
       <p className="cw-turn">{t('請把裝置橫放，主廊需要寬的畫面。')}</p>

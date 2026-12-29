@@ -36,3 +36,6 @@ export const stoneAt = (team: number, i: number): { x: number; y: number; r: num
 export const homeX = (team: number): number => (team === 0 ? 128 : W - 128);
 /** East for the west side, west for the other. */
 export const ahead = (team: number): number => (team === 0 ? 1 : -1);
+
+/** Length of a way. `Math.hypot` takes any number of values and leaves garbage behind. */
+export const len = (x: number, y: number): number => Math.sqrt(x * x + y * y);

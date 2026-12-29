@@ -1,4 +1,4 @@
-import { ahead, ALTARS, CY, HEROES, homeX, MINION0, northOf, SIDE, southOf, STEP, W } from './field';
+import { ahead, ALTARS, CY, HEROES, homeX, MINION0, northOf, SIDE, southOf, STEP, W, len } from './field';
 import { ROSTER, WHO, type Skill } from './roster';
 import { FORM, KIND, TRAIT, type Unit, type Zone } from './units';
 import { around, WAY } from './steer';
@@ -62,7 +62,7 @@ export class Minds {
       this.focusT[team] = 1.2; let best = -1, value = 0;
       for (let i = 0; i < HEROES; i++) {
         const p = w.units[i]; if (p.team === team || !w.shown(p, team)) continue;
-        let v = 1.4 - p.hp / p.max; for (let j = 0; j < HEROES; j++) { const u = w.units[j]; if (u.team === team && u.live && Math.hypot(u.x - p.x, u.y - p.y) < 330) v += 0.5; }
+        let v = 1.4 - p.hp / p.max; for (let j = 0; j < HEROES; j++) { const u = w.units[j]; if (u.team === team && u.live && len(u.x - p.x, u.y - p.y) < 330) v += 0.5; }
         if (v > value) { value = v; best = i; }
       }
       this.focus[team] = best;
@@ -74,7 +74,7 @@ export class Minds {
     if (h.offers > 0) { if ((m.cardT += STEP) > 0.8) { m.cardT = 0; w.choose(h, Math.floor(w.roll() * h.offers)); } }
     if (!h.live) { h.mx = h.my = 0; m.mood = MOOD.push; m.dodge = 0; m.oT = 0; return; }
     this.notice(h, m);
-    if ((m.wait -= STEP) <= 0) { m.wait = 0.17 + 0.06 * w.roll(); this.think(h, m); }
+    if ((m.wait -= STEP) <= 0) { m.wait = 0.17 + 0.06 * w.roll() + 0.4 * this.slack(h.team); this.think(h, m); }
     this.steer(h, m);
   }
 
@@ -99,13 +99,13 @@ export class Minds {
       const s = shots[i]; if (!s.live || s.to >= 0 || s.fx.team === h.team) continue;
       if (s.age < STEP * 1.5) m.heard[i] = w.roll() < 0.3 + 0.5 * wit ? 1 : 2;
       if (m.heard[i] !== 1 || s.age < late * 0.7) continue;
-      const v = Math.hypot(s.vx, s.vy), ux = s.vx / v, uy = s.vy / v, dx = h.x - s.x, dy = h.y - s.y, along = dx * ux + dy * uy, side = dx * -uy + dy * ux;
+      const v = len(s.vx, s.vy), ux = s.vx / v, uy = s.vy / v, dx = h.x - s.x, dy = h.y - s.y, along = dx * ux + dy * uy, side = dx * -uy + dy * ux;
       if (along < 0 || along > v * 0.6 || Math.abs(side) > s.r + h.r + 8) continue;
       const k = side >= 0 ? 1 : -1; m.dx = -uy * k; m.dy = ux * k; m.dodge = 0.16; this.wall(h, m);
     }
   }
   private leave(h: Unit, m: Mind, z: Zone): void {
-    let ax = h.x - z.x, ay = h.y - z.y; const d = Math.hypot(ax, ay) || 1;
+    let ax = h.x - z.x, ay = h.y - z.y; const d = len(ax, ay) || 1;
     if (z.form === FORM.bar || z.form === FORM.cone) {
       const c = Math.cos(z.turn), s = Math.sin(z.turn), side = -ax * s + ay * c, k = side >= 0 ? 1 : -1, square = z.form === FORM.bar && z.r2 > z.r * 0.8;
       if (!square) { ax = -s * k; ay = c * k; } else { ax /= d; ay /= d; }
@@ -141,7 +141,7 @@ export class Minds {
     let mine = weight(h), theirs = 0, near: Unit | null = null, nearD = Infinity, mates = 0;
     for (let i = 0; i < HEROES; i++) {
       const p = units[i]; if (!p.live || p === h) continue;
-      const d = Math.hypot(p.x - h.x, p.y - h.y);
+      const d = len(p.x - h.x, p.y - h.y);
       if (p.team === t) { if (d < 400) { mine += weight(p); mates++; } continue; }
       if (!w.shown(p, t)) continue;
       if (d < 420) theirs += weight(p);
@@ -156,15 +156,15 @@ export class Minds {
     } else if (life < low || (outdone && life < 0.62)) this.turn(m, MOOD.retreat);
     if (m.mood === MOOD.regroup && (mates > 0 || m.moodT > 6)) this.turn(m, MOOD.push);
     if (m.mood === MOOD.push || m.mood === MOOD.fight || m.mood === MOOD.regroup) {
-      if (outdone && mates === 0 && this.alive(t) > 1) this.turn(m, MOOD.regroup);
+      if (outdone && mates === 0 && this.w.standing(t) > 1) this.turn(m, MOOD.regroup);
     }
     // Wells: whoever needs one, and is nearer to it than everybody of the other side.
     const need = life < 0.72 || h.energy < 30;
     if (m.mood !== MOOD.drink && need) {
       for (let i = 0; i < 2; i++) {
-        const a = ALTARS[i], d = Math.hypot(a.x - h.x, a.y - h.y); if (w.spring[i] > d / h.speed + 0.8 || d > 520 || w.under(a.x, a.y, t) >= 0) continue;
+        const a = ALTARS[i], d = len(a.x - h.x, a.y - h.y); if (w.spring[i] > d / h.speed + 0.8 || d > 520 || w.under(a.x, a.y, t) >= 0) continue;
         let ok = true;
-        for (let j = 0; j < HEROES; j++) { const p = units[j]; if (p === h || !p.live) continue; const e = Math.hypot(a.x - p.x, a.y - p.y); if (p.team === t ? e < d && p.hp / p.max < life : w.shown(p, t) && e < d * (life < 0.4 ? 1.35 : 0.95)) ok = false; }
+        for (let j = 0; j < HEROES; j++) { const p = units[j]; if (p === h || !p.live) continue; const e = len(a.x - p.x, a.y - p.y); if (p.team === t ? e < d && p.hp / p.max < life : w.shown(p, t) && e < d * (life < 0.4 ? 1.35 : 0.95)) ok = false; }
         if (ok) { this.turn(m, MOOD.drink); m.gx = a.x; m.gy = a.y; break; }
       }
     }
@@ -175,7 +175,7 @@ export class Minds {
     let aim: Unit | null = null, best = -Infinity;
     for (let i = 0; i < HEROES; i++) {
       const p = units[i]; if (p.team === t || !w.shown(p, t)) continue;
-      const d = Math.hypot(p.x - h.x, p.y - h.y); if (d > 520) continue;
+      const d = len(p.x - h.x, p.y - h.y); if (d > 520) continue;
       // Nobody is followed into the reach of a tower.
       const cover = w.under(p.x, p.y, t) >= 0, safe = !cover || dive || (!close && d < h.reach + 20 && tower < 0);
       const v = 1.6 - d / 300 + (1 - p.hp / p.max) * 1.3 + (i === this.focus[t] ? 0.5 : 0) + (i === m.aim ? 0.25 : 0) - (safe ? 0 : 3) - p.armor / 200;
@@ -197,27 +197,29 @@ export class Minds {
 
     // Out of the tower's reach as soon as it looks this way, or when nobody stands in front any more.
     m.loose = Math.max(0, m.loose - 0.2);
-    if (tower >= 0 && m.mood !== MOOD.drink && (locked || !dive) && !(aim && aim.hp < h.hit * 1.6 && life > 0.5)) { const s = units[tower]; m.gx = s.x - f * (s.reach + 70); m.gy = h.y + (h.y < s.y ? -20 : 20); if (locked) m.loose = 0.5; }
+    if (tower >= 0 && m.mood !== MOOD.drink && ((locked && life < 0.55) || !dive) && !(aim && aim.hp < h.hit * 1.6 && life > 0.5)) { const s = units[tower]; m.gx = s.x - f * (s.reach + 70); m.gy = h.y + (h.y < s.y ? -20 : 20); if (locked) m.loose = 0.5; }
 
     // ---- plain attacks
     h.want = -1; h.free = true;
     if (aim && m.mood !== MOOD.retreat && (tower < 0 || dive === 2)) h.want = aim.id;
     else if (aim && m.mood === MOOD.retreat && nearD < h.reach && tower < 0) h.want = near ? near.id : -1;
 
-    if (h.slot < 0 && h.next < 0 && h.mute <= 0 && (m.rest -= 0.2) <= 0 && this.use(h, m, aim, near, nearD, life, theirs / Math.max(0.1, mine), tower, dive)) m.rest = 0.12 + 0.3 * w.roll() + 0.3 * (1 - this.wits[t]);
+    if (h.slot < 0 && h.next < 0 && h.mute <= 0 && (m.rest -= 0.2) <= 0 && this.use(h, m, aim, near, nearD, life, theirs / Math.max(0.1, mine), tower, dive)) m.rest = 0.12 + 0.3 * w.roll() + 0.3 * (1 - this.wits[t]) + 4 * this.slack(t);
+    // A beginner forgets to strike now and then.
+    if (m.mood !== MOOD.retreat && w.roll() < this.slack(t) * 1.1) { h.want = -1; h.free = false; }
   }
   private turn(m: Mind, mood: number): void { if (m.mood !== mood) { m.mood = mood; m.moodT = 0; } }
-  private alive(team: number): number { let n = 0; for (let i = 0; i < HEROES; i++) if (this.w.units[i].team === team && this.w.units[i].live) n++; return n; }
 
   /** 0: keep out of the enemy tower's reach. 1: small ones stand in front, the walls may be struck. 2: heroes there may be struck as well. */
   private mayDive(h: Unit, life: number): number {
     const { w } = this, s = w.front(1 - h.team);
     let shields = 0; const b = MINION0 + h.team * 8;
     for (let i = b; i < b + 8; i++) { const u = w.units[i]; if (u.live && (u.x - s.x) ** 2 + (u.y - s.y) ** 2 < (s.reach + 10) ** 2) shields++; }
-    const their = this.alive(1 - h.team), our = this.alive(h.team);
+    const their = this.w.standing(1 - h.team), our = this.w.standing(h.team);
     if (shields >= 2 && life > 0.42) return life > 0.6 && our > their ? 2 : 1;
-    // Late, or with nobody left to defend, a side takes its chance.
-    if (their === 0 && life > 0.45 && shields >= 1) return 1;
+    // After a fight that was won a side takes its chance, with one in front or with two more on the field than the others.
+    if (shields >= 1 && our > their && life > 0.45) return 1;
+    if (our - their >= 2 && life > 0.5) return 1;
     return 0;
   }
 
@@ -226,7 +228,7 @@ export class Minds {
     const { w } = this, t = h.team, f = ahead(t), hero = ROSTER[h.who], close = h.shot <= 0, foeWall = w.front(1 - t), lane = (h.id % SIDE) - 1;
     const line = this.line[t], rim = prog(foeWall.x, t) - foeWall.reach - 34;
     if (aim) {
-      const d = Math.hypot(aim.x - h.x, aim.y - h.y) || 1, ux = (h.x - aim.x) / d, uy = (h.y - aim.y) / d;
+      const d = len(aim.x - h.x, aim.y - h.y) || 1, ux = (h.x - aim.x) / d, uy = (h.y - aim.y) / d;
       // By hand: right up to it. From afar: at the edge of the reach, and back when somebody comes close.
       const chase = aim.hp < aim.max * 0.42;
       let keep = close ? h.r + aim.r + 4 : h.reach * (chase ? 0.62 : 0.88) + aim.r;
@@ -234,13 +236,13 @@ export class Minds {
       m.gx = aim.x + ux * keep; m.gy = aim.y + uy * keep;
       if (!close && !chase) { m.gx -= f * 14; if (d < keep - 40) { m.gx = h.x - f * 90; m.gy = h.y + uy * 40; } m.gy += lane * 16; }
       // Vanguards stand between the other side and whoever is behind them.
-      if (hero.role === 'vanguard') for (let i = 0; i < HEROES; i++) { const u = w.units[i]; if (u.team === t && u !== h && u.live && u.shot > 0 && u.calm < 1.2 && u.foe >= 0 && Math.hypot(u.x - h.x, u.y - h.y) < 260) { const p = w.units[u.foe]; if (w.shown(p, t) && Math.hypot(p.x - u.x, p.y - u.y) < 200) { m.gx = p.x + (u.x - p.x) * 0.2; m.gy = p.y + (u.y - p.y) * 0.2; } } }
+      if (hero.role === 'vanguard') for (let i = 0; i < HEROES; i++) { const u = w.units[i]; if (u.team === t && u !== h && u.live && u.shot > 0 && u.calm < 1.2 && u.foe >= 0 && len(u.x - h.x, u.y - h.y) < 260) { const p = w.units[u.foe]; if (w.shown(p, t) && len(p.x - u.x, p.y - u.y) < 200) { m.gx = p.x + (u.x - p.x) * 0.2; m.gy = p.y + (u.y - p.y) * 0.2; } } }
     } else {
       // Nobody to fight: with the wave, some of it in front.
       const behind = hero.role === 'vanguard' ? -18 : close ? 6 : 70;
       let p = Math.max(line - behind, prog(w.front(t).x, t) + 40);
       // Whoever is more on the field takes the ground, so that the next wave gets through.
-      const edge = this.alive(t) - this.alive(1 - t);
+      const edge = this.w.standing(t) - this.w.standing(1 - t);
       if (edge > 0) p = Math.max(p, Math.min(rim - behind * 0.5, W / 2 + 90 + edge * 90 - behind)); else if (edge === 0 && line < W / 2 - 150) p = Math.max(p, W / 2 - 120 - behind);
       if (dive) { const reach = close ? foeWall.r + h.r + 4 : h.reach + foeWall.r - 8; p = Math.max(p, prog(foeWall.x, t) - reach); if (close) p = Math.min(p, prog(foeWall.x, t) - reach); }
       m.gx = at(p, t); m.gy = CY + lane * 62 + (dive && close ? (foeWall.y - CY) * 0.9 : 0);
@@ -265,7 +267,7 @@ export class Minds {
     return false;
   }
   private pay(h: Unit, slot: number, s: Skill, aim: Unit | null, near: Unit | null, nearD: number, life: number, odds: number, hush: boolean, calm: boolean): boolean {
-    const { w } = this, { units } = w, big = slot === 3, d = aim ? Math.hypot(aim.x - h.x, aim.y - h.y) : Infinity;
+    const { w } = this, { units } = w, big = slot === 3, d = aim ? len(aim.x - h.x, aim.y - h.y) : Infinity;
     switch (s.use) {
       case 'line': case 'cone': {
         if (hush) return false;
@@ -294,12 +296,12 @@ export class Minds {
         if (h.who === WHO.lin) return near !== null && nearD < 120 && (w.ask(h, slot, h.x - (near.x - h.x), h.y - (near.y - h.y) * 0.6), true);
         return near !== null && !hush && ((nearD < 60 && this.count(h.team, h.x, h.y, 90) > 1) || (calm && nearD < 160)) && (w.ask(h, slot, near.x, near.y), true);
       case 'guard':
-        if (h.who === WHO.pinn && !big) { for (let i = 0; i < HEROES; i++) { const u = units[i]; if (u.team === h.team && u.live && u.calm < 0.7 && u.hp < u.max * 0.75 && Math.hypot(u.x - h.x, u.y - h.y) < s.range) return w.ask(h, slot, u.x, u.y), true; } return false; }
+        if (h.who === WHO.pinn && !big) { for (let i = 0; i < HEROES; i++) { const u = units[i]; if (u.team === h.team && u.live && u.calm < 0.7 && u.hp < u.max * 0.75 && len(u.x - h.x, u.y - h.y) < s.range) return w.ask(h, slot, u.x, u.y), true; } return false; }
         if (big) return near !== null && nearD < 240 && this.hurtFriends(h, 230, 0.7) >= 2 && (w.ask(h, slot, h.x, h.y), true);
         return near !== null && nearD < 190 && h.calm < 1 && (w.ask(h, slot, h.x, h.y), true);
       case 'mend': {
         let u: Unit | null = null, low = 0.76;
-        for (let i = 0; i < HEROES; i++) { const p = units[i]; if (p.team === h.team && p.live && Math.hypot(p.x - h.x, p.y - h.y) < s.range + 40 && p.hp / p.max < low) { low = p.hp / p.max; u = p; } }
+        for (let i = 0; i < HEROES; i++) { const p = units[i]; if (p.team === h.team && p.live && len(p.x - h.x, p.y - h.y) < s.range + 40 && p.hp / p.max < low) { low = p.hp / p.max; u = p; } }
         return u !== null && (w.ask(h, slot, u.x, u.y), true);
       }
       case 'boost': return aim !== null && !calm && !hush && d < h.reach + 20 && (w.ask(h, slot, aim.x, aim.y), true);
@@ -318,18 +320,20 @@ export class Minds {
   private worth(h: Unit, p: Unit, r: number): boolean { return p.hp < p.max * 0.5 || this.count(h.team, p.x, p.y, r) >= 2 || (h.level > 7 && p.hp < p.max * 0.75); }
   private count(team: number, x: number, y: number, r: number): number { let n = 0; for (let i = 0; i < HEROES; i++) { const p = this.w.units[i]; if (p.team !== team && this.w.shown(p, team) && (p.x - x) ** 2 + (p.y - y) ** 2 < r * r) n++; } return n; }
   /** Friends in a fight with less than this share left. */
-  private hurtFriends(h: Unit, r: number, share: number): number { let n = 0; for (let i = 0; i < HEROES; i++) { const p = this.w.units[i]; if (p.team === h.team && p.live && p.calm < 1.2 && p.hp < p.max * share && Math.hypot(p.x - h.x, p.y - h.y) < r) n++; } return n; }
+  private hurtFriends(h: Unit, r: number, share: number): number { let n = 0; for (let i = 0; i < HEROES; i++) { const p = this.w.units[i]; if (p.team === h.team && p.live && p.calm < 1.2 && p.hp < p.max * share && len(p.x - h.x, p.y - h.y) < r) n++; } return n; }
   private sweep(h: Unit, slot: number, s: Skill): boolean {
     const { w } = this, b = MINION0 + (1 - h.team) * 8; let best = -1, most = 1;
-    for (let i = b; i < b + 8; i++) { const p = w.units[i]; if (!p.live || Math.hypot(p.x - h.x, p.y - h.y) > s.range) continue; let n = 0; for (let j = b; j < b + 8; j++) { const q = w.units[j]; if (q.live && Math.hypot(p.x - q.x, p.y - q.y) < 60) n++; } if (n > most) { most = n; best = i; } }
+    for (let i = b; i < b + 8; i++) { const p = w.units[i]; if (!p.live || len(p.x - h.x, p.y - h.y) > s.range) continue; let n = 0; for (let j = b; j < b + 8; j++) { const q = w.units[j]; if (q.live && len(p.x - q.x, p.y - q.y) < 60) n++; } if (n > most) { most = n; best = i; } }
     if (best < 0) return false;
     w.ask(h, slot, w.units[best].x, w.units[best].y); return true;
   }
 
   private lx = 0; private ly = 0;
   /** Where somebody will be in a moment, more or less. */
+  /** How far a side is below an even match. */
+  private slack(team: number): number { return Math.max(0, 0.7 - this.wits[team]); }
   private lead(h: Unit, p: Unit, time: number): void {
-    const { w } = this, wit = this.wits[h.team], k = Math.min(0.8, time) * (0.35 + 0.5 * wit) / STEP, off = 12 + 42 * (1 - wit);
+    const { w } = this, wit = this.wits[h.team], k = Math.min(0.8, time) * (0.35 + 0.5 * wit) / STEP, off = 12 + 42 * (1 - wit) + 110 * this.slack(h.team);
     this.lx = p.x + (p.x - p.px) * k + (w.roll() - 0.5) * off; this.ly = p.y + (p.y - p.py) * k + (w.roll() - 0.5) * off;
   }
 
@@ -338,19 +342,19 @@ export class Minds {
   private steer(h: Unit, m: Mind): void {
     const { w } = this, { units } = w;
     if (m.dodge > 0) { h.mx = m.dx; h.my = m.dy; return; }
-    let dx = m.gx - h.x, dy = m.gy - h.y; const d = Math.hypot(dx, dy);
+    let dx = m.gx - h.x, dy = m.gy - h.y; const d = len(dx, dy);
     let gain = Math.min(1, d / 26); if (d < 9) gain = 0;
     if (d > 0.1) { dx /= d; dy /= d; }
     dx *= gain; dy *= gain;
     // In a fight nobody stands still.
     if (m.mood === MOOD.fight && h.shot > 0 && m.aim >= 0 && d < 60) {
       if ((m.swayT -= STEP) <= 0) { m.swayT = 0.45 + 0.7 * w.roll(); m.sway = w.roll() < 0.5 ? -1 : 1; }
-      const p = units[m.aim], e = Math.hypot(p.x - h.x, p.y - h.y) || 1; dx += (-(p.y - h.y) / e) * m.sway * 0.62; dy += ((p.x - h.x) / e) * m.sway * 0.62;
+      const p = units[m.aim], e = len(p.x - h.x, p.y - h.y) || 1; dx += (-(p.y - h.y) / e) * m.sway * 0.62; dy += ((p.x - h.x) / e) * m.sway * 0.62;
     }
     // Room for friends.
     for (let i = h.team * SIDE; i < h.team * SIDE + SIDE; i++) {
       const u = units[i]; if (u === h || !u.live) continue;
-      const ex = h.x - u.x, ey = h.y - u.y, e = Math.hypot(ex, ey); if (e > 54) continue;
+      const ex = h.x - u.x, ey = h.y - u.y, e = len(ex, ey); if (e > 54) continue;
       const k = (1 - e / 54) * 0.8; dx += (e > 0.1 ? ex / e : 0) * k; dy += (e > 0.1 ? ey / e : h.id > u.id ? 1 : -1) * k;
     }
     // Around walls.
@@ -358,8 +362,8 @@ export class Minds {
     // Off the rock.
     const n = northOf(h.x) + h.r, s = southOf(h.x) - h.r; if (h.y < n + 16 && dy < 0 && m.mood !== MOOD.drink) dy *= 0.3; if (h.y > s - 16 && dy > 0 && m.mood !== MOOD.drink) dy *= 0.3;
     // Caught somewhere: a few steps to the side.
-    if ((m.oT += STEP) > 1.6) { if (d > 90 && Math.hypot(h.x - m.ox, h.y - m.oy) < 14 && !w.unable(h) && h.root <= 0 && h.swing <= 0 && m.mood !== MOOD.fight) { this.stuck++; m.dx = -dy; m.dy = dx; if (h.y > CY) { m.dy = -Math.abs(m.dy) - 0.4; } else m.dy = Math.abs(m.dy) + 0.4; m.dodge = 0.5; } m.ox = h.x; m.oy = h.y; m.oT = 0; }
-    const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    if ((m.oT += STEP) > 1.6) { if (d > 90 && len(h.x - m.ox, h.y - m.oy) < 14 && !w.unable(h) && h.root <= 0 && h.swing <= 0 && m.mood !== MOOD.fight) { this.stuck++; m.dx = -dy; m.dy = dx; if (h.y > CY) { m.dy = -Math.abs(m.dy) - 0.4; } else m.dy = Math.abs(m.dy) + 0.4; m.dodge = 0.5; } m.ox = h.x; m.oy = h.y; m.oT = 0; }
+    const l = len(dx, dy); if (l > 1) { dx /= l; dy /= l; }
     h.mx = dx; h.my = dy;
   }
 }

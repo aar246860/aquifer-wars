@@ -16,7 +16,7 @@ interface Offer { at: number; cards: readonly number[] }
 interface Fell { id: number; by: number; who: number }
 
 /** Thumbs instead of keys: a touch screen, or a window as low as that of a phone. */
-const THUMBS = '(pointer: coarse), (max-height: 480px)';
+export const THUMBS = '(pointer: coarse), (max-height: 480px)';
 
 /** The match and everything that lies over it. */
 export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup: Setup; sound: Sound; scheme: Scheme; paused: boolean; onPause: () => void; onEnd: (m: Match) => void }): ReactElement {
@@ -94,7 +94,7 @@ export function Field({ setup, sound, scheme, paused, onPause, onEnd }: { setup:
           </div>
           <button type="button" className="cw-pause" data-testid="corridor-pause" aria-label={t('暫停')} onClick={onPause}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" /></svg></button>
           <ol className="cw-feed" data-testid="feed">
-            {fells.map((f) => <li key={f.id} data-foe={(f.who < SIDE ? 0 : 1) === mine}>{f.by >= 0 && f.by < HEROES ? small(f.by) : <span>{f.by >= STONE0 ? t('防禦塔') : t('小兵')}</span>}<i>{t('擊倒')}</i>{small(f.who)}</li>)}
+            {fells.map((f) => <li key={f.id} data-foe={(f.who < SIDE ? 0 : 1) === mine}>{f.by >= 0 && f.by < HEROES ? small(f.by) : <span>{f.by >= STONE0 ? t('防禦塔') : t('小兵')}</span>}<i>{t('打倒')}</i>{small(f.who)}</li>)}
           </ol>
           <p className="cw-call" role="status" data-bad={call?.bad ?? false} data-on={!!call} key={call?.id}>{call?.text}</p>
           <p className="cw-fallen" data-on="false">{t('回到戰場')} <b /></p>

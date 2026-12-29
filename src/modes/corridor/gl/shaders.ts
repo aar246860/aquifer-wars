@@ -1,4 +1,7 @@
-import { HEAD, NOISE } from '../../../render/stage2/shaders';
+import { GROUND_FS, HEAD, NOISE } from '../../../render/stage2/shaders';
+
+/** The ground of the big maps; only the front that runs over it takes the colour of the hero it comes from. */
+export const TINTED_FS = GROUND_FS.replace('uniform vec4 wave;', 'uniform vec4 wave; uniform vec3 tint;').replace('vec3(.05, .95, .86) * smoothstep(3.4', 'tint * smoothstep(3.4').replace('vec3(.75, 1., .98) * smoothstep(7.6', 'mix(tint, vec3(1.), .45) * smoothstep(7.6').replace('vec3(1., .66, .12) * smoothstep(2.1', 'tint * .7 * smoothstep(2.1');
 
 /** Marks on the ground: warnings before a blow, fields that last, the aim of the player, rings under heroes. Written into colour and glow of the ground before anything stands on it. */
 export const MARK = { warn: 0, field: 1, aim: 2, ring: 3, spring: 4, wall: 5 } as const;

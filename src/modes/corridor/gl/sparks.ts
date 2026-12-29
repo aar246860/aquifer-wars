@@ -1,5 +1,6 @@
 import { LIFT } from '../../../render/stage2/atlas';
 import type { Stage } from './stage';
+import { len } from '../sim/field';
 
 /** Kinds of puffs of the painter, by the same numbers. */
 export const P = { streak: 0, smoke: 1, flash: 2, beam: 3, shard: 4, point: 5, ring: 6, surge: 7, ebb: 8 } as const;
@@ -84,7 +85,7 @@ export class Sparks {
       if (q[o + 2] < 0) { q[o + 2] = 0; q[o + 5] *= -0.3; }
       const x = q[o], y = q[o + 1] - q[o + 2] * LIFT, size = Math.max(0.4, q[o + 8]);
       if (k === P.streak || k === P.shard) {
-        let ax = q[o + 3], ay = q[o + 4] - q[o + 5] * LIFT; const v = Math.hypot(ax, ay) || 1, l = q[o + 10] > 0 ? q[o + 10] : Math.min(17, 2 + v * 0.032); ax = (ax / v) * l; ay = (ay / v) * l;
+        let ax = q[o + 3], ay = q[o + 4] - q[o + 5] * LIFT; const v = len(ax, ay) || 1, l = q[o + 10] > 0 ? q[o + 10] : Math.min(17, 2 + v * 0.032); ax = (ax / v) * l; ay = (ay / v) * l;
         stage.puff(x, y, ax, ay, size, k, 0, 0, q[o + 12], q[o + 13], q[o + 14], q[o + 15] * Math.min(1, left * 2.4));
       } else {
         const fade = k === P.smoke ? Math.min(1, left * 1.8) * Math.min(1, (1 - left) * 7) : k === P.point ? Math.min(1, left * 3) : left;

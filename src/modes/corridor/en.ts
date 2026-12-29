@@ -251,6 +251,7 @@ export const CORRIDOR = {
   '回復': 'Healed',
   '助攻': 'Assists',
   '擊倒': 'Takedowns',
+  '打倒': 'took down',
   '等級': 'Level',
   '英雄': 'Hero',
   '擊倒{0}': '{0} is down',

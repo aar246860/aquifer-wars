@@ -1,10 +1,10 @@
 import { CHANNELS, LIFT, PAGE } from '../../../render/stage2/atlas';
 import { QUILT, quilt, type Land } from '../../../render/stage2/land';
 import { LOW, paint, type Painting } from '../../../render/stage2/painter';
-import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, TUFT_FS, TUFT_VS, UP_FS } from '../../../render/stage2/shaders';
+import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, TUFT_FS, TUFT_VS, UP_FS } from '../../../render/stage2/shaders';
 import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../../engine/constants';
 import { CUT, type Pack } from './pack';
-import { MARK_FS, MARK_VS, TAG_FS, TAG_VS } from './shaders';
+import { MARK_FS, MARK_VS, TAG_FS, TAG_VS, TINTED_FS } from './shaders';
 
 type GL = WebGL2RenderingContext;
 interface Target { fb: WebGLFramebuffer; tex: WebGLTexture[]; w: number; h: number }
@@ -45,7 +45,7 @@ export class Stage {
   lights = 0; private readonly lightP = new Float32Array(MAX_LIGHTS * 4); private readonly lightK = new Float32Array(MAX_LIGHTS * 3);
   /** Place and size of the view, px of the world. */
   readonly view = new Float32Array(4);
-  readonly wave = new Float32Array(4); bend = 1;
+  readonly wave = new Float32Array(4); readonly tint = new Float32Array(3); bend = 1;
   readonly pits = new Float32Array(MAX_PITS * 4); readonly cracks = new Float32Array(MAX_PITS * 4); private readonly lens = new Float32Array(MAX_PITS * 4); private readonly dry = new Float32Array(MAX_PITS * 4);
   readonly table = new Float32Array(MAP_W * MAP_H * 4); tableNew = true;
   draws = 0;
@@ -55,7 +55,7 @@ export class Stage {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: false, powerPreference: 'high-performance', desynchronized: false });
     if (!gl || (!gl.getExtension('EXT_color_buffer_float') && !force)) throw new Error('webgl2');
     this.gl = gl;
-    this.programs = { shadow: this.link(SPRITE_VS, SHADOW_FS), decal: this.link(DECAL_VS, DECAL_FS), ground: this.link(FULL_VS, GROUND_FS), mark: this.link(MARK_VS, MARK_FS), sprite: this.link(SPRITE_VS, SPRITE_FS), light: this.link(FULL_VS, LIGHT_FS), tuft: this.link(TUFT_VS, TUFT_FS), puff: this.link(PUFF_VS, PUFF_FS), down: this.link(FULL_VS, DOWN_FS), up: this.link(FULL_VS, UP_FS), final: this.link(FULL_VS, FINAL_FS), tag: this.link(TAG_VS, TAG_FS) };
+    this.programs = { shadow: this.link(SPRITE_VS, SHADOW_FS), decal: this.link(DECAL_VS, DECAL_FS), ground: this.link(FULL_VS, TINTED_FS), mark: this.link(MARK_VS, MARK_FS), sprite: this.link(SPRITE_VS, SPRITE_FS), light: this.link(FULL_VS, LIGHT_FS), tuft: this.link(TUFT_VS, TUFT_FS), puff: this.link(PUFF_VS, PUFF_FS), down: this.link(FULL_VS, DOWN_FS), up: this.link(FULL_VS, UP_FS), final: this.link(FULL_VS, FINAL_FS), tag: this.link(TAG_VS, TAG_FS) };
     const corner = gl.createBuffer(), corners = (): void => { gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); };
     gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     this.plain = gl.createVertexArray(); gl.bindVertexArray(this.plain); corners();
@@ -211,7 +211,7 @@ export class Stage {
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); this.many(this.sprites); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
 
     if (this.tableNew) { this.tableNew = false; this.bind(5, this.water); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAP_W, MAP_H, gl.RGBA, gl.FLOAT, this.table); }
-    at = this.on('ground', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform1f(at.time, time);
+    at = this.on('ground', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform3fv(at.tint, this.tint); gl.uniform1f(at.time, time);
     let busy = 0; for (let i = 2; i < MAX_PITS * 4; i += 4) if (this.pits[i] !== 0 || this.cracks[i] !== 0) busy = 1;
     gl.uniform1f(at.busy, busy); if (busy) { gl.uniform4fv(at.pits, this.pits); gl.uniform4fv(at.cracks, this.cracks); gl.uniform4fv(at.lens, this.lens); gl.uniform4fv(at.dry, this.dry); }
     this.bind(0, this.painting.color); this.bind(1, this.painting.form); this.bind(2, shadow.tex[0]); this.bind(3, this.marksOn.tex[0]); this.bind(4, this.none); this.bind(5, this.water); this.bind(6, this.quilt);

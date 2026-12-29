@@ -5,7 +5,7 @@ import { WHO } from '../sim/roster';
 /** What the corridor remembers on this machine. */
 export type Wits = 'easy' | 'even' | 'hard';
 export interface Kept { scheme: Scheme; volume: number; music: boolean; wits: Wits; way: 'lot' | 'free' }
-export const WITS: Record<Wits, readonly [number, number]> = { easy: [0.75, 0.3], even: [0.7, 0.7], hard: [0.75, 1] };
+export const WITS: Record<Wits, readonly [number, number]> = { easy: [0.78, 0.56], even: [0.75, 0.75], hard: [0.62, 1] };
 const KEY = 'aquifer_corridor_v1', FIRST: Kept = { scheme: 'hands', volume: 0.7, music: true, wits: 'easy', way: 'lot' };
 
 export function recall(): Kept {

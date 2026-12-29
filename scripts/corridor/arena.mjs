@@ -30,7 +30,7 @@ const hero = HERO_IDS.map((id) => ({ id, games: 0, wins: 0, kills: 0, falls: 0, 
 const moods = [0, 0, 0, 0, 0, 0];
 const rows = [], began = performance.now();
 for (let n = 0; n < matches; n++) {
-  const picks = draw(), w = new World(seed0 * 1000 + n, picks), m = new Minds(w, -1, [0.75, 0.75]);
+  const picks = draw(), w = new World(seed0 * 1000 + n, picks), m = new Minds(w, -1, (process.env.WITS ?? '0.75,0.75').split(',').map(Number));
   const ruins = Array(6).fill(0);
   let guard = 0; while (w.winner < 0 && guard++ < 60 * 60 * 15) {
     m.step(); w.step();

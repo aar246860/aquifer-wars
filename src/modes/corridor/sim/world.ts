@@ -1,22 +1,22 @@
-import { ahead, ALTAR_R, ALTARS, CROWD, CX, CY, EAST, H, HEROES, homeX, MINION0, northOf, SIDE, southOf, STEP, STONE0, stoneAt, TEAMS, UNITS, W, WEST } from './field';
+import { ahead, ALTAR_R, ALTARS, CROWD, CX, CY, EAST, H, HEROES, homeX, MINION0, northOf, SIDE, southOf, STEP, STONE0, stoneAt, TEAMS, UNITS, W, WEST, len } from './field';
 import { CARDS, cardAt, COMMON, OPENS, ROSTER, TOP, WHO, type CommonId } from './roster';
 import { fire, follow, landed, passive, reached, wounded } from './skills';
 import { FORM, Fx, KIND, News, NEWS, POSE, Shot, TRAIT, Unit, Zone } from './units';
 
 /** Seconds of the match at which the walls begin to give way, and at which the weaker core sinks. */
-export const DRY = 150, SINK = 420;
+export const DRY = 180, SINK = 420;
 const WAVE = { first: 4, every: 17, blades: 3, lenses: 1 } as const;
 export const SPRING = { first: 24, again: 32 } as const;
 /** Clay in the middle: harm done there in a short time makes it give way. */
 const CLAY = { wide: 230, limit: 1500, fade: 0.1, r: 116, warn: 1.3, life: 5.5, rest: 18 } as const;
-const TOWER = { hp: [2300, 1400, 1150], hit: 74, reach: 230, every: 0.95 } as const;
+const TOWER = { hp: [1600, 1200, 1100], hit: 74, reach: 230, every: 0.95 } as const;
 /** Fights between heroes are short. */
 const FIERCE = 1.35;
 /** After being unable to act, the next such effect within this time is half as long. */
 const HOLD = 2.2;
 
 /** Seconds a hero is gone. */
-export const absence = (level: number, t: number): number => Math.min(26, 4 + 0.9 * level + t / 45);
+export const absence = (level: number, t: number): number => Math.min(30, 3 + 0.9 * level + (t * t) / 9500);
 export const needs = (level: number): number => 34 + 21 * level;
 export const grown = (level: number): number => 1 + 0.085 * (level - 1);
 
@@ -90,6 +90,8 @@ export class World {
     if (u.kind < KIND.tower) return true;
     return (u.id - STONE0) % 3 === 2 || !this.units[u.id + 1].live;
   }
+  /** Heroes of a side that are on the field. */
+  standing(team: number): number { let n = 0; for (let i = 0; i < HEROES; i++) if (this.units[i].team === team && this.units[i].live) n++; return n; }
   /** The one farthest from home that still stands. */
   front(team: number): Unit { const b = STONE0 + team * 3; return this.units[b + 2].live ? this.units[b + 2] : this.units[b + 1].live ? this.units[b + 1] : this.units[b]; }
   unable(u: Unit): boolean { return u.stun > 0 || u.air > 0; }
@@ -99,7 +101,7 @@ export class World {
     for (let i = b; i < b + 3; i++) { const s = this.units[i]; if (s.live && (s.x - x) ** 2 + (s.y - y) ** 2 < (s.reach + more) ** 2) return i; }
     return -1;
   }
-  gap(u: Unit, p: Unit): number { return Math.hypot(p.x - u.x, p.y - u.y) - p.r; }
+  gap(u: Unit, p: Unit): number { return len(p.x - u.x, p.y - u.y) - p.r; }
 
   // ---- what skills may ask for -------------------------------------------------------------
 
@@ -181,7 +183,7 @@ export class World {
     if (f.air > 0) { u.air = Math.max(u.air, this.brunt(u, f.air)); this.spoil(u); this.halt(u); }
     if (f.mute > 0) { u.mute = Math.max(u.mute, f.mute); this.spoil(u); }
     if (f.push !== 0) {
-      const a = Number.isNaN(way) ? Math.atan2(u.y - y, u.x - x) : way, d = Math.hypot(u.x - x, u.y - y);
+      const a = Number.isNaN(way) ? Math.atan2(u.y - y, u.x - x) : way, d = len(u.x - x, u.y - y);
       const far = f.push > 0 ? f.push : -Math.min(-f.push, Math.max(0, d - 8));
       if (Math.abs(far) > 4) { this.carry(u, a, far, Math.max(0.14, Math.min(0.34, Math.abs(far) / 520)), false); u.swing = 0; }
     }
@@ -196,8 +198,8 @@ export class World {
     if (u.air > 0) sum *= 1.12;
     if (by && by.weak > 0) sum *= 0.75;
     if (hero && u.kind === KIND.hero) sum *= FIERCE;
-    if (hero && u.kind >= KIND.tower && u.alone) sum *= 0.3;
-    if (u.kind >= KIND.tower && this.t > DRY) sum *= 1 + (this.t - DRY) / 60;
+    if (hero && u.kind >= KIND.tower && u.alone) sum *= this.standing(1 - u.team) - this.standing(u.team) >= 2 ? 0.85 : 0.3;
+    if (u.kind >= KIND.tower && this.t > DRY) sum *= 1 + (this.t - DRY) / 34;
     if (u.kind === KIND.hero) sum = wounded(this, u, by, sum, skill);
     const whole = sum;
     if (u.shield > 0) { const s = Math.min(u.shield, sum); u.shield -= s; sum -= s; }
@@ -293,7 +295,7 @@ export class World {
   private begin(h: Unit): void {
     const slot = h.next, k = ROSTER[h.who].skills[slot], again = h.who === WHO.null && slot === 1 && h.c > 0;
     h.next = -1;
-    let dx = h.nx - h.x, dy = h.ny - h.y, d = Math.hypot(dx, dy);
+    let dx = h.nx - h.x, dy = h.ny - h.y, d = len(dx, dy);
     if (d > 1) h.face = Math.atan2(dy, dx); else { dx = Math.cos(h.face); dy = Math.sin(h.face); d = 1; }
     // What is set down at a place lands at the edge of its reach when it is aimed farther.
     const f = k.aim === 'circle' || k.aim === 'ring' || k.aim === 'bar' || k.aim === 'dash' ? (d > k.range ? k.range / d : 1) : 100 / d;
@@ -349,14 +351,14 @@ export class World {
     this.spring[i] = SPRING.again; this.tally.drinks++;
     for (let j = 0; j < HEROES; j++) {
       const u = this.units[j]; if (!u.live || u.team !== h.team) continue;
-      const k = u === h ? 1 : Math.hypot(u.x - h.x, u.y - h.y) < 150 ? 0.5 : 0; if (!k) continue;
+      const k = u === h ? 1 : len(u.x - h.x, u.y - h.y) < 150 ? 0.5 : 0; if (!k) continue;
       this.heal(u, u.max * 0.2 * k * u.mend, h); u.energy = Math.min(100, u.energy + 45 * k); u.haste = 3; u.hasteBy = 0.3;
     }
     this.news.add(NEWS.drink, ALTARS[i].x, ALTARS[i].y, i, h.id);
   }
 
   private muster(): void {
-    const grow = 1 + (0.22 * this.t) / 60;
+    const grow = 1 + (0.3 * this.t) / 60;
     // Every wall that has fallen gives the small ones of the other side more to stand on.
     for (let team = 0; team < TEAMS; team++) for (let n = 0; n < WAVE.blades + WAVE.lenses; n++) {
       const k = grow * (1 + 0.4 * this.ruined(1 - team));
@@ -435,7 +437,7 @@ export class World {
   }
 
   private walk(u: Unit, mx: number, my: number, k: number): void {
-    const l = Math.hypot(mx, my);
+    const l = len(mx, my);
     if (l < 0.05 || u.root > 0 || u.push > 0) return;
     const f = Math.min(1, l) / l, v = this.pace(u) * k * STEP;
     u.x += mx * f * v; u.y += my * f * v; u.stride += v; this.keep(u);
@@ -519,7 +521,7 @@ export class World {
     }
     // Around the walls that still stand.
     for (let i = STONE0; i < UNITS; i++) { const s = units[i]; if (!s.live || i === u.prey) continue; const dx = s.x - u.x, dy = s.y - u.y; if (dx * tx > 0 && Math.abs(dx) < 80 && Math.abs(dy) < s.r + 18) ty = (dy > 0 ? -1 : 1) * Math.abs(tx); }
-    const l = Math.hypot(tx, ty) || 1; this.walk(u, tx / l, ty / l, 1);
+    const l = len(tx, ty) || 1; this.walk(u, tx / l, ty / l, 1);
     u.pose = POSE.walk;
   }
 
@@ -578,7 +580,7 @@ export class World {
     s.px = s.x; s.py = s.y; s.age += STEP;
     if (s.to >= 0) {
       const p = units[s.to]; if (!p.live || p.away > 0) { s.live = false; return; }
-      const v = Math.hypot(s.vx, s.vy), a = Math.atan2(p.y - s.y, p.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v;
+      const v = len(s.vx, s.vy), a = Math.atan2(p.y - s.y, p.x - s.x); s.vx = Math.cos(a) * v; s.vy = Math.sin(a) * v;
     }
     s.x += s.vx * STEP; s.y += s.vy * STEP; s.left -= STEP;
     if (s.left <= 0 && s.turn) { s.turn = false; s.vx = -s.vx; s.vy = -s.vy; s.left = s.age; s.met = 0; s.fx.push = -s.fx.push; }

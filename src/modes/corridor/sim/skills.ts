@@ -1,4 +1,4 @@
-import { HEROES, STEP } from './field';
+import { HEROES, STEP, len } from './field';
 import { ROSTER, WHO } from './roster';
 import { FORM, KIND, TRAIT, type Fx, type Unit } from './units';
 import type { World } from './world';
@@ -41,7 +41,7 @@ export function fire(w: World, h: Unit, slot: number): void {
       f.clear(h, id); f.slow = 0.35; f.slowT = 0.3; w.place(FORM.circle, h.x, h.y, r, k.delay + 0.02, 2.4, 0.2); break;
     }
     // ---- Null: the shortest way
-    case WHO.null * 4: { f.stop = 0.03; leap(w, h, a, Math.min(k.range, Math.max(60, Math.hypot(h.ax - h.x, h.ay - h.y))), 0.16); const z = w.place(FORM.circle, h.x, h.y, k.size + 14, 0, 0.17); z.tied = true; h.e = 3; break; }
+    case WHO.null * 4: { f.stop = 0.03; leap(w, h, a, Math.min(k.range, Math.max(60, len(h.ax - h.x, h.ay - h.y))), 0.16); const z = w.place(FORM.circle, h.x, h.y, k.size + 14, 0, 0.17); z.tied = true; h.e = 3; break; }
     case WHO.null * 4 + 1:
       if (h.c > 0) {
         if (more) { f.stop = 0.04; w.place(FORM.circle, h.x, h.y, k.size, 0); w.place(FORM.circle, h.a, h.b, k.size, 0.05); }
@@ -97,13 +97,13 @@ export function fire(w: World, h: Unit, slot: number): void {
       if (more) { w.later(3, h, LATER.repay, h.id); if (u) w.later(3, h, LATER.repay, u.id); }
       break;
     }
-    case WHO.pinn * 4 + 2: leap(w, h, a, Math.hypot(h.ax - h.x, h.ay - h.y), 0.34); h.b = 1; if (more) w.give(h, 80 * h.power * h.mend, 2.5); break;
+    case WHO.pinn * 4 + 2: leap(w, h, a, len(h.ax - h.x, h.ay - h.y), 0.34); h.b = 1; if (more) w.give(h, 80 * h.power * h.mend, 2.5); break;
     case WHO.pinn * 4 + 3: { f.damage = 0; if (more) f.heal = 7 * h.power * h.mend; const z = w.place(FORM.circle, h.x, h.y, k.size, 0.1, 4.6, 0.25); z.trait = TRAIT.dome; z.tied = true; break; }
     // ---- Ambusher: from below
     case WHO.lurker * 4: { if (h.veil > 0) { f.damage *= 1.4; h.veil = 0; } f.stop = 0.05; if (more) { f.slow = 0.4; f.slowT = 1.2; } const z = w.place(FORM.cone, h.x, h.y, k.range, k.delay); z.r2 = k.size; z.turn = a; break; }
     case WHO.lurker * 4 + 1: h.away = more ? 2.2 : 1.3; h.haste = h.away; h.hasteBy = 0.45; h.b = 1; break;
     case WHO.lurker * 4 + 2: { f.root = 0.95; f.stop = 0.04; const z = w.place(FORM.circle, h.ax, h.ay, k.size * (more ? 1.6 : 1), k.delay, 18); z.trait = TRAIT.trap; z.open = false; break; }
-    case WHO.lurker * 4 + 3: leap(w, h, a, Math.hypot(h.ax - h.x, h.ay - h.y), 0.26); h.d = 1; break;
+    case WHO.lurker * 4 + 3: leap(w, h, a, len(h.ax - h.x, h.ay - h.y), 0.26); h.d = 1; break;
     // ---- Delay unit: everything comes back once more
     case WHO.tide * 4: { f.push = 76; f.stop = 0.03; const s = w.shoot(x, y, a, k.speed, k.range, k.size, 30, 0.9); if (s && more) s.turn = true; break; }
     case WHO.tide * 4 + 1: f.push = -150; f.stop = 0.05; if (more) f.stun = 0.5; w.place(FORM.circle, h.ax, h.ay, k.size, k.delay); break;
@@ -124,7 +124,7 @@ function leap(w: World, h: Unit, a: number, far: number, time: number): void { h
 /** The friend nearby who needs it most. */
 function friend(w: World, h: Unit, far: number): Unit | null {
   let best: Unit | null = null, low = 2;
-  for (let i = 0; i < HEROES; i++) { const u = w.units[i]; if (u === h || u.team !== h.team || !u.live || Math.hypot(u.x - h.x, u.y - h.y) > far) continue; const v = u.hp / u.max; if (v < low) { low = v; best = u; } }
+  for (let i = 0; i < HEROES; i++) { const u = w.units[i]; if (u === h || u.team !== h.team || !u.live || len(u.x - h.x, u.y - h.y) > far) continue; const v = u.hp / u.max; if (v < low) { low = v; best = u; } }
   return best;
 }
 

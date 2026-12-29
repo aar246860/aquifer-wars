@@ -1,6 +1,6 @@
 import { LIFT } from '../../../render/stage2/atlas';
 import { MAP_H, MAP_W, TILE } from '../../../engine/constants';
-import { ALTAR_R, ALTARS, CX, CY, H, HEROES, MINION0, STONE0, UNITS, W } from '../sim/field';
+import { ALTAR_R, ALTARS, CX, CY, H, HEROES, MINION0, STONE0, UNITS, W, len } from '../sim/field';
 import { HERO_IDS, ROSTER, WHO } from '../sim/roster';
 import { FORM, KIND, NEWS, POSE, RING, TRAIT, WIDTH, type Shot, type Unit, type Zone } from '../sim/units';
 import { SPRING, type World } from '../sim/world';
@@ -36,7 +36,7 @@ export class View {
   leanX = 0; leanY = 0;
   private read = 0;
   private shake = 0; private shakeT = 0; private shakeA = 0;
-  private waveT = -1; private waveX = 0; private waveY = 0; private waveOn = 0;
+  private waveT = -1; private waveX = 0; private waveY = 0; private waveOn = 0; private waveV = 620;
   private soak = 0;
   private readonly bodies: Int16Array;
   private readonly small: Int16Array; private readonly stones: Int16Array;
@@ -74,7 +74,7 @@ export class View {
   worldY(v: number): number { return this.stage.view[1] + v * this.stage.view[3]; }
 
   jolt(power: number, angle: number): void { if (this.calm) return; if (power > this.shake * Math.exp(-8 * this.shakeT)) { this.shake = power; this.shakeT = 0; this.shakeA = angle; } }
-  private near(x: number, y: number): number { const d = Math.hypot(x - this.x, y - this.y); return Math.max(0, 1 - d / 620); }
+  private near(x: number, y: number): number { const d = len(x - this.x, y - this.y); return Math.max(0, 1 - d / 620); }
 
   /** One picture. `k`: share of the way between the last two steps of the match. */
   draw(k: number, dt: number, resting: boolean): void {
@@ -96,6 +96,8 @@ export class View {
 
   // ---- camera ------------------------------------------------------------------------------
 
+  /** A front that runs over the ground, in the colour of whoever sent it, about as far as it was meant to reach. */
+  private surge(x: number, y: number, hue: number, on: number, far: number): void { const t = this.stage.tint; this.waveT = 0; this.waveX = x; this.waveY = y; this.waveOn = on; this.waveV = far / 0.75; t[0] = HUES[hue * 3] * 0.9; t[1] = HUES[hue * 3 + 1] * 0.9; t[2] = HUES[hue * 3 + 2] * 0.9; }
   private camera(me: Unit, k: number, dt: number, resting: boolean): void {
     const { stage } = this, hx = mix(me.px, me.x, k), hy = mix(me.py, me.y, k);
     // It leans towards the pointer and hangs a little behind.
@@ -105,7 +107,7 @@ export class View {
     if (this.shakeT < 0.6 && this.shake > 0) { const a = this.shake * Math.exp(-8 * this.shakeT) * Math.cos(this.shakeT * 62); ox = Math.cos(this.shakeA) * a; oy = Math.sin(this.shakeA) * a * 0.8; }
     const v = stage.view; v[2] = this.w; v[3] = this.h; v[0] = Math.max(0, Math.min(W - this.w, this.x + ox - this.w / 2)); v[1] = Math.max(0, Math.min(H - this.h, this.y + oy - this.h / 2));
     const wave = stage.wave;
-    if (this.waveT >= 0) { this.waveT += dt; const r = 30 + this.waveT * 620; wave[0] = this.waveX; wave[1] = this.waveY; wave[2] = r; wave[3] = Math.max(0, 1 - this.waveT / 0.75) * this.waveOn; if (this.waveT > 0.75) this.waveT = -1; } else wave[3] = 0;
+    if (this.waveT >= 0) { this.waveT += dt; const r = 26 + this.waveT * this.waveV; wave[0] = this.waveX; wave[1] = this.waveY; wave[2] = r; wave[3] = Math.max(0, 1 - this.waveT / 0.75) * this.waveOn; if (this.waveT > 0.75) this.waveT = -1; } else wave[3] = 0;
     stage.bend = this.calm ? 0 : 1;
   }
 
@@ -123,7 +125,7 @@ export class View {
       this.soak = 0.12; const t = stage.table;
       for (let i = 0; i < 2; i++) {
         const a = ALTARS[i], left = w.spring[i], deep = left <= 0 ? 0 : 6.5 * Math.min(1, left / SPRING.again + 0.08), cx = a.x / TILE, cy = a.y / TILE;
-        for (let y = Math.max(0, Math.floor(cy - 6)); y < Math.min(MAP_H, cy + 6); y++) for (let x = Math.max(0, Math.floor(cx - 6)); x < Math.min(MAP_W, cx + 6); x++) { const r = Math.hypot(x + 0.5 - cx, y + 0.5 - cy), o = (y * MAP_W + x) * 4; if (r > 6) continue; const v = deep * Math.exp(-r / 2.2) * (1 - (r / 6) ** 2); t[o] += (v - t[o]) * 0.3; t[o + 2] = 1; }
+        for (let y = Math.max(0, Math.floor(cy - 6)); y < Math.min(MAP_H, cy + 6); y++) for (let x = Math.max(0, Math.floor(cx - 6)); x < Math.min(MAP_W, cx + 6); x++) { const r = len(x + 0.5 - cx, y + 0.5 - cy), o = (y * MAP_W + x) * 4; if (r > 6) continue; const v = deep * Math.exp(-r / 2.2) * (1 - (r / 6) ** 2); t[o] += (v - t[o]) * 0.3; t[o + 2] = 1; }
       }
       stage.tableNew = true;
     }
@@ -152,7 +154,7 @@ export class View {
     }
     // The border says whose it is, the light in it what it is.
     stage.mark(MARK.field, z.form, z.x, z.y, z.r, z.r2, z.turn, 1, mix(r, hr, 0.35), mix(g, hg, 0.35), mix(b, hb, 0.35), fade);
-    if (z.trait === TRAIT.dome) { stage.puff(z.x, z.y, z.r, 0, z.r, P.ring, 0.12, 0, hr, hg, hb, fade * 0.8); stage.puff(z.x, z.y - 26, z.r * 0.82, 0, z.r * 0.82, P.ring, 0.05, 0, hr, hg, hb, fade * 0.4); }
+    if (z.trait === TRAIT.dome) { stage.puff(z.x, z.y, z.r, 0, z.r, P.ring, 0.035, 0, hr * 0.5, hg * 0.5, hb * 0.5, fade * 0.7); stage.puff(z.x, z.y - 26, z.r * 0.82, 0, z.r * 0.82, P.ring, 0.02, 0, hr * 0.5, hg * 0.5, hb * 0.5, fade * 0.35); }
     if (z.trait === TRAIT.fog && Math.random() < dt * 30) { const a = rnd(0, TAU), s = Math.sqrt(Math.random()) * z.r * 0.8; this.sparks.dust(z.x + Math.cos(a) * s, z.y + Math.sin(a) * s, 6, rnd(-9, 9), rnd(-9, 9), rnd(0.8, 1.4), 26, 16, 0.12, -0.7, 0.34); }
     if (z.trait === TRAIT.post) { stage.puff(z.x, z.y - 24, 0.01, -24, 4, P.beam, 0, 0, hr, hg, hb, fade); const q = (this.time * 0.7) % 1; stage.puff(z.x, z.y, z.r * q, 0, z.r * q, P.ring, 0.1, 0, hr, hg, hb, (1 - q) * 0.6); }
     if (z.fx.heal > 0 && z.trait === TRAIT.none && Math.random() < dt * 20) this.sparks.spring(HUE.heal, z.x, z.y, z.r * 0.8, 1);
@@ -168,7 +170,7 @@ export class View {
     stage.sprite(this.stones[o], u.x, u.y, u.y + u.r * 0.35, flash, shut ? 0.35 : 1.1, 0, 1, edge); stage.sprite(this.stones[o + 1 + f], u.x, u.y, u.y + u.r * 0.35 + 0.1, flash, shut ? 0.35 : 1.3, 0, 1, 0);
     const hue = u.team === 0 ? HUE.analyticals : HUE.numerics; stage.light(u.x, u.y, 44, 150, HUES[hue * 3] * 0.7, HUES[hue * 3 + 1] * 0.7, HUES[hue * 3 + 2] * 0.7);
     // Where its reach begins, as soon as the player comes near an enemy one.
-    const me = w.units[this.me], d = Math.hypot(me.x - u.x, me.y - u.y);
+    const me = w.units[this.me], d = len(me.x - u.x, me.y - u.y);
     if (!ally && me.live && d < u.reach + 120) { const near = Math.min(1, (u.reach + 120 - d) / 90), hot = u.lock === this.me ? 1 : 0.45; stage.mark(MARK.ring, FORM.circle, u.x, u.y, u.reach, 0, 0, 1, 1, 0.16, 0.08, near, 0, hot); }
     if (u.lock >= 0 && u.lock < HEROES) { const p = w.units[u.lock], x = mix(p.px, p.x, k), y = mix(p.py, p.y, k), mine = u.lock === this.me; this.wire(u.x, u.y - 46, x, y - 14, mine ? 3.2 : 2, p.team === me.team ? 1 : 0.2, p.team === me.team ? 0.13 : 0.85, p.team === me.team ? 0.07 : 1, mine ? 1 : 0.6); stage.mark(MARK.ring, FORM.circle, x, y, 27, 0, 0, 1, 1, 0.14, 0.07, 1, 0, p.team === me.team ? 1 : 0.4); }
     this.bar(u.x, u.y - (core ? 92 : 78), core ? 52 : 40, 4.5, u, ally, 0, !shut);
@@ -190,7 +192,7 @@ export class View {
       f[u.id] += dt; const q = f[u.id] / 0.8; if (q < 1) stage.sprite(this.bodies[o + turn(u.face)], u.x, u.y, u.y, Math.max(0, 0.8 - q * 3), 1 - q, 0, 1 - q, ally ? -2.6 : -6.6, 3, 0.35 + 0.65 * q); return;
     }
     f[u.id] = 0;
-    const seen = ally || w.shown(u, me.team), want = u.away > 0 ? 0 : !seen ? 0 : u.veil > 0 ? (ally ? 0.42 : 0.7) : 1; this.shown[u.id] += (want - this.shown[u.id]) * Math.min(1, dt * 14);
+    const seen = ally || w.shown(u, me.team), want = u.away > 0 ? (ally ? 0.24 : 0) : !seen ? 0 : u.veil > 0 ? (ally ? 0.42 : 0.7) : 1; this.shown[u.id] += (want - this.shown[u.id]) * Math.min(1, dt * 14);
     const here = this.shown[u.id]; if (here < 0.04) return;
     let frame: number = AT.idle; const t = turn(u.face);
     if (u.pose === POSE.walk || (u.pose === POSE.idle && u.push > 0 && u.dash)) frame = AT.walk + (Math.floor(u.stride / 10.5) % 6);
@@ -207,17 +209,22 @@ export class View {
     stage.light(x, y, 34, own ? 130 : 92, HUES[hue * 3] * 0.42 * here, HUES[hue * 3 + 1] * 0.42 * here, HUES[hue * 3 + 2] * 0.42 * here);
     // ---- what has been done to it
     const top = y - 26 - high * LIFT;
-    if (u.shield > 0) { stage.puff(x, y - 18, 25, 0, 25, P.ring, 0.09, 0, 0.3, 0.42, 0.5, 0.55 * here); }
+    if (u.shield > 0) { stage.puff(x, y - 18, 27, 0, 27, P.ring, 0.1, 0, 0.2, 0.36, 0.5, 0.8 * here); stage.mark(MARK.ring, FORM.circle, x, y, 30, 0, 0, 1, 0.3, 0.55, 0.85, here, 0, 0.55); }
     if (u.firm > 0) { stage.puff(x, y - 18, 32, 0, 32, P.ring, 0.24, 0, 1, 0.86, 0.45, 0.95); }
-    if (u.tough > 0) stage.puff(x, y - 18, 30, 0, 30, P.ring, 0.1, 0, HUES[hue * 3], HUES[hue * 3 + 1], HUES[hue * 3 + 2], 0.55 * here);
+    if (u.tough > 0) this.plates(x, y, hue, 5, 27, 10, 6.5, here);
     if (u.root > 0) stage.mark(MARK.ring, FORM.circle, x, y, 30, 0, 0, 1, 0.95, 0.8, 0.4, 1, 0, 0.9);
     if (u.slow > 0 && Math.random() < dt * 16) this.sparks.add(P.streak, x + rnd(-13, 13), y + rnd(-6, 8), 3, 0, 0, 18, 0.3, 1.6, 0, 5, 0, HUE.ally, 0.7, 0.7);
     if (u.haste > 0 && Math.random() < dt * 24) this.sparks.add(P.streak, x + rnd(-10, 10), y + rnd(-10, 10), rnd(4, 26), -Math.cos(u.face) * 60, -Math.sin(u.face) * 60, 0, 0.22, 1.2, 0, 11, 0, hue + 1, 1, 0.7);
     if (u.stun > 0 || u.air > 0) for (let i = 0; i < 3; i++) { const a = this.time * 6 + (i * TAU) / 3; stage.puff(x + Math.cos(a) * 15, top - 18 + Math.sin(a) * 5, 3.4, 0, 3.4, P.point, 0, 0, 1, 0.86, 0.35, 1); }
     if (u.mute > 0) stage.puff(x, top - 20, 11, 0, 2.2, P.beam, 0, 0, 0.5, 1, 0.1, 1);
     if (u.who === WHO.null && u.c > 0) { stage.mark(MARK.ring, FORM.circle, u.a, u.b, 18, 0, this.time * 3, 1, 0.45, 1, 0.08, 0.9, 1, 0.9); stage.sprite(this.bodies[o + t], u.a, u.b, u.b, 0, 1, 0, 0.5 * Math.min(1, u.c), 0, 1, 2); }
-    if (u.who === WHO.mesh && u.b > 0) stage.light(x, y, 30, 90, 1.6, 0.5, 0.08);
+    if (u.who === WHO.mesh && u.b > 0) { stage.light(x, y, 30, 90, 1.6, 0.5, 0.08); this.plates(x, y, hue, 3, 24, 5, 3.2, here); }
     this.bar(x, y - 58 - high * LIFT, own ? 34 : 30, own ? 5 : 4.2, u, ally, here, true);
+  }
+
+  /** Plates of light that circle around a hero while something protects or arms it. */
+  private plates(x: number, y: number, hue: number, n: number, far: number, tall: number, wide: number, here: number): void {
+    const h = hue * 3; for (let i = 0; i < n; i++) { const a = this.time * 2.6 + (i * TAU) / n, s = Math.sin(a), lit = 0.62 + 0.38 * s; this.stage.puff(x + Math.cos(a) * far, y - 13 + s * far * 0.42, 0.01, -tall, wide, P.beam, 0, 0, HUES[h] * lit, HUES[h + 1] * lit, HUES[h + 2] * lit, here * lit); }
   }
 
   /** Health above a head; the last wound stays white for a moment. */
@@ -238,7 +245,7 @@ export class View {
 
   /** A warning line above everything, from place to place of the world. */
   private wire(x0: number, y0: number, x1: number, y1: number, thick: number, r: number, g: number, b: number, a: number): void {
-    const { stage } = this, v = stage.view, s = this.width / v[2], ax = (x0 - v[0]) * s, ay = (y0 - v[1]) * s, bx = (x1 - v[0]) * s, by = (y1 - v[1]) * s, l = Math.hypot(bx - ax, by - ay);
+    const { stage } = this, v = stage.view, s = this.width / v[2], ax = (x0 - v[0]) * s, ay = (y0 - v[1]) * s, bx = (x1 - v[0]) * s, by = (y1 - v[1]) * s, l = len(bx - ax, by - ay);
     stage.tag(TAG.dash, (ax + bx) / 2, (ay + by) / 2, l / 2, thick * this.scale, 0, 0, 0, 0, r, g, b, a, Math.atan2(by - ay, bx - ax), 15 * this.scale);
   }
   private digits(value: number, x: number, y: number, size: number, r: number, g: number, b: number, a: number, plus = false): void {
@@ -252,7 +259,7 @@ export class View {
   // ---- shots and the player's aim ----------------------------------------------------------
 
   private shot(s: Shot, k: number): void {
-    const { stage, world: w } = this, x = mix(s.px, s.x, k), y = mix(s.py, s.y, k) - 9, v = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / v, uy = s.vy / v, foe = s.fx.team !== w.units[this.me].team, tower = s.fx.skill === -2, by = w.units[s.fx.owner], hero = by.kind === KIND.hero;
+    const { stage, world: w } = this, x = mix(s.px, s.x, k), y = mix(s.py, s.y, k) - 9, v = len(s.vx, s.vy) || 1, ux = s.vx / v, uy = s.vy / v, foe = s.fx.team !== w.units[this.me].team, tower = s.fx.skill === -2, by = w.units[s.fx.owner], hero = by.kind === KIND.hero;
     const hue = tower ? (foe ? HUE.foe : HUE.ally) : hero ? this.hues[by.id] : foe ? HUE.foe : HUE.ally, r = HUES[hue * 3], g = HUES[hue * 3 + 1], b = HUES[hue * 3 + 2], r2 = HUES[hue * 3 + 3], g2 = HUES[hue * 3 + 4], b2 = HUES[hue * 3 + 5];
     if (s.fx.skill < 0) {
       const l = tower ? 15 : hero ? 11 : 7, big = tower ? 5.5 : hero ? 3.6 : 2.2;
@@ -275,7 +282,7 @@ export class View {
   /** While a skill is held: how far it goes, and exactly what it will cover. */
   private pointer(me: Unit, k: number): void {
     const { aim, stage } = this; if (aim.slot < 0 || !me.live) return;
-    const s = ROSTER[me.who].skills[aim.slot], x = mix(me.px, me.x, k), y = mix(me.py, me.y, k), dx = aim.x - x, dy = aim.y - y, d = Math.hypot(dx, dy) || 1, a = Math.atan2(dy, dx), ready = this.world.ready(me, aim.slot) && !aim.cancel, r = ready ? 0.35 : 0.7, g = ready ? 1 : 0.72, b = ready ? 0.92 : 0.75, o = ready ? 0.95 : 0.5, f = Math.min(1, s.range / d);
+    const s = ROSTER[me.who].skills[aim.slot], x = mix(me.px, me.x, k), y = mix(me.py, me.y, k), dx = aim.x - x, dy = aim.y - y, d = len(dx, dy) || 1, a = Math.atan2(dy, dx), ready = this.world.ready(me, aim.slot) && !aim.cancel, r = ready ? 0.35 : 0.7, g = ready ? 1 : 0.72, b = ready ? 0.92 : 0.75, o = ready ? 0.95 : 0.5, f = Math.min(1, s.range / d);
     if (s.range > 0 && s.range < 700) stage.mark(MARK.ring, FORM.circle, x, y, s.range, 0, 0, 1, r, g, b, o, 0, 0.5);
     if (s.aim === 'line' || s.aim === 'dash') { const l = Math.min(700, s.range) / 2; stage.mark(MARK.aim, FORM.bar, x + Math.cos(a) * (l + 12), y + Math.sin(a) * (l + 12), l, Math.max(9, s.size), a, 1, r, g, b, o); }
     else if (s.aim === 'cone') stage.mark(MARK.aim, FORM.cone, x, y, s.range, Math.max(0.2, s.size), a, 1, r, g, b, o);
@@ -305,11 +312,11 @@ export class View {
       case NEWS.heal: if (a > 8) { sparks.spring(HUE.heal, x, y, 16, Math.min(9, 2 + a / 25)); if (b === this.me || a > 40) this.say(b, x, y, a, 2); } break;
       case NEWS.cast: {
         const u = w.units[a], hue = this.hues[u.id]; sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.22, 44, -150, 0, 0, hue, 0.9, 0.8); sparks.light(x, y, 26, 110, hue, b === 3 ? 2.4 : 1.1, e + 0.18);
-        if (b === 3) { this.waveT = 0; this.waveX = x; this.waveY = y; this.waveOn = 0.8; this.jolt(3 * near, 0); for (let i = 0; i < 18; i++) { const q = (i / 18) * TAU; sparks.add(P.streak, x + Math.cos(q) * 60, y + Math.sin(q) * 60, 4, -Math.cos(q) * 190, -Math.sin(q) * 190, 30, 0.3, 2, 0, 0, 0, hue, 1.7, 1); } }
+        if (b === 3) { this.surge(x, y, hue, 0.5, 170); this.jolt(3 * near, 0); for (let i = 0; i < 18; i++) { const q = (i / 18) * TAU; sparks.add(P.streak, x + Math.cos(q) * 60, y + Math.sin(q) * 60, 4, -Math.cos(q) * 190, -Math.sin(q) * 190, 30, 0.3, 2, 0, 0, 0, hue, 1.7, 1); } }
         break;
       }
       case NEWS.burst: {
-        const hue = this.hueOf(b), big = b % 4 === 3; if (d === FORM.bar) this.strip(hue, x, y, a, e); else sparks.blast(hue, x, y, a, big ? 1.5 : 0.9); if (big) { this.jolt(9 * near, Math.random() * TAU); stage.decal(x, y, a * 0.5, 0.12); this.waveT = 0; this.waveX = x; this.waveY = y; this.waveOn = 1; } else this.jolt(2.6 * near, Math.random() * TAU);
+        const hue = this.hueOf(b), big = b % 4 === 3; if (d === FORM.bar) this.strip(hue, x, y, a, e); else sparks.blast(hue, x, y, a, big ? 1.5 : 0.9); if (big) { this.jolt(9 * near, Math.random() * TAU); stage.decal(x, y, a * 0.5, 0.12); this.surge(x, y, hue, 0.85, a * 1.7); } else this.jolt(2.6 * near, Math.random() * TAU);
         break;
       }
       case NEWS.shoot: if (b >= 0) sparks.add(P.flash, x, y, 10, 0, 0, 0, 0.09, 16, 60, 0, 0, this.hueOf(b), 1.4, 0.9); break;
@@ -319,7 +326,7 @@ export class View {
       case NEWS.fall: { const n = 6; for (let i = 0; i < n; i++) { const q = rnd(0, TAU); sparks.add(P.shard, x, y, 8, Math.cos(q) * rnd(30, 90), Math.sin(q) * rnd(30, 90), rnd(60, 160), rnd(0.3, 0.5), rnd(1.6, 2.6), 0, 5, 420, c === 0 ? HUE.analyticals : HUE.numerics, 0.7, 1); } sparks.dust(x, y, 6, 0, -8, 0.6, 12, 22, 0.07, 0.2, 0.4); break; }
       case NEWS.level: sparks.spring(HUE.analyticals + 1, x, y, 20, 14); sparks.add(P.ring, x, y, 0, 0, 0, 0, 0.45, 12, 90, 0, 0, HUE.analyticals + 1, 0.9, 0.8); break;
       case NEWS.lock: if (b === this.me) this.jolt(2, 0); break;
-      case NEWS.ruin: { sparks.blast(HUE.numerics, x, y, 130, 2); sparks.blast(HUE.clay, x, y, 90, 1.2); for (let i = 0; i < 10; i++) sparks.dust(x + rnd(-50, 50), y + rnd(-50, 40), rnd(4, 40), rnd(-22, 22), rnd(-26, 6), rnd(1, 2.2), 30, 26, 0.07, 0.4, 0.6); stage.decal(x, y, 88, 0.2); this.jolt(15 * Math.max(0.3, near), Math.random() * TAU); this.waveT = 0; this.waveX = x; this.waveY = y; this.waveOn = 1; break; }
+      case NEWS.ruin: { sparks.blast(HUE.numerics, x, y, 130, 2); sparks.blast(HUE.clay, x, y, 90, 1.2); for (let i = 0; i < 10; i++) sparks.dust(x + rnd(-50, 50), y + rnd(-50, 40), rnd(4, 40), rnd(-22, 22), rnd(-26, 6), rnd(1, 2.2), 30, 26, 0.07, 0.4, 0.6); stage.decal(x, y, 88, 0.2); this.jolt(15 * Math.max(0.3, near), Math.random() * TAU); this.surge(x, y, HUE.clay, 0.85, a * 1.7); break; }
       case NEWS.spring: sparks.spring(HUE.heal, x, y, ALTAR_R, 26); sparks.add(P.surge, x, y, 0, 0, 0, 0, 0.7, 14, 80, 0, 0, HUE.heal, 0.3, 0.8); break;
       case NEWS.drink: sparks.spring(HUE.heal, x, y, ALTAR_R, 40); sparks.add(P.ebb, x, y, 0, 0, 0, 0, 0.6, 70, -70, 0, 0, HUE.heal, 0.35, 0.9); sparks.light(x, y, 30, 220, HUE.heal, 2, 0.5); break;
       case NEWS.crack: this.jolt(3 * near, 0); break;
