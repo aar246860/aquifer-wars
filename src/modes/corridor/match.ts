@@ -1,5 +1,6 @@
 import { FEEL } from './feel';
-import { loadPack, present, type Pack } from './gl/pack';
+import { TIERS } from './gl/figures';
+import { loadPack, type Pack } from './gl/pack';
 import type { Stage } from './gl/stage';
 import { View } from './gl/view';
 import { stageOf } from './gl/workshop';
@@ -11,10 +12,18 @@ import { NEWS } from './sim/units';
 import { World } from './sim/world';
 import { Sound } from './sound';
 
-export interface Setup { picks: readonly number[]; me: number; seed: number; /** Wits of the computer players, 0-1: friends, enemies. */ wits: readonly [number, number] }
+export interface Setup { picks: readonly number[]; me: number; seed: number; /** Wits of the computer players, 0-1: friends, enemies. */ wits: readonly [number, number]; look?: Look }
+
+/** How fine the pictures are: as the machine can bear it, or as the player says. */
+export type Look = 'auto' | 'high' | 'mid' | 'low';
+const coarse = (): boolean => matchMedia('(pointer: coarse)').matches;
+const tierOf = (look: Look): keyof typeof TIERS => (look === 'auto' ? (coarse() ? 'low' : 'high') : look);
 
 /** Frames of the last pictures, ms, for the governor and for whoever measures. */
 export const TRACE = 1200;
+
+/** Every hero of the match once, and for each of the six which of them. */
+const cast = ({ picks }: Setup): { ids: string[]; who: number[] } => { const all = [...new Set(picks)]; return { ids: all.map((p) => HERO_IDS[p]), who: picks.map((p) => all.indexOf(p)) }; };
 
 /** One match on the screen: the world runs in even steps, the pictures come as fast as the display wants them. */
 export class Match {
@@ -44,14 +53,18 @@ export class Match {
       // Blows hold only those whom they concern, see `still` in world.ts. Time itself runs slower once, when the last core falls.
       if (kind === NEWS.end) this.slow = 1.1; else if (kind === NEWS.lost && a === this.me) this.onRefused(b, false);
     };
-    const touch = matchMedia('(pointer: coarse)').matches; this.least = 0.5; this.quality = touch ? 0.8 : 1;
+    this.least = 0.5; this.asked = setup.look ?? 'auto'; this.tier = tierOf(this.asked); this.quality = this.start_;
   }
   get me(): number { return this.setup.me; }
+  private asked: Look; private tier: keyof typeof TIERS;
+  private get start_(): number { return this.asked === 'auto' && coarse() ? 0.9 : 1; }
+  /** Another fineness in the middle of the match. Only the maps of the figures keep the size they were loaded with. */
+  set look(to: Look) { this.asked = to; this.tier = tierOf(to); this.quality = this.start_; this.fit(); }
 
   /** Everything that costs time happens here, and none of it later. */
   static async open(field: HTMLElement, setup: Setup, sound: Sound, tell: (share: number) => void): Promise<Match> {
-    const sets = ['field', ...new Set(setup.picks.map((p) => HERO_IDS[p]))].filter(present), [pack, stage] = await Promise.all([loadPack(sets, (s) => tell(s * 0.6)), stageOf(), sound.ready()]);
-    await stage.cast(pack, (s) => tell(0.6 + s * 0.35)); field.prepend(stage.canvas);
+    const { ids, who } = cast(setup), [pack, stage] = await Promise.all([loadPack(['field'], ids, TIERS[tierOf(setup.look ?? 'auto')].skin, (s) => tell(s * 0.6)), stageOf(), sound.ready()]);
+    await stage.cast(pack, who, (s) => tell(0.6 + s * 0.35)); field.prepend(stage.canvas);
     const m = new Match(setup, stage, pack, sound, field); m.watch(); m.fit(); m.rehearse(); void sound.playTune(ROSTER[setup.picks[setup.me]].faction); tell(1);
     return m;
   }
@@ -59,9 +72,9 @@ export class Match {
   private watch(): void { this.stage.canvas.addEventListener('webglcontextlost', () => { this.stop(); this.onLost(); }, { once: true }); }
   /** A new stage with the same pictures in place of one whose card is gone. The match itself has lost nothing. */
   async revive(field: HTMLElement): Promise<void> {
-    const sets = ['field', ...new Set(this.setup.picks.map((p) => HERO_IDS[p]))].filter(present);
+    const { ids, who } = cast(this.setup);
     for (let again = 0; ; again++) {
-      try { const [pack, stage] = await Promise.all([loadPack(sets, () => undefined), stageOf()]); await stage.cast(pack, () => undefined); this.stage.canvas.remove(); this.stage = stage; break; } catch (e) { if (again > 3) throw e; await new Promise((r) => { setTimeout(r, 700 * (again + 1)); }); }
+      try { const [pack, stage] = await Promise.all([loadPack(['field'], ids, TIERS[this.tier].skin, () => undefined), stageOf()]); await stage.cast(pack, who, () => undefined); this.stage.canvas.remove(); this.stage = stage; break; } catch (e) { if (again > 3) throw e; await new Promise((r) => { setTimeout(r, 700 * (again + 1)); }); }
     }
     field.prepend(this.stage.canvas); this.view.move(this.stage); this.watch(); this.fit();
   }
@@ -74,8 +87,8 @@ export class Match {
   }
 
   fit(): void {
-    const { canvas } = this.stage, r = canvas.parentElement!.getBoundingClientRect(), css = Math.max(1, r.width), sharp = Math.min(devicePixelRatio || 1, 2), wide = Math.min(2560, css * sharp) * this.quality, k = wide / css;
-    this.stage.resize(Math.round(css * k), Math.round(Math.max(1, r.height) * k)); this.view.fit(css, Math.max(1, r.height), k);
+    const { canvas } = this.stage, r = canvas.parentElement!.getBoundingClientRect(), css = Math.max(1, r.width), sharp = Math.min(devicePixelRatio || 1, TIERS[this.tier].sharp), wide = Math.min(2560, css * sharp) * this.quality, k = wide / css;
+    this.stage.resize(Math.round(css * k), Math.round(Math.max(1, r.height) * k)); this.view.fit(css, Math.max(1, r.height), k); this.stage.figures.tier = TIERS[this.tier]; this.stage.figures.fit(this.stage.canvas.width / this.view.w);
   }
 
   start(): void { if (this.run) return; this.last = performance.now(); const go = (now: number): void => { this.run = requestAnimationFrame(go); this.frame(now); }; this.run = requestAnimationFrame(go); }
@@ -102,7 +115,7 @@ export class Match {
   private govern(gap: number): void {
     if (this.steady || this.paused || gap > 200) return;
     this.sum += gap; if (++this.count < 60) return;
-    const mean = this.sum / this.count; this.sum = this.count = 0; if (this.frames > 90 && mean > 19.5 && this.quality > this.least) { this.quality = Math.max(this.least, this.quality * 0.84); this.fit(); }
+    const mean = this.sum / this.count; this.sum = this.count = 0; if (this.frames > 90 && mean > 19.5 && this.quality > this.least) { this.quality = Math.max(this.least, this.quality * 0.84); if (this.asked === 'auto' && this.quality < 0.8) this.tier = this.quality < 0.65 ? 'low' : this.tier === 'low' ? 'low' : 'mid'; this.fit(); }
   }
 
   close(): void { this.stop(); this.input.close(); this.stage.canvas.remove(); }

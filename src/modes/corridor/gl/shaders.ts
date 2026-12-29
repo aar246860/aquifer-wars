@@ -23,7 +23,7 @@ void blade() {
 void main() { if (f.y > 8.5) blade(); else paint(); float much = (f.y > .5 && f.y < 2.5) || f.y > 5.5 ? .74 : f.y < 3.5 ? .5 : 0., s = 1. - much * smoothstep(.03, .12, texelFetch(M, ivec2(gl_FragCoord.xy), 0).b); o *= s; glow *= s; }`;
 
 /** Marks on the ground: warnings before a blow, fields that last, the aim of the player, rings under heroes. Written into colour and glow of the ground before anything stands on it. */
-export const MARK = { warn: 0, field: 1, aim: 2, ring: 3, spring: 4, wall: 5, sign: 6, wedge: 7, cut: 8 } as const;
+export const MARK = { warn: 0, field: 1, aim: 2, ring: 3, spring: 4, wall: 5, sign: 6, wedge: 7, cut: 8, halo: 9 } as const;
 export const MARK_VS = `${HEAD}layout(location=0) in vec2 q; layout(location=1) in vec4 at; layout(location=2) in vec4 how; layout(location=3) in vec4 color; layout(location=4) in vec4 more; uniform vec4 view; out vec2 p; out vec2 w; flat out vec4 a, h, k, m;
 void main() {
   a = at; h = how; k = color; m = more; bool bar = how.y > 2.5; vec2 e = bar ? at.zw + 6. : vec2(at.z + 6.); p = (q * 2. - 1.) * e;
@@ -69,8 +69,16 @@ void main() {
     // A straight cut: it opens along its length and closes from its sides.
     float q = h.z, open_ = min(1., q * 2.6 + .25), half_ = a.w * pow(1. - q, .7), y = abs(p.y); if (go > open_ || y > half_) discard;
     float point = smoothstep(open_, open_ - .25, go), y1 = y / max(half_ * point, .5); if (y1 > 1.) discard; light = (smoothstep(.55, 1., y1) * 1.1 + smoothstep(.25, 0., y1) * .9 + .18) * pow(1. - q, 1.2); dark = .6 * (1. - q);
+  } else if (kind == 9) {
+    // Whose school a hero belongs to: graduations, teeth of a gear, steps of a grid, or a line that never runs the same way twice. It turns slowly under the feet.
+    float at = atan(p.y, p.x) / 6.28318, turn = at + time * .035, s = l / r; int way = int(m.y + .5); float line, wide = 1.1 + px;
+    if (way == 0) line = smoothstep(wide, .4, abs(l - r * .84)) + step(.5, fract(turn * 36.)) * smoothstep(wide * 1.6, .8, abs(l - r * .93)) * (step(.75, fract(turn * 9.)) * .6 + .4);
+    else if (way == 1) { float tooth = step(.42, fract(turn * 12.)), at_ = r * (.80 + .13 * tooth); line = smoothstep(wide * 1.3, .5, abs(l - at_)) + tooth * step(r * .80, l) * step(l, r * .93) * .35; }
+    else if (way == 2) { float q = floor(turn * 20.), on = step(.22, fract(turn * 20.)), far = r * (.80 + .13 * step(.5, hash(vec2(q, floor(time * 1.5))))); line = on * smoothstep(wide * 1.4, .5, abs(l - far)); }
+    else line = smoothstep(wide * 1.2, .4, abs(l - r * (.86 + .09 * (noise(vec2(cos(turn * 6.28318), sin(turn * 6.28318)) * 2.6 + time * .35) - .5) * 2.))) + .6 * smoothstep(wide, .4, abs(l - r * (.83 + .12 * (noise(vec2(cos(turn * 6.28318), sin(turn * 6.28318)) * 3.4 - time * .28 + 7.) - .5) * 2.)));
+    float pool = smoothstep(.3, .95, s) * smoothstep(1., .9, s); float foot = l / 15.; light = line * m.x * .62 + pool * .10 * m.x; dark = max(pool * .30, exp(-foot * foot) * .5); if (light + dark < .01) discard;
   } else { float grain = noise(w * .3), cell = smoothstep(.42, .5, abs(fract(p.x / 14.) - .5)); light = rim * .95 + .30 + cell * .3; dark = .6 + .2 * grain; }
-  oA = vec4(k.rgb * .05, in_ * dark * k.a); oE = vec4(k.rgb * light, in_ * clamp(light * 1.35, 0., 1.) * k.a);
+  oA = vec4(k.rgb * .05, in_ * min(dark, 1.) * k.a); oE = vec4(k.rgb * light, in_ * clamp(light * 1.35, 0., 1.) * k.a);
 }`;
 
 /** Above everything, in px of the canvas: bars, numbers, warning lines. */

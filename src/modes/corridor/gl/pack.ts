@@ -33,6 +33,8 @@ export interface Pack {
   names: Map<string, number>;
   cuts: Float32Array;
   parts: { first: number; height: number; images: Record<Channel, ImageBitmap> }[];
+  /** The figures, in the order they were asked for. */
+  suits: Suit[];
 }
 
 async function picture(set: string, channel: Channel): Promise<ImageBitmap> {
@@ -43,9 +45,10 @@ async function picture(set: string, channel: Channel): Promise<ImageBitmap> {
 
 export const present = (set: string): boolean => Object.keys(TABLES).some((p) => p.endsWith(`/${set}.json`));
 
-export async function loadPack(sets: readonly string[], tell: (share: number) => void): Promise<Pack> {
-  let done = 0; const all = sets.length * 5, one = <T>(v: T): T => { tell(++done / all); return v; };
-  const loaded = await Promise.all(sets.map(async (set) => {
+/** Pictures of the field, and the figures of these heroes with maps of `size` texels. */
+export async function loadPack(sets: readonly string[], heroes: readonly string[], size: number, tell: (share: number) => void): Promise<Pack> {
+  let done = 0; const all = sets.length * 5 + heroes.length, one = <T>(v: T): T => { tell(++done / all); return v; };
+  const suits = Promise.all(heroes.map((id) => loadSuit(id, size).then(one))), loaded = await Promise.all(sets.map(async (set) => {
     const table = Object.entries(TABLES).find(([path]) => path.endsWith(`/${set}.json`))?.[1];
     if (!table) throw new Error(set);
     const [t, ...images] = await Promise.all([table().then(one), ...CHANNELS.map((c) => picture(set, c).then(one))]);
@@ -60,5 +63,5 @@ export async function loadPack(sets: readonly string[], tell: (share: number) =>
     }
     parts.push({ first: pages, height: t.height, images }); pages += Math.ceil(t.height / PAGE.h);
   }
-  return { pages, names, cuts: new Float32Array(rows), parts };
+  return { pages, names, cuts: new Float32Array(rows), parts, suits: await suits };
 }

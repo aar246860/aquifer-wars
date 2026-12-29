@@ -19,7 +19,7 @@ export class Bodies {
   private readonly white = new Float32Array(HEROES); private readonly glare = new Float32Array(HEROES); private readonly jar = new Float32Array(HEROES); private readonly jarX = new Float32Array(HEROES); private readonly jarY = new Float32Array(HEROES);
   private beat = 0;
   /** The answer for the hero asked about last: scales, shear for each px of height, way off its feet, white light 0-1. */
-  sx = 1; sy = 1; lx = 0; ly = 0; ox = 0; oy = 0; flash = 0;
+  tall = 1; long = 1; sx = 1; sy = 1; lx = 0; ly = 0; ox = 0; oy = 0; flash = 0;
 
   reset(i: number): void { for (let k = 0; k < EACH; k++) this.springs.rest(i * EACH + k, k === S.tall || k === S.long ? 1 : 0); this.white[i] = this.jar[i] = 0; }
   clear(): void { for (let i = 0; i < HEROES; i++) this.reset(i); }
@@ -50,9 +50,9 @@ export class Bodies {
       p.to(o + S.offX, -c * 4.5 * e * big, dt, 6.5, z * 1.15, 0); p.to(o + S.offY, -s * 3 * e * big, dt, 6.5, z * 1.15, 0);
     }
     const { y } = p; this.flash = this.white[i] > 0 ? 1 : 0;
-    if (!FEEL.motion) { this.sx = this.sy = 1; this.lx = this.ly = this.ox = this.oy = 0; return; }
+    if (!FEEL.motion) { this.tall = this.long = this.sx = this.sy = 1; this.lx = this.ly = this.ox = this.oy = 0; return; }
     const tall = Math.max(0.6, y[o + S.tall]), long = Math.max(0.7, y[o + S.long]), thin = 1 / Math.sqrt(long), wide = 1 / Math.sqrt(tall);
-    this.sx = (thin + (long - thin) * c * c) * wide; this.sy = (thin + (long - thin) * s * s * 0.6) * tall; this.lx = y[o + S.leanX]; this.ly = y[o + S.leanY]; this.ox = y[o + S.offX]; this.oy = y[o + S.offY];
+    this.tall = tall; this.long = long; this.sx = (thin + (long - thin) * c * c) * wide; this.sy = (thin + (long - thin) * s * s * 0.6) * tall; this.lx = y[o + S.leanX]; this.ly = y[o + S.leanY]; this.ox = y[o + S.offX]; this.oy = y[o + S.offY];
     if (this.jar[i] > 0) { this.jar[i] -= dt; const k = this.beat ? 2.6 : -2.6; this.ox += this.jarX[i] * k; this.oy += this.jarY[i] * k * 0.7; }
   }
 }

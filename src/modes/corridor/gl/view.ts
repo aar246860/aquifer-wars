@@ -5,19 +5,22 @@ import { HERO_IDS, ROSTER, WHO } from '../sim/roster';
 import { FEEL } from '../feel';
 import { FORM, KIND, NEWS, POSE, RING, TRAIT, WIDTH, type Shot, type Unit, type Zone } from '../sim/units';
 import { SPRING, type World } from '../sim/world';
+import { Actor } from './actor';
 import { Bodies } from './bodies';
 import { GLYPHS } from './glyphs';
 import { rangeOf, sizeOf } from '../sim/skills';
 import { Springs, Trauma } from './motion';
 import type { Pack } from './pack';
+import { CYCLE } from './actor';
+import type { Id } from './rig';
 import { Ribbons } from './ribbons';
 import { MARK, TAG } from './shaders';
 import { HUE, HUES, P, Sparks } from './sparks';
 import type { Stage } from './stage';
 
-const TAU = Math.PI * 2, TURNS = 16, FRAMES = { idle: 1, walk: 6, strike: 3, cast: 2 } as const, BODY = 12;
-/** Frames of a body in one row of numbers: idle, walk, strike, cast. */
-const AT = { idle: 0, walk: 1, strike: 7, cast: 10 } as const;
+const TAU = Math.PI * 2, TURNS = 16;
+/** Px from the ground to the top of each hero: the bar of health lies above it. */
+const TALL: Readonly<Record<Id, number>> = { eos: 78, zhou: 66, null: 67, mist: 64, lin: 70, shen: 62, mesh: 70, pinn: 74, lurker: 58, tide: 70 };
 const NUMBERS = 44;
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
@@ -50,7 +53,8 @@ export class View {
   private duskT = 9; private duskFor = 0; private duskWait = 0; private dt = 0;
   private waveT = -1; private waveX = 0; private waveY = 0; private waveOn = 0; private waveV = 620;
   private soak = 0;
-  private readonly cuts: Int16Array;
+  /** The six who move. */
+  readonly actors = Array.from({ length: HEROES }, () => new Actor());
   private readonly small: Int16Array; private readonly stones: Int16Array;
   private readonly shown = new Float32Array(UNITS).fill(1); private readonly fallen = new Float32Array(UNITS).fill(9);
   private readonly number = new Float32Array(NUMBERS * 8); private nextNumber = 0;
@@ -58,11 +62,6 @@ export class View {
 
   constructor(private stage: Stage, private world: World, private readonly pack: Pack, public me: number) {
     const find = (name: string): number => pack.names.get(name) ?? -1;
-    this.cuts = new Int16Array(HERO_IDS.length * BODY * TURNS).fill(-1);
-    HERO_IDS.forEach((id, h) => {
-      let f = 0;
-      for (const [pose, n] of Object.entries(FRAMES)) for (let i = 0; i < n; i++, f++) for (let t = 0; t < TURNS; t++) { const cut = find(`${id}/${pose}/${i}/${t}`); this.cuts[(h * BODY + f) * TURNS + t] = cut >= 0 ? cut : find(`field/lens/0/body/${t}`); }
-    });
     this.small = new Int16Array(2 * 2 * 2 * TURNS);
     for (let team = 0; team < 2; team++) for (let lens = 0; lens < 2; lens++) for (let top = 0; top < 2; top++) for (let t = 0; t < TURNS; t++) this.small[((team * 2 + lens) * 2 + top) * TURNS + t] = find(`field/${lens ? 'lens' : 'blade'}/${team}/${top ? 'top' : 'body'}/${t}`);
     this.stones = new Int16Array(2 * 2 * 16).fill(-1);
@@ -75,7 +74,7 @@ export class View {
 
   start(world: World, me: number): void {
     this.world = world; this.me = me; this.read = world.news.n; this.sparks.clear(); this.ribbons.clear(); this.bodies.clear(); this.tail.fill(-1); this.wake.fill(-1); this.trauma.power = 0; this.duskT = 9; this.shown.fill(1); for (let i = 0; i < UNITS; i++) this.past.rest(i, 1); this.fallen.fill(9); this.number.fill(0);
-    for (let i = 0; i < HEROES; i++) this.hues[i] = HUE[ROSTER[world.units[i].who].faction];
+    for (let i = 0; i < HEROES; i++) { this.hues[i] = HUE[ROSTER[world.units[i].who].faction]; this.actors[i].wear(world.units[i].who); }
     const u = world.units[me]; this.x = u.x; this.y = CY + (u.y - CY) * 0.5; this.eye.rest(0, this.x); this.eye.rest(1, this.y); this.stage.tableNew = true;
   }
 
@@ -218,23 +217,22 @@ export class View {
   }
 
   private hero(u: Unit, k: number, dt: number): void {
-    const { stage, world: w } = this, me = w.units[this.me], ally = u.team === me.team, own = u.id === this.me, hue = this.hues[u.id], o = u.who * BODY * TURNS, { bodies: b0 } = this;
+    const { stage, world: w } = this, me = w.units[this.me], ally = u.team === me.team, own = u.id === this.me, hue = this.hues[u.id], { bodies: b0 } = this, actor = this.actors[u.id], line = this.scale * 1.15, hr = HUES[hue * 3], hg = HUES[hue * 3 + 1], hb = HUES[hue * 3 + 2];
     const x = mix(u.px, u.x, k), y = mix(u.py, u.y, k), f = this.fallen;
     if (!u.live) {
       // Whoever has fallen breaks up like a picture that nobody receives any more.
-      if (this.wake[u.id] >= 0) { this.ribbons.end(this.wake[u.id]); this.wake[u.id] = -1; } b0.reset(u.id); f[u.id] += dt; const q = f[u.id] / 0.8; if (q < 1) stage.sprite(this.cuts[o + turn(u.face)], u.x, u.y, u.y, Math.max(0, 0.8 - q * 3), 1 - q, 0, 1 - q, ally ? -2.6 : -6.6, 3, 0.35 + 0.65 * q); return;
+      if (this.wake[u.id] >= 0) { this.ribbons.end(this.wake[u.id]); this.wake[u.id] = -1; } b0.reset(u.id); f[u.id] += dt; const q = f[u.id] / 1.15; if (q >= 1) return;
+      actor.step(u, dt); actor.bend(0, 0, 1, 1, 0); stage.figure(u.id, actor.skin, actor.feet, actor.drift, u.x, u.y, 0, 1 - q, hr, hg, hb, this.time); stage.copy(u.id, 0, 0, u.y, q < 0.05 ? 1 : 0, 1 + q, 1, 0, 5, Math.max(0, q * 1.5 - 0.42), hue >> 1, line); return;
     }
-    f[u.id] = 0;
+    if (f[u.id] > 0) actor.reset(); f[u.id] = 0;
     const seen = ally || w.shown(u, me.team), want = u.away > 0 ? (ally ? 0.24 : 0) : !seen ? 0 : u.veil > 0 ? (ally ? 0.42 : 0.7) : 1; this.shown[u.id] += (want - this.shown[u.id]) * Math.min(1, dt * 14);
-    b0.step(u, u.id, dt); const here = this.shown[u.id]; this.legs(u, x, y, hue, here); if (here < 0.04) return;
-    let frame: number = AT.idle; const t = turn(u.face);
-    if (u.pose === POSE.walk || (u.pose === POSE.idle && u.push > 0 && u.dash)) frame = AT.walk + (Math.floor(u.stride / 10.5) % 6);
-    else if (u.pose === POSE.strike) frame = AT.strike + (u.swing > 0 ? 0 : u.poseT < 0.1 ? 1 : 2);
-    else if (u.pose === POSE.cast) frame = AT.cast + (u.slot >= 0 ? 0 : 1);
+    b0.step(u, u.id, dt); actor.step(u, u.hold > 0 ? 0 : dt); const here = this.shown[u.id]; this.legs(u, x, y, hue, here); if (here < 0.04) return;
     const high = u.air > 0 ? Math.sin(Math.min(1, u.air / 0.7) * Math.PI) * 34 : u.dash && (u.who === WHO.pinn || u.who === WHO.lurker) ? 22 : 0;
-    const charge = u.slot >= 0 ? 1 + 1.4 * (1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind)) : 1, edge = ally ? (own ? -2.92 : -2.62) : -6.72, cut = this.cuts[o + frame * TURNS + t], { sx, sy, lx, ly } = b0, bx = x + b0.ox, by = y + b0.oy;
-    if (u.dash && u.push > 0) for (let i = 1; i < 3; i++) stage.sprite(cut, x - u.vx * i * 0.026, y - u.vy * i * 0.026, y - i, 0, 1, high, 0.3 - i * 0.09, 0, 1, hue / 2, sx, sy, lx, ly);
-    stage.sprite(cut, bx, by, y, b0.flash, 1.15 * charge, high, here, edge, 0, 0, sx, sy, lx, ly);
+    const charge = u.slot >= 0 ? 1 + 1.4 * (1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind)) : 1, edge = ally ? (own ? -2.92 : -2.62) : -6.72, bx = x + b0.ox, by = y + b0.oy;
+    actor.bend(b0.lx * 0.7, b0.ly * 0.7, b0.tall, b0.long, high); stage.figure(u.id, actor.skin, actor.feet, actor.drift, bx, by, high, here, hr, hg, hb, this.time);
+    if (u.dash && u.push > 0) for (let i = 1; i < 4; i++) stage.copy(u.id, -u.vx * i * 0.024, -u.vy * i * 0.024, y - i, 0, 1, (0.34 - i * 0.08) * here, 0, 1, hue >> 1, 0, line);
+    stage.copy(u.id, 0, 0, y, b0.flash, 0.9 + 0.35 * charge, here, edge, 0, 0, hue >> 1, own ? line * 1.25 : line);
+    stage.mark(MARK.halo, FORM.circle, x, y, own ? 34 : 31, 0, 0, 1, hr, hg, hb, here, own ? 0.75 : 0.6, hue >> 1);
     const r = HUES[(ally ? HUE.ally : HUE.foe) * 3], g = HUES[(ally ? HUE.ally : HUE.foe) * 3 + 1], b = HUES[(ally ? HUE.ally : HUE.foe) * 3 + 2];
     stage.mark(MARK.ring, FORM.circle, x, y, own ? 24 : 21, 0, u.face, 1, own ? 0.3 : r, own ? 0.5 : g, own ? 0.3 : b, here, 1, own ? 0.75 : 0.55);
     stage.light(x, y, 34, own ? 130 : 92, HUES[hue * 3] * 0.3 * here, HUES[hue * 3 + 1] * 0.3 * here, HUES[hue * 3 + 2] * 0.3 * here);
@@ -248,21 +246,21 @@ export class View {
     if (u.haste > 0 && Math.random() < dt * 24) this.sparks.add(P.streak, x + rnd(-10, 10), y + rnd(-10, 10), rnd(4, 26), -Math.cos(u.face) * 60, -Math.sin(u.face) * 60, 0, 0.22, 1.2, 0, 11, 0, hue + 1, 1, 0.7);
     if (u.stun > 0 || u.air > 0) for (let i = 0; i < 3; i++) { const a = this.time * 6 + (i * TAU) / 3; stage.puff(x + Math.cos(a) * 15, top - 18 + Math.sin(a) * 5, 3.4, 0, 3.4, P.point, 0, 0, 1, 0.86, 0.35, 1); }
     if (u.mute > 0) stage.puff(x, top - 20, 11, 0, 2.2, P.beam, 0, 0, 0.5, 1, 0.1, 1);
-    if (u.who === WHO.null && u.c > 0) { stage.mark(MARK.ring, FORM.circle, u.a, u.b, 18, 0, this.time * 3, 1, 0.45, 1, 0.08, 0.9, 1, 0.9); stage.sprite(this.cuts[o + t], u.a, u.b, u.b, 0, 1, 0, 0.5 * Math.min(1, u.c), 0, 1, 2); }
+    if (u.who === WHO.null && u.c > 0) { stage.mark(MARK.ring, FORM.circle, u.a, u.b, 18, 0, this.time * 3, 1, 0.45, 1, 0.08, 0.9, 1, 0.9); stage.copy(u.id, u.a - bx, u.b - by, u.b, 0, 1, 0.5 * Math.min(1, u.c), 0, 1, 2, 0, line); }
     if (u.who === WHO.mesh && u.b > 0) { stage.light(x, y, 30, 90, 1.6, 0.5, 0.08); this.plates(x, y, hue, 3, 24, 5, 3.2, here); }
-    this.bar(x, y - 58 - high * LIFT - this.raise[u.id], own ? 34 : 30, own ? 5 : 4.2, u, ally, here, true);
+    this.bar(x, y - TALL[HERO_IDS[u.who]] * LIFT - 13 - high * LIFT - this.raise[u.id], own ? 34 : 30, own ? 5 : 4.2, u, ally, here, true);
   }
 
   /** What the feet and a leap leave behind: a little dust with every step, more where it starts and stops, drops where the ground is wet. */
   private legs(u: Unit, x: number, y: number, hue: number, here: number): void {
-    const { sparks, ribbons } = this, i = u.id, v = u.push > 0 ? 0 : len(u.gx, u.gy), was = this.gait[i], step = Math.floor(u.stride / 31.5); this.gait[i] += (v - was) * Math.min(1, this.dt * 22);
+    const { sparks, ribbons } = this, i = u.id, v = u.push > 0 ? 0 : len(u.gx, u.gy), was = this.gait[i], step = Math.floor(u.stride / (CYCLE / 2)), feet = this.actors[i].feet; this.gait[i] += (v - was) * Math.min(1, this.dt * 22);
     const leaping = u.dash && u.push > 0 && here > 0.3; if (leaping && this.wake[i] < 0) this.wake[i] = ribbons.begin(hue, 9, 0.2, 0.85); else if (!leaping && this.wake[i] >= 0) { ribbons.end(this.wake[i]); this.wake[i] = -1; }
     if (leaping) ribbons.push(this.wake[i], x, y - 12);
     const up = u.air > 0 || (u.push > 0 && u.dash) ? 1 : 0; if (this.aloft[i] && !up && here > 0.4) { this.bodies.land(i); for (let j = 0; j < 5; j++) { const a = rnd(0, TAU); sparks.dust(x, y + 2, 1, Math.cos(a) * 52, Math.sin(a) * 34, rnd(0.25, 0.4), 5, 26, 0.13, 0.4, 0.3); } } this.aloft[i] = up;
     if (here < 0.5 || u.hold > 0) return;
     const c = v > 1 ? u.gx / v : 0, s = v > 1 ? u.gy / v : 0;
     if (step !== this.foot[i]) {
-      this.foot[i] = step; if (v < 40) return; const side = step & 1 ? 5 : -5, fx = x - s * side - c * 4, fy = y + c * side * 0.7 + 3, a = ALTARS[y < CY ? 0 : 1], wet = (x - a.x) ** 2 + (y - a.y) ** 2 < (ALTAR_R * 1.7) ** 2 || (this.world.clayT > 0 && u.slow > 0);
+      this.foot[i] = step; if (v < 40) return; const side = step & 1 ? 2 : 0, fx = x + feet[side] - c * 3, fy = y + feet[side + 1] + 2, a = ALTARS[y < CY ? 0 : 1], wet = (x - a.x) ** 2 + (y - a.y) ** 2 < (ALTAR_R * 1.7) ** 2 || (this.world.clayT > 0 && u.slow > 0);
       if (wet) for (let j = 0; j < 4; j++) sparks.add(P.streak, fx, fy, 1, -c * 20 + rnd(-34, 34), -s * 20 + rnd(-20, 20), rnd(45, 95), rnd(0.18, 0.3), 1.1, 0, 0, 380, HUE.ally + 1, 0.8, 0.8);
       else sparks.dust(fx, fy, 1, -c * 16, -s * 16 - 3, 0.34, 3.4, 17, 0.15, 0.45, 0.26);
     }
@@ -361,7 +359,7 @@ export class View {
       case NEWS.hurt: {
         const mine = c === this.me, me = b === this.me; if (b < HEROES || mine) this.say(b, x, y, a, me ? 1 : mine ? 0 : 3);
         if (me && a > 40) this.trauma.add(Math.min(0.5, 0.16 + a / 500)); else if (mine && b < HEROES && d >= 0 && a > 25) this.trauma.add(0.2);
-        if (b < HEROES && a >= 10) { const p = c >= 0 ? w.units[c] : null, q = p ? Math.atan2(y - p.y, x - p.x) : 0; this.bodies.struck(b, q, Math.min(1, a / 130)); if (c >= 0 && c < HEROES) sparks.hit(x, y, q, d >= 0 ? this.hueOf(d) : this.hues[c], d >= 0 ? Math.min(1.5, 0.5 + a / 110) : 0.3); }
+        if (b < HEROES && a >= 10) { const p = c >= 0 ? w.units[c] : null, q = p ? Math.atan2(y - p.y, x - p.x) : 0; this.bodies.struck(b, q, Math.min(1, a / 130)); this.actors[b].struck(q, Math.min(1, a / 130)); if (c >= 0 && c < HEROES) sparks.hit(x, y, q, d >= 0 ? this.hueOf(d) : this.hues[c], d >= 0 ? Math.min(1.5, 0.5 + a / 110) : 0.3); }
         else if (near > 0 && b >= MINION0) { const p = c >= 0 ? w.units[c] : null, q = p ? Math.atan2(y - p.y, x - p.x) : 0; for (let i = 0; i < 2; i++) { const s = q + rnd(-0.4, 0.4), v = rnd(140, 260); sparks.add(P.streak, x, y, 10, Math.cos(s) * v, Math.sin(s) * v, 20, 0.12, 1, 0, 0, 100, c >= 0 && c < HEROES ? this.hues[c] : HUE.clay, 1.1, 0.8); } }
         break;
       }

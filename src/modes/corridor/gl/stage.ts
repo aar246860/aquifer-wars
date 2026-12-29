@@ -3,6 +3,7 @@ import { QUILT, quilt, type Land } from '../../../render/stage2/land';
 import { LOW, paint, type Painting } from '../../../render/stage2/painter';
 import { DECAL_FS, DECAL_VS, DOWN_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, PUFF_VS, SHADOW_FS, TUFT_FS, TUFT_VS, UP_FS } from '../../../render/stage2/shaders';
 import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../../engine/constants';
+import { Figures } from './figures';
 import { CUT, type Pack } from './pack';
 import { CORNER, KNOTS, RIBBONS } from './ribbons';
 import { BAND_FS, BAND_VS, DUSK_FS, LEANING_VS, MARK_FS, MARK_VS, STRUCK_FS, TAG_FS, TAG_VS, TINTED_FS, SPARED_FS } from './shaders';
@@ -61,6 +62,8 @@ export class Stage {
   readonly pits = new Float32Array(MAX_PITS * 4); readonly cracks = new Float32Array(MAX_PITS * 4); private readonly lens = new Float32Array(MAX_PITS * 4); private readonly dry = new Float32Array(MAX_PITS * 4);
   readonly table = new Float32Array(MAP_W * MAP_H * 4); tableNew = true;
   draws = 0;
+  /** The heroes, drawn anew for every picture. Corner of each one's cell in px of the picture. */
+  readonly figures: Figures; private readonly corners = new Int32Array(12);
   private cuts = new Float32Array(0);
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly land: Land, glyphs: HTMLCanvasElement, force = false) {
@@ -68,6 +71,7 @@ export class Stage {
     if (!gl || (!gl.getExtension('EXT_color_buffer_float') && !force)) throw new Error('webgl2');
     this.gl = gl;
     this.programs = Object.fromEntries(Object.entries(SOURCES).map(([name, [vs, fs]]) => [name, { p: link(gl, vs, fs), at: {} }])) as Record<Pass, Program>;
+    this.figures = new Figures(gl);
     const corner = gl.createBuffer(), corners = (): void => { gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); };
     gl.bindBuffer(gl.ARRAY_BUFFER, corner); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     this.plain = gl.createVertexArray(); gl.bindVertexArray(this.plain); corners();
@@ -96,13 +100,13 @@ export class Stage {
     const { gl } = this, step = (): Promise<void> => new Promise((done) => { setTimeout(done); });
     this.painting = await paint(gl, this.land, this.plain, step); tell(0.6);
     const parallel = gl.getExtension('KHR_parallel_shader_compile'), all = Object.values(this.programs);
-    for (let i = 0; parallel && i < 1200 && !all.every(({ p }) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)); i++) await new Promise((done) => { setTimeout(done, 8); });
+    for (let i = 0; parallel && i < 1200 && ![...all.map((q) => q.p), ...this.figures.programs].every((p) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)); i++) await new Promise((done) => { setTimeout(done, 8); });
     for (const q of all) {
       if (!gl.getProgramParameter(q.p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(q.p) || 'program');
       const n = gl.getProgramParameter(q.p, gl.ACTIVE_UNIFORMS) as number;
       for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(q.p, i)!.name.replace('[0]', ''); q.at[name] = gl.getUniformLocation(q.p, name); }
     }
-    this.settle(); tell(0.8); await step();
+    this.settle(); this.figures.settle(); tell(0.8); await step();
     this.resize(64, 40); this.begin(); this.view.set([0, 0, 640, 400]); this.wave[3] = 0.5; this.cracks[2] = 20; this.decal(-900, -900, 10, 0.1);
     this.puff(9, 9, 5, 0, 5, 0, 0, 0, 1, 1, 1, 1); this.mark(0, 0, 9, 9, 5, 0, 0, 1, 1, 1, 1, 1); for (const l of [this.sprites, this.tags]) { l.data.fill(0, 0, 20); l.n = 1; } this.ribbons = 1;
     this.render(0); this.finish(); this.wipe(); tell(1); await step();
@@ -111,7 +115,7 @@ export class Stage {
   wipe(): void { const { gl } = this; this.begin(); this.decals.n = 0; this.wave.fill(0); this.dusk.fill(0); this.table.fill(0); this.tableNew = true; gl.bindFramebuffer(gl.FRAMEBUFFER, this.marksOn.fb); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
 
   /** Brings the pictures onto the card, paints the ground, and has every program draw once, far outside: behind the curtain, so that the first great blow of a match costs nothing. */
-  async cast(pack: Pack, tell: (share: number) => void): Promise<void> {
+  async cast(pack: Pack, who: readonly number[], tell: (share: number) => void): Promise<void> {
     const { gl } = this, step = (): Promise<void> => new Promise((done) => { setTimeout(done); });
     this.wipe(); for (const t of this.atlas) gl.deleteTexture(t); this.atlas.length = 0;
     for (let c = 0; c < CHANNELS.length; c++) {
@@ -128,13 +132,13 @@ export class Stage {
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
       this.atlas.push(t); tell((c + 1) / 4);
     }
-    this.cuts = new Float32Array(pack.cuts);
+    this.cuts = new Float32Array(pack.cuts); await step(); this.figures.dress(pack.suits, who);
   }
 
   /** What never changes is told to the programs once. */
   private settle(): void {
     const { gl, land: { mood } } = this, long = Math.hypot(...LOW), four: Record<string, readonly number[]> = { deepC: mood.deep, shallowC: mood.shallow, mirrorC: mood.mirror, glintC: mood.glint, scrubC: mood.scrub, sunC: mood.sun, skyC: mood.sky, bounceC: mood.bounce, darkC: mood.dark, brightC: mood.bright };
-    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, band: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5 }, tag: { T: 0 } };
+    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3, FA: 4, FN: 5, FE: 6, FM: 7 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, band: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5 }, tag: { T: 0 } };
     for (const [name, { p, at }] of Object.entries(this.programs)) {
       gl.useProgram(p);
       for (const [n, v] of Object.entries(four)) if (at[n]) gl.uniform4f(at[n], v[0], v[1], v[2], 1);
@@ -175,7 +179,7 @@ export class Stage {
 
   // ---- what a picture is made of -----------------------------------------------------------
 
-  begin(): void { this.sprites.n = this.puffs.n = this.marks.n = this.tags.n = this.lights = this.ribbons = 0; this.pits.fill(0); this.cracks.fill(0); }
+  begin(): void { this.sprites.n = this.puffs.n = this.marks.n = this.tags.n = this.lights = this.ribbons = 0; this.pits.fill(0); this.cracks.fill(0); this.figures.begin(); }
 
   /** A sprite of the pack by its number, at a place of the ground; those with a greater `depth` cover the others. `sx`, `sy`: larger or smaller around that place; `lx`, `ly`: px aside for each px above it. */
   sprite(cut: number, x: number, y: number, depth: number, flash = 0, glow = 1, high = 0, opacity = 1, edge = 1, style = 0, amount = 0, sx = 1, sy = 1, lx = 0, ly = 0): void {
@@ -184,6 +188,17 @@ export class Stage {
     d[i] = x + q[c] * sx; d[i + 1] = y + q[c + 1] * sy; d[i + 2] = q[c + 2] * sx; d[i + 3] = q[c + 3] * sy; d[i + 16] = lx; d[i + 17] = ly; d[i + 18] = y; d[i + 19] = 0; d[i + 4] = q[c + 4]; d[i + 5] = q[c + 5]; d[i + 6] = q[c + 6]; d[i + 7] = q[c + 7];
     d[i + 8] = flash; d[i + 9] = glow; d[i + 10] = high; d[i + 11] = opacity; d[i + 12] = q[c + 8]; d[i + 13] = edge; d[i + 14] = style; d[i + 15] = amount;
     this.depth[l.n++] = depth;
+  }
+  /** Hero number `i` at a place of the ground, `high` px above it, bent by its skin; `seen` is also the strength of its shadow. The colour is that of the light on its edges. */
+  figure(i: number, skin: Float32Array, feet: Float32Array, drift: Float32Array, x: number, y: number, high: number, seen: number, r: number, g: number, b: number, time: number): void {
+    const { figures: f, view, corners } = this, { s, ground, feet: at, lifted } = f, o = i * 4; f.put(i, skin, (x - view[0]) * s, (y - view[1]) * s, high, r, g, b, drift, time); corners[i * 2] = f.corner[0]; corners[i * 2 + 1] = f.corner[1];
+    ground[o] = x; ground[o + 1] = y; ground[o + 3] = seen; at[o] = feet[0]; at[o + 1] = feet[1]; at[o + 2] = feet[2]; at[o + 3] = feet[3]; lifted[o] = feet[4]; lifted[o + 1] = feet[5];
+  }
+  /** The picture of that hero, so many px of the world aside from where it stands: once as itself, and again for whatever follows it. `line`: px of the window that its outline is wide. */
+  copy(i: number, dx: number, dy: number, depth: number, flash: number, glow: number, opacity: number, edge: number, style: number, amount: number, hue: number, line: number): void {
+    const l = this.sprites; if (l.n >= l.most) return; const { cw, ch, s } = this.figures, d = l.data, o = l.n * 20, x = this.corners[i * 2] + Math.round(dx * s), y = this.corners[i * 2 + 1] + Math.round(dy * s);
+    d[o] = this.view[0] + x / s; d[o + 1] = this.view[1] + y / s; d[o + 2] = cw / s; d[o + 3] = ch / s; d[o + 4] = (i % 3) * cw - x; d[o + 5] = Math.floor(i / 3) * ch - (this.height - y - ch); d[o + 6] = line; d[o + 7] = hue;
+    d[o + 8] = flash; d[o + 9] = glow; d[o + 10] = 0; d[o + 11] = opacity; d[o + 12] = -1 - i; d[o + 13] = edge; d[o + 14] = style; d[o + 15] = amount; d[o + 16] = d[o + 17] = d[o + 18] = d[o + 19] = 0; this.depth[l.n++] = depth;
   }
   puff(x: number, y: number, ax: number, ay: number, wide: number, kind: number, age: number, seed: number, r: number, g: number, b: number, a: number): void {
     const l = this.puffs; if (l.n >= l.most) return;
@@ -226,9 +241,10 @@ export class Stage {
     if (this.decals.n > 0) { this.load(this.decals); this.on('decal', this.marksOn.fb, WORLD_W, WORLD_H); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); this.many(this.decals); gl.disable(gl.BLEND); this.decals.n = 0; }
     this.sort(); this.load(this.sprites, this.sorted); this.load(this.marks); this.load(this.puffs); this.load(this.tags);
 
+    this.figures.draw(); const drawn = this.figures.draws; this.draws += drawn;
     at = this.on('shadow', shadow.fb, w, h); gl.uniform4fv(at.view, view); this.bind(0, this.atlas[3], true);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); this.many(this.sprites); gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); this.many(this.sprites); if (drawn > 0) { this.figures.shadows(view, this.plain); this.draws++; } gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
 
     if (this.tableNew) { this.tableNew = false; this.bind(5, this.water); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAP_W, MAP_H, gl.RGBA, gl.FLOAT, this.table); }
     at = this.on('ground', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform3fv(at.tint, this.tint); gl.uniform1f(at.time, time);
@@ -240,7 +256,7 @@ export class Stage {
     if (this.tufts > 0) { at = this.on('tuft', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); this.bind(2, this.quilt); gl.bindVertexArray(this.scrub); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.tufts); this.draws++; }
     if (this.marks.n > 0) { at = this.on('mark', this.gMark, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); this.many(this.marks); }
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    at = this.on('sprite', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); for (let i = 0; i < 4; i++) this.bind(i, this.atlas[i], true); this.many(this.sprites);
+    at = this.on('sprite', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); for (let i = 0; i < 4; i++) this.bind(i, this.atlas[i], true); this.figures.bind(4); gl.uniform2f(at.cell, this.figures.cw, this.figures.ch); this.many(this.sprites);
     gl.disable(gl.BLEND);
 
     at = this.on('light', lit.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, wave); gl.uniform1f(at.time, time); gl.uniform1i(at.count, this.lights);

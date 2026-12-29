@@ -42,14 +42,16 @@ void main() {
   float s = sunny(w, f), away = 1. - max(dot(n, EYE), 0.), back = smoothstep(-.1, .75, dot(n, normalize(vec3(.62, -.70, .30)))), rim = pow(away, 2.4) * back, sky = pow(away, 3.2) * smoothstep(-.2, .8, -n.x) * .45; vec3 h = normalize(L + EYE);
   float glint = pow(max(dot(n, h), 0.), mix(24., 130., m.b)) * m.b * m.b * (.35 + m.g) * s;
   e = e * 1.55 + (edge * rim * 1.1 + vec3(.42, .60, .85) * sky) * (.3 + .7 * m.r) * (.28 + c * 1.5) + mix(vec3(1., .93, .8), c * 2.6, m.g) * glint * .55;
-  oA = vec4(c, 1.); oN = vec4(n * .5 + .5, 1.); oE = vec4(e, 1.); oM = vec4(m.g, s * (.35 + .65 * m.r), clamp((w.z) / 85., 0., 1.), 1.); }`;
+  // A little more of the sun than the ground gets: they are what the player looks at.
+  float lit = max(dot(n, L), 0.) * s; c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.14); e += c * vec3(1., .88, .68) * (lit * .42 + pow(lit, 6.) * .25) * (1. - .4 * m.g);
+  oA = vec4(clamp(c, 0., 1.), 1.); oN = vec4(n * .5 + .5, 1.); oE = vec4(e, 1.); oM = vec4(m.g, s * (.35 + .65 * m.r), clamp((w.z) / 85., 0., 1.), 1.); }`;
 /** The shadow on the ground is what the sun does not see of it: sharp at the feet, softer with the height that throws it. */
 const FALL_VS = `${HEAD}layout(location=0) in vec2 q; uniform vec4 view; uniform vec4 G[${HEROES}], F[${HEROES}], H[${HEROES}]; out vec2 d; flat out int i; void main() { i = gl_InstanceID; d = mix(vec2(-46.), vec2(104.), q); vec2 p = (G[i].xy + d - view.xy) / view.zw * 2. - 1.; gl_Position = vec4(p.x, -p.y, 0., 1.); }`;
 const FALL_FS = `${HEAD}in vec2 d; flat in int i; uniform highp sampler2DShadow D; uniform vec4 G[${HEROES}], F[${HEROES}], H[${HEROES}]; out vec4 o; ${NOISE}
 void main() {
   vec4 g = G[i], f = F[i], h = H[i]; if (g.w < .01) discard; vec3 q = vec3(d, 0.); vec2 t = vec2(dot(q, vec3(${SUN_U.join(',')})), dot(q, vec3(${SUN_W.join(',')})) - ${RISE}.0) / ${SPAN * 2}.0 + .5; float z = -dot(q, vec3(${SUN.join(',')})) / ${SPAN * 2}.0 + .5 - .004, far = clamp(dot(d, vec2(.7071)) / 62., 0., 1.), r = mix(.5, 3.4, far) / ${SPAN * 2}.0, s = 0., turn = hash(gl_FragCoord.xy) * 6.2832;
   if (t.x > 0. && t.y > 0. && t.x < 1. && t.y < 1.) for (int j = 0; j < 12; j++) { float a = turn + float(j) * 2.39996, l = sqrt((float(j) + .5) / 12.) * r; s += 1. - texture(D, vec3((clamp(t + vec2(cos(a), sin(a)) * l, .004, .996) + vec2(float(i % ${COLS}), float(i / ${COLS}))) / vec2(${COLS}., ${ROWS}.), z)); }
-  s = s / 12. * mix(1., .72, far); vec2 a = (d - f.xy) * vec2(1., 1.35), b = (d - f.zw) * vec2(1., 1.35); float press = max(exp(-dot(a, a) / 46.) * exp(-h.x * .35), exp(-dot(b, b) / 46.) * exp(-h.y * .35)); o = vec4(max(s, press * .8) * g.w); }`;
+  s = s / 12. * mix(1., .72, far); vec2 a = (d - f.xy) * vec2(1., 1.35), b = (d - f.zw) * vec2(1., 1.35); float press = max(exp(-dot(a, a) / 62.) * exp(-h.x * .35), exp(-dot(b, b) / 62.) * exp(-h.y * .35)); o = vec4(max(max(s, press), exp(-dot(d * vec2(1., 1.3), d * vec2(1., 1.3)) / 300.) * .42) * g.w); }`;
 
 const HOLO = 'const vec3 HOLO_[5] = vec3[5](vec3(.1,1.,.88), vec3(1.,.5,.12), vec3(.5,1.,.08), vec3(.62,.34,1.), vec3(1.,.16,.1));';
 /** Sprites and figures in one row: those with a page below zero come out of the pictures drawn a moment ago, px for px. */
@@ -58,14 +60,15 @@ ${HOLO}
 float on(ivec2 p, ivec2 lo, ivec2 hi) { return any(lessThan(p, lo)) || any(greaterThanEqual(p, hi)) ? 0. : texelFetch(FA, p, 0).a; }
 void figure() {
   int i = -int(k.x) - 1; ivec2 c0 = ivec2(cell), lo = ivec2(i % ${COLS}, i / ${COLS}) * c0, hi = lo + c0, p = ivec2(gl_FragCoord.xy) + ivec2(r.xy); if (any(lessThan(p, lo)) || any(greaterThanEqual(p, hi))) discard;
-  vec4 a = texelFetch(FA, p, 0); float c = a.a, rim = 0., size = max(1., r.z), some = -k.y - 2., glow = some < 0. ? 1. : fract(some); vec3 line = some < 0. ? vec3(.12, 1., .55) : mix(HOLO_[int(some)], vec3(1.), glow * glow) * glow * 1.5;
-  if (c < .98 && k.y != 0.) for (int j = 0; j < 8; j++) { float t = float(j) * .7854; rim = max(rim, on(p + ivec2(round(vec2(cos(t), sin(t)) * size)), lo, hi)); } rim *= min(1., abs(k.y));
+  vec4 a = texelFetch(FA, p, 0); float c = a.a, rim = 0., near = 0., size = max(1., r.z), some = -k.y - 2., glow = some < 0. ? 1. : fract(some); vec3 line = some < 0. ? vec3(.12, 1., .55) : mix(HOLO_[int(some)], vec3(1.), glow * glow) * glow * 1.5;
+  if (c < .98 && k.y != 0.) for (int j = 0; j < 8; j++) { float t = float(j) * .7854; vec2 d = vec2(cos(t), sin(t)); rim = max(rim, on(p + ivec2(round(d * size * 1.7)), lo, hi)); near = max(near, on(p + ivec2(round(d * size * .8)), lo, hi)); } rim *= min(1., abs(k.y));
   if (k.z > .5 && k.z < 1.5) {
     float all = max(c, rim) * f.w; if (all < .02) discard; vec3 tint = HOLO_[int(k.w)]; float scan = .55 + .45 * step(.5, fract(w.y * .25 - time * 1.5)), l = dot(a.rgb, vec3(.3, .6, .1)) / max(c, .01);
     oA = vec4(tint * .03, all); oN = vec4(.5, .5, 1., all); oE = vec4(tint * (rim * (1. - c) * .9 + c * (.08 + l * 1.5) * scan), all); oM = vec4(0., 1., 0., all); return; }
   float burn = 0.; if (k.z > 4.5) { vec2 q = vec2(p - lo) / size; float v = noise(q * .23) * .65 + noise(q * .7 + 9.) * .35 + float(p.y - lo.y) / float(c0.y) * .35 - .18; c *= step(k.w, v); rim = 0.; burn = smoothstep(.10, .0, v - k.w) * c; }
-  float all = max(c, rim * .9) * f.w; if (all < .02) discard; float body = c / max(max(c, rim * .9), .001), one = 1. / max(texelFetch(FA, p, 0).a, .01); vec4 n = texelFetch(FN, p, 0) * one, e = texelFetch(FE, p, 0) * one, m = texelFetch(FM, p, 0) * one;
-  oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * one, 1.), body * (1. - burn)), all); oN = vec4(mix(vec3(.5, .5, 1.), n.xyz, body), all); oE = vec4((e.rgb * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.7 + HOLO_[int(r.w)] * burn * 2.4) * body + line * rim * (1. - body), all); oM = vec4(m.r * body, m.g, m.b, all);
+  // A dark line holds the shape on any ground; only outside of it a thin one in the colour of the side.
+  float edge_ = max(near * .85, rim * .6) * min(1., abs(k.y)), all = max(c, edge_) * f.w; if (all < .02) discard; float body = c / max(max(c, edge_), .001), one = 1. / max(texelFetch(FA, p, 0).a, .01); vec4 n = texelFetch(FN, p, 0) * one, e = texelFetch(FE, p, 0) * one, m = texelFetch(FM, p, 0) * one;
+  oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * one, 1.), body * (1. - burn)), all); oN = vec4(mix(vec3(.5, .5, 1.), n.xyz, body), all); oE = vec4((e.rgb * f.y * (1. - f.x) + vec3(1., .98, .94) * f.x * 1.7 + HOLO_[int(r.w + .5)] * burn * 2.4) * body + line * rim * (1. - near) * .36 * (1. - body), all); oM = vec4(m.r * body, m.g, m.b, all);
 }
 void main() { if (k.x < -.5) figure(); else flatOne(); }`;
 
