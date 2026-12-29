@@ -100,7 +100,7 @@
 .cw-pause { position: absolute; top: max(8px, env(safe-area-inset-top)); right: var(--r); width: 48px; height: 48px; padding: var(--sp-12); color: #E9EDEE; background: rgba(7, 10, 13, 0.6); }
 .cw-pause:hover { background: rgba(30, 40, 48, 0.9); }
 .cw-feed { list-style: none; position: absolute; top: 68px; right: var(--r); display: grid; justify-items: end; gap: var(--sp-4); }
-.cw-feed li { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8); font-size: 13px; background: rgba(7, 10, 13, 0.74); border-right: 3px solid var(--ours); }
+.cw-feed li { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8); font-size: 13px; background: rgba(7, 10, 13, 0.74); border-bottom: 2px solid var(--ours); }
 .cw-feed li[data-foe=true] { border-color: var(--theirs); }
 .cw-feed img { width: 26px; height: 28px; object-fit: cover; object-position: 50% 20%; }
 .cw-feed i { font-style: normal; color: #B4C1C7; }
