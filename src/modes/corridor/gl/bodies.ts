@@ -21,6 +21,8 @@ export class Bodies {
   /** The answer for the hero asked about last: scales, shear for each px of height, way off its feet, white light 0-1. */
   sx = 1; sy = 1; lx = 0; ly = 0; ox = 0; oy = 0; flash = 0;
 
+  constructor() { const { f, r } = this.springs; for (let o = 0; o < HEROES * EACH; o += EACH) { f[o + S.long] = 6; f[o + S.offX] = f[o + S.offY] = 6.5; r[o + S.leanX] = r[o + S.leanY] = 1.7; } }
+
   reset(i: number): void { for (let k = 0; k < EACH; k++) this.springs.rest(i * EACH + k, k === S.tall || k === S.long ? 1 : 0); this.white[i] = this.jar[i] = 0; }
   clear(): void { for (let i = 0; i < HEROES; i++) this.reset(i); }
 
@@ -45,9 +47,10 @@ export class Bodies {
     if (u.hold <= 0 && dt > 0) {
       // How far the coil has got: a slow start, then all of it.
       const q = u.slot >= 0 ? 1 - u.wind / Math.max(0.03, ROSTER[u.who].skills[u.slot].wind) : u.swing > 0 ? 1 - u.swing / (u.shot > 0 ? BLOW.far : BLOW.near) : 0, e = Math.min(1, q * 1.6), big = u.slot === 3 ? 1.35 : 1, dash = u.dash && u.push > 0 ? 1 : 0, vx = dash ? u.vx / 500 : u.gx / 130, vy = dash ? u.vy / 500 : u.gy / 130, z = 0.52 * FEEL.damp;
-      p.to(o + S.leanX, 0.17 * vx - c * 0.17 * e * big, dt, 4, z, 1.7); p.to(o + S.leanY, 0.09 * vy - s * 0.07 * e * big, dt, 4, z, 1.7);
-      p.to(o + S.tall, 1 - 0.13 * e * big - 0.03 * dash, dt, e > 0 ? 9 : 5.5, z, 0); p.to(o + S.long, 1 + 0.17 * dash, dt, 6, z, 0);
-      p.to(o + S.offX, -c * 4.5 * e * big, dt, 6.5, z * 1.15, 0); p.to(o + S.offY, -s * 3 * e * big, dt, 6.5, z * 1.15, 0);
+      const { goal, f } = p; for (let j = 0; j < EACH; j++) p.z[o + j] = j < S.offX ? z : z * 1.15;
+      goal[o + S.leanX] = 0.17 * vx - c * 0.17 * e * big; goal[o + S.leanY] = 0.09 * vy - s * 0.07 * e * big;
+      goal[o + S.tall] = 1 - 0.13 * e * big - 0.03 * dash; f[o + S.tall] = e > 0 ? 9 : 5.5; goal[o + S.long] = 1 + 0.17 * dash;
+      goal[o + S.offX] = -c * 4.5 * e * big; goal[o + S.offY] = -s * 3 * e * big; p.run(o, EACH, dt);
     }
     const { y } = p; this.flash = this.white[i] > 0 ? 1 : 0;
     if (!FEEL.motion) { this.sx = this.sy = 1; this.lx = this.ly = this.ox = this.oy = 0; return; }

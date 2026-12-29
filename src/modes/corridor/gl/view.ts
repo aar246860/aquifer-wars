@@ -41,7 +41,7 @@ export class View {
   leanX = 0; leanY = 0;
   private read = 0;
   /** The middle of the view, and the light part of every bar. */
-  private readonly eye = new Springs(2); private readonly past = new Springs(UNITS);
+  private readonly eye = new Springs(2, 2.5); private readonly past = new Springs(UNITS, 1.7);
   /** Ribbon of each shot, and how old the shot was; ribbon of each hero's leap. */
   private readonly tail = new Int16Array(96).fill(-1); private readonly tailAge = new Float32Array(96); private readonly wake = new Int16Array(HEROES).fill(-1);
   /** Which foot, how fast it went, whether it was in the air. */
@@ -122,7 +122,7 @@ export class View {
     // It leans towards the pointer and hangs a little behind.
     const tx = me.live ? hx + this.leanX * this.w * 0.11 : this.x + this.leanX * 9, ty = me.live ? CY + (hy - CY) * 0.5 + this.leanY * this.h * 0.08 - 18 : CY - 18, goal = Math.max(this.w * 0.42, Math.min(W - this.w * 0.42, tx)), { eye, trauma } = this;
     if (resting) { eye.rest(0, goal); eye.rest(1, ty); }
-    this.x = eye.to(0, goal, dt, 2.5, 1, 0); this.y = eye.to(1, ty, dt, 2.5, 1, 0);
+    eye.goal[0] = goal; eye.goal[1] = ty; eye.run(0, 2, dt); this.x = eye.y[0]; this.y = eye.y[1];
     trauma.step(dt, this.calm || !FEEL.shake ? 0 : FEEL.trauma); const ox = trauma.x, oy = trauma.y;
     // It comes within three pictures, stays while the blow lasts, and goes slowly.
     this.duskT += dt; this.duskWait -= dt; stage.dusk[3] = this.duskT < this.duskFor ? 0.62 * Math.min(1, this.duskT / 0.05) : Math.max(0, 0.62 * (1 - (this.duskT - this.duskFor) / 0.4));
@@ -279,7 +279,7 @@ export class View {
   /** Health above a head. What has just been lost stays white for a moment, turns red, and then runs after the rest. */
   private bar(x: number, y: number, half: number, thick: number, u: Unit, ally: boolean, hero: number, open: boolean): void {
     const { stage } = this, v = stage.view, s = this.width / v[2], px = (x - v[0]) * s, py = (y - v[1]) * s, css = this.scale, all = Math.max(u.max, u.hp + u.shield), now = u.hp / all, wait = u.calm < 0.24, heat = Math.min(1, Math.max(0, (u.calm - 0.08) / 0.16)); if (px < -80 || px > this.width + 80 || py < -40 || py > this.height + 40) return;
-    let past = this.past.y[u.id]; if (past < now) { this.past.rest(u.id, now); past = now; } else if (!wait) past = Math.max(now, this.past.to(u.id, now, this.dt, 1.7, 1, 0));
+    let past = this.past.y[u.id]; if (past < now) { this.past.rest(u.id, now); past = now; } else if (!wait) { this.past.goal[u.id] = now; this.past.run(u.id, 1, this.dt); past = Math.max(now, this.past.y[u.id]); }
     // Bars keep a size that can be read, however small the window is.
     const grow = Math.max(css * 1.05, s * 0.86), w = half * grow, h = Math.max(1.6 * css, thick * grow * 0.86), own = u.id === this.me, a = hero > 0 ? Math.min(1, hero * 1.4) : open ? 1 : 0.4;
     stage.tag(TAG.bar, px, py, w, h, now, past, u.shield / all, hero > 0 ? all / 200 : 1, own ? 0.35 : ally ? 0.15 : 0.95, own ? 0.95 : ally ? 0.72 : 0.2, own ? 0.4 : ally ? 0.92 : 0.14, a, 0, heat);

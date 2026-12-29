@@ -10,16 +10,21 @@ const PIECE = 1 / 240;
  */
 export class Springs {
   readonly y: Float32Array; readonly v: Float32Array;
+  /** What each one runs after, and how: set these, then let them run. Handing numbers over in arrays leaves no garbage behind. */
+  readonly goal: Float32Array; readonly f: Float32Array; readonly z: Float32Array; readonly r: Float32Array;
   private readonly x: Float32Array;
-  constructor(n: number) { this.y = new Float32Array(n); this.v = new Float32Array(n); this.x = new Float32Array(n); }
-  /** Where it is now, at rest or with a push. */
-  set(i: number, y: number, v = 0): void { this.y[i] = y; this.v[i] = v; }
-  rest(i: number, y: number): void { this.y[i] = this.x[i] = y; this.v[i] = 0; }
-  to(i: number, x: number, dt: number, f: number, z: number, r: number): number {
-    if (!(dt > 0)) return this.y[i];
-    const w = 6.283185307 * f, k1 = (2 * z) / w, k2 = 1 / (w * w), k3 = (r * z) / w, dx = (x - this.x[i]) / dt, n = Math.min(48, Math.ceil(dt / PIECE)), h = dt / n, down = 1 + (h * k1) / k2 + (h * h) / k2;
-    let y = this.y[i], v = this.v[i]; for (let j = 0; j < n; j++) { v = (v + (h * (x + k3 * dx - y)) / k2) / down; y += h * v; }
-    this.x[i] = x; this.v[i] = v; return (this.y[i] = y);
+  constructor(n: number, f = 4, z = 1, r = 0) { this.y = new Float32Array(n); this.v = new Float32Array(n); this.x = new Float32Array(n); this.goal = new Float32Array(n); this.f = new Float32Array(n).fill(f); this.z = new Float32Array(n).fill(z); this.r = new Float32Array(n).fill(r); }
+  /** At rest at a place. */
+  rest(i: number, y: number): void { this.y[i] = this.x[i] = this.goal[i] = y; this.v[i] = 0; }
+  /** Lets `n` of them from `from` on run after their goals for `dt` seconds. */
+  run(from: number, n: number, dt: number): void {
+    if (!(dt > 0)) return;
+    const m = Math.min(48, Math.ceil(dt / PIECE)), h = dt / m;
+    for (let i = from; i < from + n; i++) {
+      const w = 6.283185307 * this.f[i], x = this.goal[i], k1 = (2 * this.z[i]) / w, k2 = 1 / (w * w), to = x + (((this.r[i] * this.z[i]) / w) * (x - this.x[i])) / dt, down = 1 + (h * k1) / k2 + (h * h) / k2;
+      let y = this.y[i], v = this.v[i]; for (let j = 0; j < m; j++) { v = (v + (h * (to - y)) / k2) / down; y += h * v; }
+      this.x[i] = x; this.v[i] = v; this.y[i] = y;
+    }
   }
 }
 

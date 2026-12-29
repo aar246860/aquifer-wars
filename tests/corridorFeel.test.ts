@@ -21,13 +21,13 @@ const pace = (u: Unit): number => Math.hypot(u.gx, u.gy);
 describe('corridor feel: springs', () => {
   it('stay finite and settle, whatever the frame time and the setting', () => {
     for (const dt of [1 / 240, 1 / 60, 1 / 20, 0.25, 2]) for (const f of [0.5, 4, 12, 60]) for (const z of [0.1, 0.5, 1, 3]) for (const r of [-2, 0, 1, 3]) {
-      const s = new Springs(1); let most = 0;
-      for (let t = 0; t < 40; t += dt) most = Math.max(most, Math.abs(s.to(0, 1, dt, f, z, r)));
+      const s = new Springs(1, f, z, r); let most = 0; s.goal[0] = 1;
+      for (let t = 0; t < 40; t += dt) { s.run(0, 1, dt); most = Math.max(most, Math.abs(s.y[0])); }
       expect(most, `${dt} ${f} ${z} ${r}`).toBeLessThan(60); expect(s.y[0], `${dt} ${f} ${z} ${r}`).toBeCloseTo(1, 2);
     }
   });
   it('swing past the target below full damping and not above', () => {
-    const top = (z: number): number => { const s = new Springs(1); let m = 0; for (let i = 0; i < 240; i++) m = Math.max(m, s.to(0, 1, 1 / 60, 4, z, 0)); return m; };
+    const top = (z: number): number => { const s = new Springs(1, 4, z); let m = 0; s.goal[0] = 1; for (let i = 0; i < 240; i++) { s.run(0, 1, 1 / 60); m = Math.max(m, s.y[0]); } return m; };
     expect(top(0.4)).toBeGreaterThan(1.1); expect(top(1.2)).toBeLessThan(1.001);
   });
 });
