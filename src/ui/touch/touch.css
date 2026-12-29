@@ -274,14 +274,15 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 
 /* No keyboard, no key to name. */
 @media (pointer: coarse) and (hover: none) { .go > span { display: none; } }
-/* Everything before and after a match, for a finger and clear of the notch. */
+/* Everything before and after a match, for a finger and clear of the notch. `.shell` in front, because shell.css is read after this file. */
 @media (pointer: coarse) {
-  .plate.small, .pick, .option, .route-buttons button, .sheet button { min-height: 44px; }
-  .plate.small { min-width: 44px; white-space: nowrap; }
-  .versus, .title-block, .title > .shell-tools { left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
-  .title > .shell-tools { left: auto; right: max(16px, env(safe-area-inset-right)); }
-  .title > .shell-about { left: max(16px, env(safe-area-inset-left)); }
-  .versus { bottom: env(safe-area-inset-bottom); }
+  .shell :is(.plate.small, .pick, .option, .route-buttons button, .sheet button) { min-height: 44px; }
+  .shell .plate.small { flex: none; min-width: 44px; white-space: nowrap; }
+  .shell .versus-head h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .shell :is(.versus, .title-block) { left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+  .shell .title > .shell-tools { right: max(16px, env(safe-area-inset-right)); }
+  .shell .title > .shell-about { left: max(16px, env(safe-area-inset-left)); }
+  .shell .versus { bottom: env(safe-area-inset-bottom); }
 }
 .shell[data-layout=tablet] .messages { bottom: 56px; }
 /* The buttons of an aim stand at the lower edge: what is said goes above them. */
