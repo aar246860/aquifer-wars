@@ -30,7 +30,7 @@ export const CROWD = 8;
 export const MINION0 = HEROES, STONE0 = MINION0 + TEAMS * CROWD, UNITS = STONE0 + 6;
 
 /** Core, inner and outer tower of the west; the east has them half a turn further. */
-export const STONES = [{ x: 178, y: CY, r: 46 }, { x: 426, y: CY + 34, r: 26 }, { x: 694, y: CY - 40, r: 26 }] as const;
+export const STONES = [{ x: 178, y: CY, r: 46 }, { x: 426, y: CY + 34, r: 34 }, { x: 694, y: CY - 40, r: 34 }] as const;
 export const stoneAt = (team: number, i: number): { x: number; y: number; r: number } => { const s = STONES[i]; return team === 0 ? s : { x: W - s.x, y: 2 * CY - s.y, r: s.r }; };
 /** Where heroes come back. */
 export const homeX = (team: number): number => (team === 0 ? 128 : W - 128);

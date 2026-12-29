@@ -18,8 +18,12 @@ const root = document.getElementById('root')!;
 const preview = import.meta.env.MODE !== 'beta' && params.has('debug') && params.get('scenario') === 'portraits-preview', battle = params.get('battle');
 if (preview) void import('./PortraitPreview').then((m) => m.showPreview(battle ? document.body.appendChild(document.createElement('div')) : root, !!battle));
 
+/** The match in the corridor is a mode of its own: it brings its own engine, and nothing of the big game is made for it. Not in the beta. */
+const corridor = import.meta.env.MODE !== 'beta' && params.has('corridor');
+if (corridor) void import('../modes/corridor/ui/open').then((m) => m.openCorridor(root));
+
 // Terrain takes about half a second; let the loading line paint first.
-if (!preview || battle) requestAnimationFrame(() => setTimeout(() => {
+if (!corridor && (!preview || battle)) requestAnimationFrame(() => setTimeout(() => {
   const game = new Game(seed, setup);
   const scenario = (preview ? battle : params.get('scenario')) ?? '', chapter = params.get('tutorial'), stage = params.get('stage2');
   if (params.get('portraits') === 'drawn') shelf.off = true;

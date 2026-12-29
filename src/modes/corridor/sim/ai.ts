@@ -1,6 +1,7 @@
-import { ahead, ALTARS, CY, HEROES, homeX, MINION0, northOf, SIDE, southOf, STEP, STONE0, W } from './field';
+import { ahead, ALTARS, CY, HEROES, homeX, MINION0, northOf, SIDE, southOf, STEP, W } from './field';
 import { ROSTER, WHO, type Skill } from './roster';
 import { FORM, KIND, TRAIT, type Unit, type Zone } from './units';
+import { around, WAY } from './steer';
 import type { World } from './world';
 
 /** What a computer player is about. Kept as a number so that a test, or the debug view, can ask. */
@@ -353,11 +354,7 @@ export class Minds {
       const k = (1 - e / 54) * 0.8; dx += (e > 0.1 ? ex / e : 0) * k; dy += (e > 0.1 ? ey / e : h.id > u.id ? 1 : -1) * k;
     }
     // Around walls.
-    for (let i = STONE0; i < units.length; i++) {
-      const s = units[i]; if (!s.live) continue;
-      const ex = s.x - h.x, ey = s.y - h.y, e = Math.hypot(ex, ey), room = s.r + h.r + 22; if (e > room || ex * dx + ey * dy <= 0) continue;
-      const side = -ey * dx + ex * dy >= 0 ? 1 : -1, k = 1 - Math.max(0, e - s.r - h.r) / 22; dx += (-ey / e) * side * k * 1.4; dy += (ex / e) * side * k * 1.4;
-    }
+    around(w, h, dx, dy); dx = WAY[0]; dy = WAY[1];
     // Off the rock.
     const n = northOf(h.x) + h.r, s = southOf(h.x) - h.r; if (h.y < n + 16 && dy < 0 && m.mood !== MOOD.drink) dy *= 0.3; if (h.y > s - 16 && dy > 0 && m.mood !== MOOD.drink) dy *= 0.3;
     // Caught somewhere: a few steps to the side.

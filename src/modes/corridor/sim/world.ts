@@ -364,10 +364,10 @@ export class World {
       for (let i = 0; i < CROWD; i++) { const q = this.units[MINION0 + team * CROWD + i]; if (!q.live) { u = q; break; } }
       if (!u) break;
       const lens = n >= WAVE.blades;
-      u.live = true; u.kind = lens ? KIND.lens : KIND.blade; u.r = 10; u.armor = 0;
-      u.x = homeX(team) + ahead(team) * (120 - n * 22); u.y = CY + ahead(team) * (n % 2 ? 1 : -1) * (12 + 14 * (n >> 1)); u.face = team === 0 ? 0 : Math.PI;
-      u.hp = u.max = (lens ? 130 : 215) * k; u.hit = (lens ? 20 : 14) * k; u.reach = lens ? 128 : 26; u.every = lens ? 1.5 : 1.05; u.shot = lens ? 420 : 0; u.speed = 82; u.rate = 1;
-      u.a = (n - 1.5) * 26 * ahead(team);
+      u.live = true; u.kind = lens ? KIND.lens : KIND.blade; u.r = 14; u.armor = 0;
+      u.x = homeX(team) + ahead(team) * (126 - n * 34); u.y = CY + ahead(team) * (n % 2 ? 1 : -1) * (18 + 12 * (n >> 1)); u.face = team === 0 ? 0 : Math.PI;
+      u.hp = u.max = (lens ? 130 : 215) * k; u.hit = (lens ? 20 : 14) * k; u.reach = lens ? 122 : 20; u.every = lens ? 1.5 : 1.05; u.shot = lens ? 420 : 0; u.speed = 82; u.rate = 1;
+      u.a = (n - 1.5) * 34 * ahead(team);
       u.reset();
     }
     this.news.add(NEWS.gather, CX, CY);
