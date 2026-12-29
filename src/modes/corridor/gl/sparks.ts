@@ -50,17 +50,17 @@ export class Sparks {
   /** Something goes off on the ground in the manner of a faction, within `r`. */
   blast(hue: number, x: number, y: number, r: number, k: number): void {
     const n = Math.min(46, Math.round((10 + r * 0.16) * k));
-    this.light(x, y, 26, r * 2.4, hue, 2.2 * k, 0.34);
+    this.light(x, y, 26, r * 2.2, hue, Math.min(2.2, 1.7 * k), 0.24);
     this.add(P.ring, x, y, 0, 0, 0, 0, 0.34, r * 0.5, r * 1.7, 0, 0, hue, 1.1, 0.9);
     if (hue === HUE.analyticals) {
       // Water that stands up in rings, gold sparks on its crest.
-      this.add(P.surge, x, y, 0, 0, 0, 0, 0.5, r * 0.55, r * 1.05, 0, 0, hue, 0.35, 0.8);
+      this.add(P.surge, x, y, 0, 0, 0, 0, 0.4, r * 0.6, r * 1.2, 0, 0, hue, 0.3, r > 100 ? 0.45 : 0.7);
       for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rnd(-0.1, 0.1), v = r * rnd(1.2, 2.1); this.add(P.streak, x + Math.cos(a) * r * 0.35, y + Math.sin(a) * r * 0.35, 4, Math.cos(a) * v, Math.sin(a) * v, rnd(40, 130), rnd(0.25, 0.5), rnd(1.2, 2.2), 0, 0, 260, hue + (i % 3 === 0 ? 1 : 0), 1.5, 1); }
     } else if (hue === HUE.numerics) {
-      // Molten: a white flash, embers in all directions, black smoke behind.
-      this.add(P.flash, x, y, 10, 0, 0, 0, 0.16, r * 0.7, r * 1.4, 0, 0, hue, 2, 0.9);
+      // Molten: a short white flash, embers in all directions, black smoke along the border. The middle stays clear, there stand the heroes.
+      this.add(P.flash, x, y, 10, 0, 0, 0, 0.1, Math.min(34, r * 0.5), 160, 0, 0, hue, 1.6, 0.8);
       for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(0.5, 2.6) * r; this.add(i % 4 === 0 ? P.shard : P.streak, x, y, 8, Math.cos(a) * v, Math.sin(a) * v, rnd(60, 230), rnd(0.3, 0.75), rnd(1.2, 2.6), 0, i % 4 === 0 ? 5 : 0, 420, hue, i % 4 === 0 ? 0.6 : 2, 1); }
-      for (let i = 0; i < 5 * k; i++) this.dust(x + rnd(-r, r) * 0.4, y + rnd(-r, r) * 0.4, 6, rnd(-14, 14), rnd(-20, 4), rnd(0.6, 1.1), r * 0.26, r * 0.3, 0.05, 0.5, 0.5);
+      for (let i = 0; i < 7 * k; i++) { const a = rnd(0, 6.283), s = r * rnd(0.82, 1.05); this.dust(x + Math.cos(a) * s, y + Math.sin(a) * s, 6, Math.cos(a) * 22, Math.sin(a) * 22 - 8, rnd(0.45, 0.85), Math.min(22, r * 0.24), 26, 0.05, 0.5, 0.4); }
     } else if (hue === HUE.agents) {
       // Cells of a grid that jump out of their places.
       for (let i = 0; i < n * 1.3; i++) { const gx = Math.round(rnd(-1, 1) * (r / 11)) * 11, gy = Math.round(rnd(-1, 1) * (r / 11)) * 11; if (gx * gx + gy * gy > r * r) continue; this.add(P.point, x + gx, y + gy, 2, 0, 0, rnd(30, 150), rnd(0.18, 0.5), rnd(2, 4.6), -3, 0, 120, hue, 1.5, 1); }

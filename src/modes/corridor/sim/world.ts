@@ -377,7 +377,7 @@ export class World {
 
   /** Time runs for everything that others have done to a unit. True while it is held by a blow. */
   private wear(u: Unit): boolean {
-    if (u.flash > 0) u.flash = Math.max(0, u.flash - STEP * 7);
+    if (u.flash > 0) u.flash = Math.max(0, u.flash - STEP * 11);
     if (u.hold > 0) { u.hold -= STEP; return true; }
     u.poseT += STEP; u.calm += STEP; u.peace += STEP; u.sin += STEP; u.foeT += STEP;
     if (u.stun > 0) u.stun -= STEP;

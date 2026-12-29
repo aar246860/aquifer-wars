@@ -22,7 +22,7 @@ void main() {
   if (kind == 0) {
     // It fills from where it begins; full means now. Stripes run through the side that is not yours.
     float full = smoothstep(px * 1.5 / max(r, 1.), -px * 1.5 / max(r, 1.), go - h.z), front = smoothstep(.06, 0., abs(go - h.z)) * step(.02, h.z), hatch = m.x * smoothstep(.36, .5, abs(fract((w.x + w.y) / 17. - time * .7) - .5)), soft = smoothstep(26., 0., d);
-    light = rim * 1. + front * .55 + full * .30 + hatch * .13 + soft * .16 + .05; dark = .34 + .3 * rim;
+    light = rim * 1. + front * .55 + full * mix(.13, .30, m.x) + hatch * .13 + soft * .16 + .05; dark = .34 + .3 * rim;
   } else if (kind == 1) {
     float wave = .5 + .5 * sin(l * .16 - time * 4. + noise(w * .04) * 3.), cloud = noise(w * .035 + time * .25);
     light = rim * (.5 + .3 * sin(time * 5.)) + smoothstep(20., 0., d) * .16 + .07 * wave + .06 * cloud; dark = .2;
