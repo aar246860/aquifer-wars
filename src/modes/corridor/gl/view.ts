@@ -251,7 +251,7 @@ export class View {
 
   /** What the feet and a leap leave behind: a little dust with every step, more where it starts and stops, drops where the ground is wet. */
   private legs(u: Unit, x: number, y: number, hue: number, here: number): void {
-    const { sparks, ribbons } = this, i = u.id, v = u.push > 0 ? 0 : len(u.gx, u.gy), was = this.gait[i], step = Math.floor(u.stride / (this.actors[i].cycle / 2)), feet = this.actors[i].feet; this.gait[i] += (v - was) * Math.min(1, this.dt * 22);
+    const { sparks, ribbons } = this, i = u.id, v = u.push > 0 ? 0 : len(u.gx, u.gy), was = this.gait[i], step = Math.floor(this.actors[i].phase * 2), feet = this.actors[i].feet; this.gait[i] += (v - was) * Math.min(1, this.dt * 22);
     const leaping = u.dash && u.push > 0 && here > 0.3; if (leaping && this.wake[i] < 0) this.wake[i] = ribbons.begin(hue, 9, 0.2, 0.85); else if (!leaping && this.wake[i] >= 0) { ribbons.end(this.wake[i]); this.wake[i] = -1; }
     if (leaping) ribbons.push(this.wake[i], x, y - 12);
     const up = u.air > 0 || (u.push > 0 && u.dash) ? 1 : 0; if (this.aloft[i] && !up && here > 0.4) { this.bodies.land(i); for (let j = 0; j < 5; j++) { const a = rnd(0, TAU); sparks.dust(x, y + 2, 1, Math.cos(a) * 52, Math.sin(a) * 34, rnd(0.25, 0.4), 5, 26, 0.13, 0.4, 0.3); } } this.aloft[i] = up;
@@ -416,7 +416,10 @@ export class View {
   private say(id: number, x: number, y: number, value: number, tone: number): void {
     const q = this.number; if (tone === 3) return;
     for (let i = 0; i < NUMBERS; i++) { const o = i * 8; if (q[o + 4] > 0 && q[o] === id && q[o + 5] === tone && q[o + 6] < 0.34) { q[o + 3] += value; q[o + 4] = 0.8; return; } }
-    const o = this.nextNumber * 8; this.nextNumber = (this.nextNumber + 1) % NUMBERS; q[o] = id; q[o + 1] = x + (this.nextNumber & 1 ? 1 : -1) * rnd(16, 30); q[o + 2] = y - 50 + rnd(-8, 8); q[o + 3] = value; q[o + 4] = 0.8; q[o + 5] = tone; q[o + 6] = 0;
+    const o = this.nextNumber * 8; this.nextNumber = (this.nextNumber + 1) % NUMBERS; q[o] = id; const px = x + (this.nextNumber & 1 ? 1 : -1) * rnd(30, 40); let py = y - 46;
+    // Never on top of another number: it goes above.
+    for (let again = 0; again < 4; again++) for (let i = 0; i < NUMBERS; i++) { const n = i * 8; if (q[n + 4] > 0 && n !== o && Math.abs(q[n + 1] - px) < 44 && Math.abs(q[n + 2] - py) < 19) py = q[n + 2] - 20; }
+    q[o + 1] = px; q[o + 2] = py; q[o + 3] = value; q[o + 4] = 0.8; q[o + 5] = tone; q[o + 6] = 0;
   }
   private count(dt: number): void {
     const q = this.number, v = this.stage.view, s = this.width / v[2];

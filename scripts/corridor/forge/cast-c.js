@@ -37,7 +37,7 @@ export const lurker = {
 };
 
 // ---- Tide: a tank of brass and dark blue with three standpipes for a face, a hand wheel on top, a staff with a swinging disc ---------------
-const BLUE = armour('#33456F', 0.45), GILT = armour('#C08A2C', 0.95), WATER = lit('#3BE6E0', 1.6), EBON = dye('#0E141F'), NAPE = cloth('#25304E'); thin.set(GILT, 0.55);
+const BLUE = armour('#33456F', 0.45), GILT = armour('#94672A', 0.95), WATER = lit('#3BE6E0', 1.6), EBON = dye('#0E141F'), NAPE = cloth('#25304E'); thin.set(GILT, 0.42);
 export const tide = {
   thigh(g, side, l) { bar(g, 'rubber', [0, 0, 0], [0, 0, l], 4, 3.6, 9); guard(g, BLUE, { r: 5.2, r2: 4.7, z: [1, 9], w: 1.4, trim: GILT }); },
   shin(g, side, l) { bar(g, 'rubber', [0, 0, 0], [0, 0, l], 3.6, 3.4, 9); turned(g, BLUE, [0, 0, 2], [[0, 0], [4.2, 0], [5, 4], [4.6, 9.6], [0, 9.6]], 9); torus(g, GILT, [0, 0, 6], 4.9, 0.7); turned(spot(g, [3.4, 0, 0.4], [0, Math.PI / 2, 0]), GILT, [0, 0, 0], [[0, 0], [2.6, 0], [2, 1.8], [0, 1.8]], 8); },

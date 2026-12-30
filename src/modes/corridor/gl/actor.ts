@@ -42,8 +42,8 @@ export class Actor {
 
   /** Both feet in the world: where each stands, east and south, and which way it points; where it came from, where it goes, and how far a step has got (1: it stands). */
   private readonly spot = new Float64Array(6); private readonly from = new Float64Array(6); private readonly to = new Float64Array(6); private readonly going = new Float64Array([1, 1]); private readonly pace = new Float64Array(2); private stands = false; private last = 1; private px = 0; private py = 0;
-  /** What is left of standing once the walk begins, for both feet: forward, left, up. */
-  private readonly rest = new Float64Array(6);
+  /** Where in its two steps the walk is. It starts anew with every walk, so that the foot which stands in front stays and the other goes first. */
+  phase = 0; private walks = false; private strode = 0; private v = 0; private fore = 1; private side_ = 0; private readonly begun = new Float64Array(2); private readonly aloft = new Float64Array(2); private dirX = 1; private dirY = 0; private anew = false;
 
   /** Px of the ground for both steps of this figure: the long go with longer ones. */
   get cycle(): number { return CYCLE * FRAME[this.id].size * GROWN; }
@@ -54,6 +54,15 @@ export class Actor {
   struck(a: number, k: number): void { const d = a - this.yaw, had = this.jolt * this.sway(), now = Math.min(1, 0.4 + k * 0.85); if (now < had) return; this.jolt = now; this.joltT = 0.02; this.joltX = Math.cos(d); this.joltY = Math.sin(d); this.joltA = a; }
   private sway(): number { const t = this.joltT; return t < 0.05 ? ease(t / 0.05) : 1 - ease((t - 0.05) / 0.26); }
 
+  private stepping(u: Unit, go: number, f: number, l: number): number {
+    const way = u.stride - this.strode; this.strode = u.stride; if (way > 0 && way < 40) this.phase += way / this.cycle; this.fore = f; this.side_ = l;
+    const v = Math.sqrt(u.gx * u.gx + u.gy * u.gy) || 1, ex = u.gx / v, ey = u.gy / v, turns = this.walks && go > 0.3 && ex * this.dirX + ey * this.dirY < 0.8; if (this.stands || turns) { this.dirX = ex; this.dirY = ey; } else { this.dirX += (ex - this.dirX) * 0.15; this.dirY += (ey - this.dirY) * 0.15; }
+    if (go > 0.3 && (this.stands || turns)) {
+      // How far in front each foot is, seen along the way. In a sharp turn the one on the ground stays there.
+      const a = this.kept[0] * f + this.kept[1] * l, b = this.kept[3] * f + this.kept[4] * l, i = turns && this.going[0] !== this.going[1] ? (this.going[0] >= 1 ? 0 : 1) : a >= b ? 0 : 1, q = Math.min(turns ? 0.36 : 0.3, Math.max(0.04, (REACH - (i ? b : a)) / (4 * REACH))); this.phase = q + (i ? 0.5 : 0); this.anew = turns;
+    }
+    return this.phase;
+  }
   private act(u: Unit): Act {
     if (!u.live) return Act.fall; if (u.air > 0) return Act.thrown; if (u.dash && u.push > 0) return Act.dash; if (u.slot >= 0) return Act.draw;
     if (u.pose === POSE.cast) return u.poseT < 0.34 ? Act.loose : Act.rest; if (u.swing > 0) return Act.wind;
@@ -70,8 +79,8 @@ export class Actor {
     const now = this.act(u); if (now !== this.was) { this.was = now; if ((now === Act.hit || now === Act.loose) && !this.fresh && u.who !== WHO.lin && u.who !== WHO.mesh) { for (let i = 0; i < 3; i++) this.step(u, 1 / 60, x, y); return; } }
     const { goal: g, hands: o, springs: p, id } = this, hold = HOLDS[id], how = now, melee = u.shot <= 0, gun = u.who === WHO.lin || u.who === WHO.mesh; this.t += dt; const { t } = this;
     if (u.pose === POSE.strike && u.swing > 0 && u.poseT < this.wasT) { if (u.who === WHO.null || u.who === WHO.lurker) this.mirror = -this.mirror; } this.wasT = u.poseT; if (how === Act.rest && u.who !== WHO.null && u.who !== WHO.lurker) this.mirror = 1;
-    const v = Math.sqrt(u.gx * u.gx + u.gy * u.gy), go = u.push > 0 ? 0 : Math.min(1, v / 40), full = Math.min(1.15, v / 130), c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    const f = v > 1 ? (u.gx * c + u.gy * s) / v : 1, l = v > 1 ? (u.gx * s - u.gy * c) / v : 0, w = this.fresh ? go : p.to(EXTRA.go, go, dt, 5, 1, 0), phase = u.stride / this.cycle, beat = Math.cos(TAU * phase), breath = Math.sin(t * 2.3 + u.id * 1.7);
+    const v = Math.sqrt(u.gx * u.gx + u.gy * u.gy), go = u.push > 0 ? 0 : Math.min(1, (this.v = v) / 40), full = Math.min(1.15, v / 130), c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    const f = v > 1 ? (u.gx * c + u.gy * s) / v : 1, l = v > 1 ? (u.gx * s - u.gy * c) / v : 0, w = this.fresh ? go : p.to(EXTRA.go, go, dt, 5, 1, 0), phase = this.stepping(u, go, f, l), beat = Math.cos(TAU * phase), breath = Math.sin(t * 2.3 + u.id * 1.7);
 
     // ---- arms, and how the back goes with them
     let lean = 0.05, twist = 0, tilt = 0, nod = 0, hx = 0, hz = 26, own = 0, fa = 5, za = 0.82, spread = 0, low = 0;
@@ -119,11 +128,29 @@ export class Actor {
 
   /** Legs of somebody who does not walk. Everything is kept in the world and only then turned into the space of the figure. */
   private plant(how: Act, moves: boolean, lag: number, dt: number, x: number, y: number, j: number): void {
-    const { pose, spot, from, to, going, pace, rest, springs: p } = this, scale = FRAME[this.id].size * GROWN, apart = FRAME[this.id].apart, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    const { pose, spot, from, to, going, pace, begun, springs: p } = this, scale = FRAME[this.id].size * GROWN, apart = FRAME[this.id].apart, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     if (moves) {
-      if (this.stands) { this.stands = false; for (let i = 0; i < 2; i++) { const at = i ? AT.right : AT.left; for (let q = 0; q < 3; q++) rest[i * 3 + q] = this.kept[i * 3 + q] - pose[at + q]; } }
-      const less = Math.exp(-dt * 16); for (let i = 0; i < 2; i++) { const at = i ? AT.right : AT.left; pose[AT.heel + i] = 0; for (let q = 0; q < 3; q++) { rest[i * 3 + q] *= less; pose[at + q] += rest[i * 3 + q]; } this.keep(i); } this.px = x; this.py = y; return;
+      const walks = how !== Act.dash && how !== Act.thrown && how !== Act.fall; this.px = x; this.py = y;
+      if (!walks) { this.stands = this.walks = false; for (let i = 0; i < 2; i++) { pose[AT.heel + i] = 0; this.keep(i); } return; }
+      const { phase } = this, full = Math.min(1.15, this.v / 130);
+      for (let i = 0; i < 2; i++) {
+        const at = i ? AT.right : AT.left, o = i * 3, side = i ? -1 : 1, q0 = phase + i * 0.5, q = q0 - Math.floor(q0), down = q < 0.5; tread(q);
+        const gx = (foot[0] * this.fore + 0.8) * scale, gy = (side * (4.9 + apart) + foot[0] * this.side_ * 0.85) * scale, tx = x + c * gx + s * gy, ty = y + s * gx - c * gy; let high = foot[1] * Math.min(1, 0.4 + full * 0.6);
+        // Out of a leap there is nothing to go on from; out of standing the foot is where it stood.
+        if (!this.walks && !this.stands) { spot[o] = tx; spot[o + 1] = ty; going[i] = down ? 1 : 0; from[o] = from[o + 1] = 0; begun[i] = down ? 0 : (q - 0.5) * 2; }
+        else if (!this.walks) { going[i] = 1; begun[i] = 0; }
+        if (down) { if (going[i] < 1) { going[i] = 1; spot[o] = tx; spot[o + 1] = ty; } }
+        else {
+          const t = (q - 0.5) * 2; if (going[i] >= 1 || this.anew) { going[i] = 0; begun[i] = Math.min(0.8, t); this.aloft[i] = this.kept[o + 2]; from[o] = spot[o] - tx; from[o + 1] = spot[o + 1] - ty; }
+          const g = Math.min(1, Math.max(0, (t - begun[i]) / (0.96 - begun[i]))), left = 1 - ease(g); spot[o] = tx + from[o] * left; spot[o + 1] = ty + from[o + 1] * left; if (begun[i] > 0.05) { const up = Math.min(1, g * 3); high = high * up + this.aloft[i] * (1 - up); }
+        }
+        // No leg is longer than it is: whoever turns sharply takes the foot along.
+        const ex = spot[o] - x, ey = spot[o + 1] - y, far = Math.sqrt(ex * ex + ey * ey), most = (REACH + 5 + apart) * scale; if (far > most) { spot[o] = x + ex * most / far; spot[o + 1] = y + ey * most / far; }
+        const wx = (spot[o] - x) / scale, wy = (spot[o + 1] - y) / scale; pose[at] = wx * c + wy * s; pose[at + 1] = wx * s - wy * c - side * apart; pose[at + 2] = high; pose[at + 3] = foot[2] * this.fore; pose[AT.heel + i] = 0; spot[o + 2] = this.yaw; this.keep(i); for (let n = 0; n < 4; n++) p.rest(at + n, pose[at + n]);
+      }
+      this.walks = true; this.stands = this.anew = false; this.reach(apart); return;
     }
+    this.walks = false;
     const wasX = this.px, wasY = this.py; this.px = x; this.py = y; const gone = (x - wasX) ** 2 + (y - wasY) ** 2 > 3600;
     if (!this.stands || gone) {
       this.stands = true; for (let i = 0; i < 2; i++) { const side = i ? -1 : 1, fx = this.kept[i * 3] * scale, fy = (this.kept[i * 3 + 1] + side * apart) * scale, o = i * 3; spot[o] = wasX + c * fx + s * fy; spot[o + 1] = wasY + s * fx - c * fy; if (gone) { spot[o] += x - wasX; spot[o + 1] += y - wasY; } spot[o + 2] = this.yaw; going[i] = 1; if (this.kept[o + 2] > 1.2) this.lift(i, how, 0.3); }
@@ -142,8 +169,12 @@ export class Actor {
       // The springs of the legs are where the feet are, so that the walk goes on from here.
       for (let q = 0; q < 4; q++) p.rest(at + q, pose[at + q]);
     }
-    // A leg has its length: the hips come down until both feet can be reached.
-    const { low } = FRAME[this.id]; for (let i = 0; i < 2; i++) { const at = i ? AT.right : AT.left, side = i ? -1 : 1, dx = pose[at] - pose[0], dy = pose[at + 1] + side * apart - pose[1] - side * (4.6 + apart * 0.4); pose[2] = Math.min(pose[2], pose[at + 2] + 4 + low + Math.sqrt(Math.max(60, (LEG * 1.985) ** 2 - dx * dx - dy * dy))); }
+    this.reach(apart);
+  }
+  /** A leg has its length: the hips come down until both feet can be reached. */
+  private reach(apart: number): void {
+    const { pose } = this, { low } = FRAME[this.id];
+    for (let i = 0; i < 2; i++) { const at = i ? AT.right : AT.left, side = i ? -1 : 1, up = Math.max(0, -pose[at + 3]), dx = pose[at] - up * 1.5 - pose[0], dy = pose[at + 1] + side * apart - pose[1] - side * (4.6 + apart * 0.4); pose[2] = Math.min(pose[2], pose[at + 2] + 4 + up * 4 + low + Math.sqrt(Math.max(60, (LEG * 1.985) ** 2 - dx * dx - dy * dy))); }
   }
   private readonly kept = new Float64Array(6);
   private keep(i: number): void { const at = i ? AT.right : AT.left; for (let q = 0; q < 3; q++) this.kept[i * 3 + q] = this.pose[at + q]; }

@@ -29,10 +29,21 @@ describe('figures of the corridor', () => {
     for (let who = 0; who < HERO_IDS.length; who++) {
       const u = unitOf(who), a = new Actor(); a.wear(who); u.pose = POSE.walk; u.gx = ROSTER[who].speed; let still = 0, moved = 0, x = 0; const was = [0, 0];
       for (let i = 0; i < 150; i++) {
-        u.stride += u.gx * DT; x += u.gx * DT; a.step(u, DT); a.bend(0, 0, 1, 1, 0);
-        for (let f = 0; f < 2; f++) { const at = x + a.feet[f * 2], q = ((u.stride / a.cycle + f / 2) % 1 + 1) % 1; if (i > 60 && q > 0.1 && q < 0.34) { still += Math.abs(at - was[f]); moved += u.gx * DT; } was[f] = at; }
+        u.stride += u.gx * DT; x += u.gx * DT; u.x = x; a.step(u, DT); a.bend(0, 0, 1, 1, 0);
+        for (let f = 0; f < 2; f++) { const at = x + a.feet[f * 2], q = ((a.phase + f / 2) % 1 + 1) % 1; if (i > 60 && q > 0.1 && q < 0.34) { still += Math.abs(at - was[f]); moved += u.gx * DT; } was[f] = at; }
       }
       expect(moved, HERO_IDS[who]).toBeGreaterThan(30); expect(still / moved, HERO_IDS[who]).toBeLessThan(0.12);
+    }
+  });
+
+  it('whoever sets off or turns while walking keeps the standing foot in its place', () => {
+    for (let who = 0; who < HERO_IDS.length; who++) {
+      const u = unitOf(who), a = new Actor(), v = ROSTER[who].speed, k = FRAME[HERO_IDS[who]].size * GROWN; a.wear(who); const was = [0, 0, 9, 0, 0, 9]; let far = 0, turn = 0;
+      for (let i = 0; i < 140; i++) {
+        if (i === 40) { u.gx = v; u.pose = POSE.walk; } if (i === 90) { u.gx = 0; u.gy = -v; u.face = -Math.PI / 2; } u.x += u.gx * DT; u.y += u.gy * DT; u.stride += Math.hypot(u.gx, u.gy) * DT; a.step(u, DT); const c = Math.cos(a.yaw), s = Math.sin(a.yaw);
+        for (let f = 0; f < 2; f++) { const p = f ? 10 : 6, x = u.x + (c * a.pose[p] + s * (a.pose[p + 1] + (f ? -1 : 1) * FRAME[a.id].apart)) * k, y = u.y + (s * a.pose[p] - c * (a.pose[p + 1] + (f ? -1 : 1) * FRAME[a.id].apart)) * k, up = a.pose[p + 2], o = f * 3; if (i > 35 && up === 0 && was[o + 2] === 0) { const d = Math.hypot(x - was[o], y - was[o + 1]); if (i < 90) far += d; else turn += d; } was[o] = x; was[o + 1] = y; was[o + 2] = up; }
+      }
+      expect(far, `${HERO_IDS[who]} sets off`).toBeLessThan(2.5); expect(turn, `${HERO_IDS[who]} turns`).toBeLessThan(5);
     }
   });
 

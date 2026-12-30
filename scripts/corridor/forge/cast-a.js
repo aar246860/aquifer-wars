@@ -2,7 +2,7 @@
 import { F, S, THREE, TAU, ball, bar, bolts, box, disc, dome, dye, lit, mat, oval, pipe, plate, sculpt, sheet, slab, thin, torus, turned } from '/forge/sculpt.js';
 import { armour, boot, cape, cloth, collar, crystal, eye, fist, guard, hull, pair, skirt, sleeve, spot } from '/forge/wear.js';
 
-const NAVY = armour('#33456F', 0.42), DEEP = cloth('#25304E'), GOLD = armour('#C08A2C', 0.95), STEEL = armour('#5B656E', 0.7), IRON = armour('#383F46', 0.62); thin.set(GOLD, 0.58);
+const NAVY = armour('#33456F', 0.42), DEEP = cloth('#25304E'), GOLD = armour('#A87628', 0.95), STEEL = armour('#5B656E', 0.7), IRON = armour('#383F46', 0.62); thin.set(GOLD, 0.46);
 
 // ---- Zhou: hard hat, beard, ocular with four lights, furnace in the chest, the head of a pump jack as a maul -----------------------
 const SKIN = dye('#B8704F', { wear: '#FFFFFF' }), BEARD = dye('#4A2C1C', { wear: '#FFFFFF' }), ORANGE = armour('#E0701E', 0.25, { grime: 0.8 });

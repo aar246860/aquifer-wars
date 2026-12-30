@@ -41,7 +41,7 @@ void main() {
   if (both > .5 && dot(f, EYE) < 0.) { n = -n; f = -f; c *= .62; }
   float s = sunny(w, f), away = 1. - max(dot(n, EYE), 0.), back = smoothstep(-.1, .75, dot(n, normalize(vec3(.62, -.70, .30)))), rim = pow(away, 2.4) * back, sky = pow(away, 3.2) * smoothstep(-.2, .8, -n.x) * .45; vec3 h = normalize(L + EYE);
   float glint = pow(max(dot(n, h), 0.), mix(24., 130., m.b)) * m.b * m.b * (.35 + m.g) * s;
-  e = e * 1.4 + (edge * rim * mix(.3, .75, smoothstep(30., 52., w.z)) + vec3(.42, .60, .85) * sky) * (.3 + .7 * m.r) * (.28 + c * 1.5) + mix(vec3(1., .93, .8), c * 2.6, m.g) * glint * .95;
+  e = e * 1.4 + (mix(vec3(dot(edge, vec3(.3, .59, .11))), edge, .55) * rim * mix(.3, .62, smoothstep(30., 52., w.z)) + vec3(.42, .60, .85) * sky) * (.3 + .7 * m.r) * (.28 + c * 1.5) + mix(vec3(1., .93, .8), c * 2.6, m.g) * glint * .95;
   // A little more of the sun than the ground gets: they are what the player looks at.
   float lit = max(dot(n, L), 0.) * s; c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.14) * mix(vec3(.66, .69, .80), vec3(1.06), smoothstep(-.35, .45, dot(n, L)) * (.35 + .65 * s)); e += c * vec3(1., .88, .68) * (lit * .42 + pow(lit, 6.) * .25) * (1. - .4 * m.g);
   oA = vec4(clamp(c, 0., 1.), 1.); oN = vec4(n * .5 + .5, 1.); oE = vec4(e, 1.); oM = vec4(m.g, s * (.35 + .65 * m.r), clamp((w.z) / 85., 0., 1.), 1.); }`;
@@ -69,7 +69,7 @@ void figure() {
   // A dark line holds the shape on any ground; only outside of it a thin one in the colour of the side.
   float edge_ = max(near * .9, rim * .85) * min(1., abs(k.y)), all = max(c, edge_) * f.w; if (all < .02) discard; float body = c / max(max(c, edge_), .001), one = 1. / max(texelFetch(FA, p, 0).a, .01); vec4 n = texelFetch(FN, p, 0) * one, e = texelFetch(FE, p, 0) * one, m = texelFetch(FM, p, 0) * one;
   oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * one, 1.), body * (1. - burn)), all); oN = vec4(mix(vec3(.5, .5, 1.), n.xyz, body), all); oE = vec4((e.rgb * f.y * (1. - f.x) + vec3(1., .97, .92) * f.x * (.02 + .32 * dot(a.rgb * one, vec3(.3, .59, .11)) + .13 * max(n.z * 2. - 1., 0.)) + HOLO_[int(r.w + .5)] * burn * 2.4) * body + line * rim * (1. - near) * .42 * (1. - body), all);
-  if (k.z > 1.5 && k.z < 4.5) { float skin = pow(1. - clamp(dot(n.xyz * 2. - 1., vec3(0., .5736, .8192)), 0., 1.), 3.2), band = smoothstep(.10, .0, abs(fract(float(p.y - lo.y) / float(c0.y) * 1.6 + time * .5) - .5)); oE.rgb += (k.z > 2.5 ? vec3(1., .72, .25) : vec3(.35, .68, 1.)) * (skin * .55 + band * .07 + .006) * body * f.w; } oM = vec4(m.r * body, m.g, m.b, all);
+  if (k.z > 1.5 && k.z < 4.5) { float skin = pow(1. - clamp(dot(n.xyz * 2. - 1., vec3(0., .5736, .8192)), 0., 1.), 3.2), band = smoothstep(.10, .0, abs(fract(float(p.y - lo.y) / float(c0.y) * 1.6 + time * .5) - .5)); oE.rgb += (k.z > 2.5 ? vec3(1., .72, .25) : vec3(.35, .68, 1.)) * (skin * .36 + band * .06 + .004) * body * f.w; } oM = vec4(m.r * body, m.g, m.b, all);
 }
 void main() { if (k.x < -.5) figure(); else flatOne(); }`;
 
