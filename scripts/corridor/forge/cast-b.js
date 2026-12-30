@@ -87,7 +87,7 @@ export const mesh = {
 };
 
 // ---- Pinn: closed helmet with a slit like a T, broken ring behind it, plates in layers, a tall shield ------------------------------------
-const JET = armour('#3A434D', 0.5), EDGE = armour('#74828E', 0.85), HIDE = cloth('#20262E'), JADE = lit('#38F59A', 1.8);
+const JET = armour('#2B333C', 0.5), EDGE = armour('#74828E', 0.85), PLATE_ = armour('#93A3AF', 0.62), HIDE = cloth('#20262E'), MOSS = cloth('#2E7A4E'), JADE = lit('#38F59A', 1.8);
 export const pinn = {
   thigh(g, side, l) { sleeve(g, HIDE, 4.4, 3.8, l); guard(g, JET, { r: 5.4, r2: 4.8, z: [0.8, 9.4], w: 1.4, trim: EDGE }); },
   shin(g, side, l) { sleeve(g, HIDE, 3.7, 3.2, l); guard(g, JET, { r: 4.9, r2: 4.7, z: [0.8, 11], w: 1.8 }); hull(g, EDGE, [[7, 0.6, -3.6], [2.8, 3.8, -1.6], [2.8, -3.8, -1.6], [7, -0.6, -3.6]], [[6.4, 1, 3.6], [3, 3, 3.4], [3, -3, 3.4], [6.4, -1, 3.6]]); bar(g, JADE, [5.6, 0, 4.4], [5.2, 0, 10], 0.4, 0.4, 5); },
@@ -101,7 +101,7 @@ export const pinn = {
     sculpt(g, JET, S.melt(1, S.block(6.4, 17.4, [7, 10.6], [5, 8], { r: 1.4 }), S.twin(S.egg([3.6, 4.4, 11.6], [4.4, 5, 4.6]))), { lo: [-10, -13, 4], hi: [11, 13, 20], cell: 1.4, chisel: 3.8 });
     pair((y) => { pipe(g, EDGE, [[8, 0, 5.8], [7.4, y * 5, 7.4], [2, y * 10, 9]], 0.7, 12); hull(g, JADE, [[8.4, y * 0.3, 8], [8.8, y * 0.9, 8.4], [7.9, y * 4.4, 13.8], [7.5, y * 3.8, 13.8]], [[8.4, y * 0.3, 9.6], [8.6, y * 0.9, 10], [7.7, y * 4.6, 14.8], [7.3, y * 4, 14.8]]); });
     turned(g, JET, [0.4, 0, 14.8], [[5, 0], [8.8, 0], [8.4, 4.4], [7, 6], [6, 5.6], [5.8, 2]], 9).scale.set(0.98, 1.08, 1); torus(g, EDGE, [0.4, 0, 20.4], 6.8, 0.7).scale.set(0.98, 1.08, 1);
-    sheet(g, HIDE, (u, v) => { const k = u * 2 - 1; return [-6.6 - 4.4 * v * v - Math.cos(k * 9) * v, k * (7.6 + 2.4 * v), 14.6 - (24 - 4 * Math.abs(Math.sin(u * 11))) * v]; }, 22, 8, (x, y, z) => [1, 0, Math.max(0, (14.6 - z) / 24) ** 1.4]);
+    sheet(g, MOSS, (u, v) => { const k = u * 2 - 1; return [-6.6 - 4.4 * v * v - Math.cos(k * 9) * v, k * (7.6 + 2.4 * v), 14.6 - (24 - 4 * Math.abs(Math.sin(u * 11))) * v]; }, 22, 8, (x, y, z) => [1, 0, Math.max(0, (14.6 - z) / 24) ** 1.4]);
   },
   head(g) {
     const skull = S.melt(0.8, S.egg([-0.4, 0, 7], [6.4, 5.7, 6.8]), S.block(-1.8, 7, [4, 3.4], [6, 5.4], { x0: 1.2, x1: 0, r: 0.8 })); sculpt(g, JET, S.cut(skull, S.box([7, 0, 6.8], [2.4, 4.4, 1.15], 0.2), S.box([7, 0, 2.6], [2.4, 0.95, 4.6], 0.2)), { lo: [-9, -8, -4], hi: [9, 8, 16], cell: 0.9, chisel: 3 }); box(g, JADE, [3.9, 0, 5.7], [2.4, 8.4, 2.2], 0.2); box(g, JADE, [4, 0, -1.4], [2.4, 1.8, 7.6], 0.2);
@@ -110,7 +110,7 @@ export const pinn = {
     slab(g, JET, [[6.2, 10.4], [4.6, 14.6], [-2, 15.6], [-7, 12.6], [-8, 7], [-6, 7], [-3, 12], [3, 12]], 2.6, 0.6); slab(g, EDGE, [[6, 11.4], [4.8, 15.2], [-2, 16.4], [-5, 14.8], [-2, 15], [4, 14]], 1, 0.2);
   },
   shoulder(g, side) {
-    for (const [z, k, o] of [[-5.4, 0.86, 3.4], [-1.8, 0.96, 1.9], [1.8, 0.94, 0]]) { sculpt(g, JET, S.cut(S.egg([0, side * (o + 1.6), z], [7.8 * k, 7 * k, 5.4]), S.under([0, 0, z - 0.4], [0, 0, 1])), { lo: [-9, -13, -7], hi: [9, 13, 9], cell: 1.45, chisel: 3.4 }); torus(g, EDGE, [0, side * (o + 1.6), z - 0.2], 7 * k, 0.6).scale.set(1.12, 1, 1); } box(g, JADE, [5.6, side * 3.6, 2.4], [0.8, 3, 0.8], 0.2);
+    for (const [z, k, o] of [[-5.4, 0.86, 3.4], [-1.8, 0.96, 1.9], [1.8, 0.94, 0]]) { sculpt(g, z > 0 ? PLATE_ : JET, S.cut(S.egg([0, side * (o + 1.6), z], [7.8 * k, 7 * k, 5.4]), S.under([0, 0, z - 0.4], [0, 0, 1])), { lo: [-9, -13, -7], hi: [9, 13, 9], cell: 1.45, chisel: 3.4 }); if (z > 0) torus(g, EDGE, [0, side * (o + 1.6), z - 0.2], 7 * k, 0.5).scale.set(1.12, 1, 1); } box(g, JADE, [5.6, side * 3.6, 2.4], [0.8, 3, 0.8], 0.2);
   },
   arm(g, side, l) { sleeve(g, HIDE, 3.8, 3.4, l); },
   fore(g, side, l) {
@@ -120,7 +120,7 @@ export const pinn = {
   // The shield on the left hand: up is x, it looks along z.
   weapons: [null, (g) => {
     const rim = (k, z) => [[17, 0], [13, 8], [2, 9.8], [-9, 7.6], [-18, 0], [-9, -7.6], [2, -9.8], [13, -8]].map(([x, y]) => [x * k, y * k, z - (Math.abs(y) / 9.8) ** 2 * 2.6 * k]);
-    hull(g, JET, rim(1, 2.4), rim(0.95, 4.8)); hull(g, EDGE, rim(0.95, 4.2), rim(0.86, 5.8)); hull(g, JET, rim(0.8, 5.2), rim(0.62, 7.2)); for (const y of [-1, 1]) pipe(g, JADE, [[12.6, 0, 6.2], [8, y * 5.4, 5.4], [0.6, y * 7, 4.8], [-7, y * 5.2, 5.2], [-13.6, 0, 6.2]], 0.42, 22);
+    hull(g, JET, rim(1, 2.4), rim(0.95, 4.8)); hull(g, PLATE_, rim(0.95, 4.2), rim(0.82, 5.8)); hull(g, JET, rim(0.8, 5.2), rim(0.62, 7.2)); for (const y of [-1, 1]) pipe(g, JADE, [[12.6, 0, 6.2], [8, y * 5.4, 5.4], [0.6, y * 7, 4.8], [-7, y * 5.2, 5.2], [-13.6, 0, 6.2]], 0.42, 22);
     slab(g, JADE, [[-7, 7], [7, 7], [4, 8.2], [-4, 8.2]], 1, 0.2); turned(g, EDGE, [0, 0, 6.6], [[0, 0], [3.6, 0], [2.8, 1.8], [0, 1.8]], 6); disc(g, JADE, [0, 0, 8.2], 1.6, 0.6, 6); bar(g, HIDE, [-4, 0, 1.6], [4, 0, 1.6], 1, 1, 7);
   }],
   own: [(g) => { const o = spot(g, [0, 0, 0], [0, Math.PI / 2, 0]); for (const [a, l] of [[0.2, 1.5], [2.1, 0.8], [3.3, 1.5], [5.2, 0.8]]) { torus(o, JET, [0, 0, 0], 13, 1.15, [0, 0, a], l); torus(o, JADE, [0, 0, 0], 11.9, 0.36, [0, 0, a + 0.05], l - 0.1); } }],

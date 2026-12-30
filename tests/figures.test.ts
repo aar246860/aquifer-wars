@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { Actor, CYCLE, foot, REACH, tread } from '../src/modes/corridor/gl/actor';
+import { Actor, CYCLE, foot, GROWN, REACH, tread } from '../src/modes/corridor/gl/actor';
 import { unroll } from '../src/modes/corridor/gl/pack';
-import { BONE, BONES } from '../src/modes/corridor/gl/rig';
+import { BONE, BONES, FRAME } from '../src/modes/corridor/gl/rig';
 import { HERO_IDS, ROSTER } from '../src/modes/corridor/sim/roster';
 import { POSE, Unit } from '../src/modes/corridor/sim/units';
 
@@ -33,6 +33,19 @@ describe('figures of the corridor', () => {
         for (let f = 0; f < 2; f++) { const at = x + a.feet[f * 2], q = ((u.stride / a.cycle + f / 2) % 1 + 1) % 1; if (i > 60 && q > 0.1 && q < 0.34) { still += Math.abs(at - was[f]); moved += u.gx * DT; } was[f] = at; }
       }
       expect(moved, HERO_IDS[who]).toBeGreaterThan(30); expect(still / moved, HERO_IDS[who]).toBeLessThan(0.12);
+    }
+  });
+
+  // The ankle is measured: a foot may turn on the spot.
+  it('whoever stops, turns or is struck takes steps: a foot on the ground never slides', () => {
+    for (let who = 0; who < HERO_IDS.length; who++) {
+      const u = unitOf(who), a = new Actor(); a.wear(who); u.pose = POSE.walk; u.gx = ROSTER[who].speed; const was = [0, 0, 0, 0, 0, 0]; let steps = 0;
+      for (let i = 0; i < 260; i++) {
+        if (i < 57) { u.x += u.gx * DT; u.stride += u.gx * DT; } else if (i === 57) { u.gx = 0; u.pose = POSE.idle; } if (i === 120) u.face = Math.PI; if (i === 190) a.struck(0.4, 1);
+        a.step(u, DT); a.bend(0, 0, 1, 1, 0);
+        for (let f = 0; f < 2; f++) { const o = (BONE.foot + f) * 12, k = FRAME[HERO_IDS[who]].size * GROWN, c = Math.cos(a.yaw), s = Math.sin(a.yaw), x = u.x + (c * a.bones[o + 3] + s * a.bones[o + 7]) * k, y = u.y + (s * a.bones[o + 3] - c * a.bones[o + 7]) * k, up = a.pose[(f ? 10 : 6) + 2]; if (i > 58 && up === 0 && was[f * 3 + 2] === 0) expect(Math.hypot(x - was[f * 3], y - was[f * 3 + 1]), `${HERO_IDS[who]} ${i}`).toBeLessThan(0.35); if (i > 120 && up > 0 && was[f * 3 + 2] === 0) steps++; was[f * 3] = x; was[f * 3 + 1] = y; was[f * 3 + 2] = up; }
+      }
+      expect(steps, HERO_IDS[who]).toBeGreaterThan(2);
     }
   });
 

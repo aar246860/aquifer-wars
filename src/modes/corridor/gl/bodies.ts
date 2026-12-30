@@ -33,7 +33,7 @@ export class Bodies {
   /** Struck from a direction: thrown back a little, jarred for two pictures, white for two. */
   struck(i: number, a: number, k: number): void {
     const { y } = this.springs, o = i * EACH, c = Math.cos(a), s = Math.sin(a), far = Math.min(1.4, 0.45 + k);
-    if (this.glare[i] <= 0) { this.white[i] = k > 0.35 ? WHITE * 1.5 : WHITE; this.glare[i] = DIM; this.jar[i] = WHITE; this.jarX[i] = c; this.jarY[i] = s; }
+    if (this.glare[i] <= 0) { this.white[i] = WHITE; this.glare[i] = DIM; this.jar[i] = WHITE; this.jarX[i] = c; this.jarY[i] = s; }
     y[o + S.offX] = c * 5 * far; y[o + S.offY] = s * 3.5 * far; y[o + S.leanX] = c * 0.24 * far; y[o + S.leanY] = s * 0.1 * far; y[o + S.tall] = 1 - 0.1 * far;
   }
   /** Comes down from a leap or a throw. */

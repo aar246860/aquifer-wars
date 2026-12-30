@@ -225,21 +225,19 @@ export class View {
     }
     if (f[u.id] > 0) actor.reset(); f[u.id] = 0;
     const seen = ally || w.shown(u, me.team), want = u.away > 0 ? (ally ? 0.24 : 0) : !seen ? 0 : u.veil > 0 ? (ally ? 0.42 : 0.7) : 1; this.shown[u.id] += (want - this.shown[u.id]) * Math.min(1, dt * 14);
-    b0.step(u, u.id, dt); actor.step(u, u.hold > 0 ? 0 : dt); const here = this.shown[u.id]; this.legs(u, x, y, hue, here); if (here < 0.04) return;
+    b0.step(u, u.id, dt); actor.step(u, u.hold > 0 ? 0 : dt, x + b0.ox, y + b0.oy); const here = this.shown[u.id]; this.legs(u, x, y, hue, here); if (here < 0.04) return;
     const high = u.air > 0 ? Math.sin(Math.min(1, u.air / 0.7) * Math.PI) * 34 : u.dash && (u.who === WHO.pinn || u.who === WHO.lurker) ? 22 : 0;
     const charge = u.slot >= 0 ? 1 + 1.4 * (1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind)) : 1, edge = ally ? (own ? -2.92 : -2.62) : -6.72, bx = x + b0.ox, by = y + b0.oy;
-    actor.bend(b0.lx * 0.7, b0.ly * 0.7, b0.tall, b0.long, high); stage.figure(u.id, actor.skin, actor.feet, actor.drift, bx, by, high, here, hr, hg, hb, this.time);
+    actor.bend(b0.lx * 0.7, b0.ly * 0.7, b0.tall, b0.long, high); stage.figure(u.id, actor.skin, actor.feet, actor.drift, bx, by, high, here, HUES[(ally ? HUE.ally : HUE.foe) * 3], HUES[(ally ? HUE.ally : HUE.foe) * 3 + 1], HUES[(ally ? HUE.ally : HUE.foe) * 3 + 2], this.time);
     if (u.dash && u.push > 0) for (let i = 1; i < 4; i++) stage.copy(u.id, -u.vx * i * 0.024, -u.vy * i * 0.024, y - i, 0, 1, (0.34 - i * 0.08) * here, 0, 1, hue >> 1, 0, line);
-    stage.copy(u.id, 0, 0, y, b0.flash, 0.9 + 0.35 * charge, here, edge, 0, 0, hue >> 1, own ? line * 1.25 : line);
-    
+    // A shield is a skin of light on the body itself: 2 blue, 3 the golden one that nothing moves.
+    stage.copy(u.id, 0, 0, y, b0.flash * 0.8, 0.9 + 0.35 * charge, here, edge, u.firm > 0 ? 3 : u.shield > 0 ? 2 : 0, 0, hue >> 1, own ? line * 1.25 : line);
     const r = HUES[(ally ? HUE.ally : HUE.foe) * 3], g = HUES[(ally ? HUE.ally : HUE.foe) * 3 + 1], b = HUES[(ally ? HUE.ally : HUE.foe) * 3 + 2];
-    // The side is what must be read first, so its ring is the outer one, in the pattern of the school; the colour of the school lies inside and shows where the hero looks.
-    stage.mark(MARK.halo, FORM.circle, x, y, own ? 36 : 33, 0, 0, 1, own ? 0.62 : r, own ? 1 : g, own ? 0.6 : b, here, own ? 0.8 : 0.95, hue >> 1); stage.mark(MARK.ring, FORM.circle, x, y, own ? 25 : 23, 0, u.face, 1, hr, hg, hb, here, 1, 0.36);
-    stage.light(x, y, 34, own ? 130 : 92, HUES[hue * 3] * 0.3 * here, HUES[hue * 3 + 1] * 0.3 * here, HUES[hue * 3 + 2] * 0.3 * here);
+    // The side is what must be read first, so nothing on the ground has another colour; the school shows in the pattern of the ring.
+    stage.mark(MARK.halo, FORM.circle, x, y, own ? 36 : 33, 0, u.face, 1, own ? 0.62 : r, own ? 1 : g, own ? 0.6 : b, here, own ? 0.62 : 0.9, hue >> 1);
+    stage.light(x, y, 34, own ? 130 : 92, r * 0.14 * here, g * 0.14 * here, b * 0.14 * here);
     // ---- what has been done to it
     const top = y - 26 - high * LIFT;
-    if (u.shield > 0) { stage.puff(x, y - 18, 27, 0, 27, P.ring, 0.1, 0, 0.2, 0.36, 0.5, 0.8 * here); stage.mark(MARK.ring, FORM.circle, x, y, 30, 0, 0, 1, 0.3, 0.55, 0.85, here, 0, 0.55); }
-    if (u.firm > 0) { stage.puff(x, y - 18, 32, 0, 32, P.ring, 0.24, 0, 1, 0.86, 0.45, 0.95); }
     if (u.tough > 0) this.plates(x, y, hue, 5, 27, 10, 6.5, here);
     if (u.root > 0) stage.mark(MARK.ring, FORM.circle, x, y, 30, 0, 0, 1, 0.95, 0.8, 0.4, 1, 0, 0.9);
     if (u.slow > 0 && Math.random() < dt * 16) this.sparks.add(P.streak, x + rnd(-13, 13), y + rnd(-6, 8), 3, 0, 0, 18, 0.3, 1.6, 0, 5, 0, HUE.ally, 0.7, 0.7);
@@ -417,13 +415,13 @@ export class View {
   /** Colour: 0 done by the player, 1 to the player, 2 healed, 3 between others. Several in a row become one. */
   private say(id: number, x: number, y: number, value: number, tone: number): void {
     const q = this.number; if (tone === 3) return;
-    for (let i = 0; i < NUMBERS; i++) { const o = i * 8; if (q[o + 4] > 0 && q[o] === id && q[o + 5] === tone && q[o + 6] < 0.28) { q[o + 3] += value; q[o + 4] = 0.8; return; } }
-    const o = this.nextNumber * 8; this.nextNumber = (this.nextNumber + 1) % NUMBERS; q[o] = id; q[o + 1] = x + rnd(-10, 10); q[o + 2] = y - 50; q[o + 3] = value; q[o + 4] = 0.8; q[o + 5] = tone; q[o + 6] = 0;
+    for (let i = 0; i < NUMBERS; i++) { const o = i * 8; if (q[o + 4] > 0 && q[o] === id && q[o + 5] === tone && q[o + 6] < 0.34) { q[o + 3] += value; q[o + 4] = 0.8; return; } }
+    const o = this.nextNumber * 8; this.nextNumber = (this.nextNumber + 1) % NUMBERS; q[o] = id; q[o + 1] = x + (this.nextNumber & 1 ? 1 : -1) * rnd(16, 30); q[o + 2] = y - 50 + rnd(-8, 8); q[o + 3] = value; q[o + 4] = 0.8; q[o + 5] = tone; q[o + 6] = 0;
   }
   private count(dt: number): void {
     const q = this.number, v = this.stage.view, s = this.width / v[2];
     for (let i = 0; i < NUMBERS; i++) {
-      const o = i * 8; if (q[o + 4] <= 0) continue; q[o + 4] -= dt; q[o + 6] += dt; q[o + 2] -= dt * 30; if (q[o + 3] < 1) continue;
+      const o = i * 8; if (q[o + 4] <= 0) continue; q[o + 4] -= dt; q[o + 6] += dt; q[o + 2] -= dt * 30; q[o + 1] += (i & 1 ? -1 : 1) * dt * 22; if (q[o + 3] < 1) continue;
       const big = Math.min(1.7, 0.85 + q[o + 3] / 170), pop = 1 + 0.5 * Math.max(0, 1 - q[o + 6] * 9), size = 17 * this.scale * big * pop, a = Math.min(1, q[o + 4] * 4), tone = q[o + 5];
       this.digits(q[o + 3], (q[o + 1] - v[0]) * s, (q[o + 2] - v[1]) * s, size, tone === 0 ? 1 : tone === 1 ? 1 : 0.45, tone === 0 ? 0.88 : tone === 1 ? 0.3 : 1, tone === 0 ? 0.5 : tone === 1 ? 0.22 : 0.62, a, tone === 2);
     }

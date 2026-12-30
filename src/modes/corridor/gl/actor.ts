@@ -2,7 +2,7 @@ import { HERO_IDS, WHO, ROSTER } from '../sim/roster';
 import { POSE, type Unit } from '../sim/units';
 import { BLOW } from '../sim/world';
 import { Springs } from './motion';
-import { AT, BONE, BONES, FRAME, HOLDS, POSE_N, solve, times, unbind, type Holds, type Id } from './rig';
+import { AT, BONE, BONES, FRAME, HOLDS, LEG, POSE_N, solve, times, unbind, type Holds, type Id } from './rig';
 
 const TAU = Math.PI * 2;
 /** Px of the way that both feet take together, and how far in front of the hips a foot comes down. */
@@ -23,6 +23,8 @@ export function tread(q: number): void {
   const t = (q - 0.5) * 2; foot[0] = -REACH + 2 * REACH * ease(t); foot[1] = Math.sin(Math.PI * t) * 7.5; foot[2] = -0.55 * (1 - t) * (1 - t * 0.6) + 0.32 * t * t;
 }
 export { foot };
+/** Feet that stand stay where they are on the ground: whoever stops, turns or is thrown back takes steps to get under the body again. Px and radians of the error that calls for a step, seconds of a step, px of its height. */
+const STEP = { far: 3.2, turn: 0.42, time: 0.135, quick: 0.075, high: 4.8 } as const;
 
 /**
  * One hero who moves: takes from the match what the unit is doing and keeps a pose that runs after it with inertia. Legs and arms
@@ -36,15 +38,21 @@ export class Actor {
   readonly drift = new Float32Array(3);
   /** Way of both feet on the ground around its place: left east, south, right east, south; and how high each is. */
   readonly feet = new Float32Array(6);
-  id: Id = 'eos'; yaw = 0; private t = 0; private mirror = 1; private wasT = 0; private jolt = 0; private joltY = 0; private fresh = true; private fallen = 0; private was = Act.rest;
+  id: Id = 'eos'; yaw = 0; private t = 0; private mirror = 1; private wasT = 0; private jolt = 0; private joltX = 0; private joltY = 0; private joltT = 9; private joltA = 0; private fresh = true; private fallen = 0; private was = Act.rest;
+
+  /** Both feet in the world: where each stands, east and south, and which way it points; where it came from, where it goes, and how far a step has got (1: it stands). */
+  private readonly spot = new Float64Array(6); private readonly from = new Float64Array(6); private readonly to = new Float64Array(6); private readonly going = new Float64Array([1, 1]); private readonly pace = new Float64Array(2); private stands = false; private last = 1; private px = 0; private py = 0;
+  /** What is left of standing once the walk begins, for both feet: forward, left, up. */
+  private readonly rest = new Float64Array(6);
 
   /** Px of the ground for both steps of this figure: the long go with longer ones. */
   get cycle(): number { return CYCLE * FRAME[this.id].size * GROWN; }
-  wear(who: number): void { this.id = HERO_IDS[who]; this.off = unbind(this.id) as Float32Array<ArrayBuffer>; this.fresh = true; this.jolt = 0; this.mirror = 1; }
+  wear(who: number): void { this.id = HERO_IDS[who]; this.off = unbind(this.id) as Float32Array<ArrayBuffer>; this.fresh = true; this.jolt = 0; this.joltT = 9; this.mirror = 1; }
   /** Steps out as new: no way back from wherever it was. */
-  reset(): void { this.fresh = true; this.fallen = 0; this.jolt = 0; }
-  /** A blow from the direction `a`. */
-  struck(a: number, k: number): void { const d = a - this.yaw; this.jolt = Math.min(1, this.jolt + 0.7 + k * 0.6); this.joltY = Math.sin(d); }
+  reset(): void { this.fresh = true; this.fallen = 0; this.jolt = 0; this.joltT = 9; }
+  /** A blow that flies in the direction `a`: the back gives way with it at once and comes back slowly. A light one does not wipe out what is left of a heavy one. */
+  struck(a: number, k: number): void { const d = a - this.yaw, had = this.jolt * this.sway(), now = Math.min(1, 0.3 + k * 0.8); if (now < had) return; this.jolt = now; this.joltT = 0.02; this.joltX = Math.cos(d); this.joltY = Math.sin(d); this.joltA = a; }
+  private sway(): number { const t = this.joltT; return t < 0.05 ? ease(t / 0.05) : 1 - ease((t - 0.05) / 0.26); }
 
   private act(u: Unit): Act {
     if (!u.live) return Act.fall; if (u.air > 0) return Act.thrown; if (u.dash && u.push > 0) return Act.dash; if (u.slot >= 0) return Act.draw;
@@ -57,9 +65,9 @@ export class Actor {
   }
 
   /** `dt` is 0 while the match stands still or the hero is held by a blow. */
-  step(u: Unit, dt: number): void {
+  step(u: Unit, dt: number, x = u.x, y = u.y): void {
     // The blow lands in the very picture in which it counts: the arm is there before the hitstop holds it.
-    const now = this.act(u); if (now !== this.was) { this.was = now; if ((now === Act.hit || now === Act.loose) && !this.fresh && u.who !== WHO.lin && u.who !== WHO.mesh) { for (let i = 0; i < 3; i++) this.step(u, 1 / 60); return; } }
+    const now = this.act(u); if (now !== this.was) { this.was = now; if ((now === Act.hit || now === Act.loose) && !this.fresh && u.who !== WHO.lin && u.who !== WHO.mesh) { for (let i = 0; i < 3; i++) this.step(u, 1 / 60, x, y); return; } }
     const { goal: g, hands: o, springs: p, id } = this, hold = HOLDS[id], how = now, melee = u.shot <= 0, gun = u.who === WHO.lin || u.who === WHO.mesh; this.t += dt; const { t } = this;
     if (u.pose === POSE.strike && u.swing > 0 && u.poseT < this.wasT) { if (u.who === WHO.null || u.who === WHO.lurker) this.mirror = -this.mirror; } this.wasT = u.poseT; if (how === Act.rest && u.who !== WHO.null && u.who !== WHO.lurker) this.mirror = 1;
     const v = Math.sqrt(u.gx * u.gx + u.gy * u.gy), go = u.push > 0 ? 0 : Math.min(1, v / 40), full = Math.min(1.15, v / 130), c = Math.cos(this.yaw), s = Math.sin(this.yaw);
@@ -81,7 +89,6 @@ export class Actor {
     // The barrel lies across the chest: the chest turns away until the barrel points where the shot goes.
     if (id === 'lin' && how >= Act.wind && how <= Act.loose) { twist = -0.4; if (how === Act.loose) lean = -0.1 * (1 - u.poseT / 0.34); else if (how === Act.hit) lean = -0.08; }
     if (u.stun > 0 && how !== Act.fall) { nod += 0.42; lean += 0.14; tilt += 0.1 * Math.sin(t * 5); low += 1.4; }
-    this.jolt = Math.max(0, this.jolt - dt * 4.6); if (this.jolt > 0) { const j = this.jolt * this.jolt; nod -= 0.55 * j; lean -= 0.34 * j; twist += 0.6 * j * this.joltY; tilt -= 0.2 * j * this.joltY; }
     if (how === Act.fall) this.fallen += dt; else this.fallen = 0;
 
     // ---- legs: the ground carries them, so they take their time from the way and not from a clock
@@ -97,16 +104,50 @@ export class Actor {
     for (let i = 0; i < 6; i++) { g[AT.handR + i] = o[i]; g[AT.handL + i] = o[6 + i]; }
 
     // ---- everything after its goal. Planted feet follow at once, the rest has weight.
-    const turn = u.face - (this.fresh ? u.face : p.y[EXTRA.yaw]), near = u.face - Math.round(turn / TAU) * TAU, quick = how === Act.wind || how === Act.hit || how === Act.draw ? 15 : 7.5, fast = how === Act.hit || how === Act.dash ? 16 : 9;
+    const turn = u.face - (this.fresh ? u.face : p.y[EXTRA.yaw]), near = u.face - Math.round(turn / TAU) * TAU, quick = how === Act.wind || how === Act.hit || how === Act.draw ? 12 : k > 0.5 ? 7.5 : 4.2, fast = how === Act.hit || how === Act.dash ? 16 : 9;
     if (this.fresh) { this.fresh = false; for (let i = 0; i < POSE_N; i++) p.rest(i, g[i]); p.rest(EXTRA.yaw, u.face); p.rest(EXTRA.go, go); p.rest(EXTRA.east, 0); p.rest(EXTRA.south, 0); p.rest(EXTRA.up, 0); }
     else if (dt > 0) {
-      p.to(EXTRA.yaw, near, dt, quick, 0.95, 0.3); for (let i = 0; i < POSE_N; i++) { if (i >= AT.left && i < AT.handR) p.to(i, g[i], dt, k > 0.5 ? 26 : fast, 0.95, k > 0.5 ? 1.9 : 0); else if (i >= AT.handR && i < AT.nod) p.to(i, g[i], dt, fa, za, 0); else if (i === AT.own) p.to(i, g[i], dt, 6, 0.75, 0); else p.to(i, g[i], dt, i < 3 ? fast : fa * 0.9, 0.8, 0); }
-      const x = u.push > 0 ? u.vx : u.gx, y = u.push > 0 ? u.vy : u.gy, m = Math.min(1, 150 / (Math.sqrt(x * x + y * y) + 1)); p.to(EXTRA.east, -x * 0.07 * m, dt, 2.6, 0.4, -0.3); p.to(EXTRA.south, -y * 0.07 * m, dt, 2.6, 0.4, -0.3); p.to(EXTRA.up, Math.min(1.4, v / 130) * 2.4, dt, 3, 0.5, 0);
+      p.to(EXTRA.yaw, near, dt, quick, 0.95, k > 0.5 ? 0.3 : 0); for (let i = 0; i < POSE_N; i++) { if (i >= AT.left && i < AT.handR) p.to(i, g[i], dt, k > 0.5 ? 26 : fast, 0.95, k > 0.5 ? 1.9 : 0); else if (i >= AT.handR && i < AT.nod) p.to(i, g[i], dt, fa, za, 0); else if (i === AT.own) p.to(i, g[i], dt, 6, 0.75, 0); else p.to(i, g[i], dt, i < 3 ? fast : fa * 0.9, 0.8, 0); }
+      const vx = u.push > 0 ? u.vx : u.gx, vy = u.push > 0 ? u.vy : u.gy, m = Math.min(1, 150 / (Math.sqrt(vx * vx + vy * vy) + 1)); p.to(EXTRA.east, -vx * 0.07 * m, dt, 2.6, 0.4, -0.3); p.to(EXTRA.south, -vy * 0.07 * m, dt, 2.6, 0.4, -0.3); p.to(EXTRA.up, Math.min(1.4, v / 130) * 2.4, dt, 3, 0.5, 0);
     }
     for (let i = 0; i < POSE_N; i++) this.pose[i] = p.y[i]; this.yaw = p.y[EXTRA.yaw]; this.drift[0] = p.y[EXTRA.east]; this.drift[1] = p.y[EXTRA.south]; this.drift[2] = p.y[EXTRA.up];
-    // Whoever turns on the spot moves the feet too, and the back is there before the hips.
-    const lag = Math.max(-0.7, Math.min(0.7, near - this.yaw)); this.pose[AT.twist] -= lag * 0.6; if (k < 0.3) { const a = Math.min(1, Math.abs(lag) * 2.4); this.pose[AT.left + 2] += a * 2.6; this.pose[AT.right + 2] += a * 1.2; }
+    // The eyes are first, then the back, then the hips; the feet follow one after the other.
+    const lag = Math.max(-1.5, Math.min(1.5, near - this.yaw)), { pose: o_ } = this; o_[AT.twist] -= Math.max(-0.75, Math.min(0.75, lag * 0.7)); o_[AT.look] = -Math.max(-0.5, Math.min(0.5, lag * 0.5));
+    this.joltT += dt; const j = this.jolt * this.sway(); if (j > 0) { o_[AT.lean] += 0.44 * j * this.joltX; o_[AT.nod] += 0.36 * j * this.joltX; o_[AT.tilt] += 0.36 * j * this.joltY; o_[AT.twist] += 0.4 * j * this.joltY; o_[0] += 3.4 * j * this.joltX; o_[1] -= 3 * j * this.joltY; o_[2] -= 1.8 * j; }
+    this.plant(how, go > 0.3 || how === Act.dash || how === Act.thrown || how === Act.fall, lag, dt, x, y, j);
   }
+
+  /** Legs of somebody who does not walk. Everything is kept in the world and only then turned into the space of the figure. */
+  private plant(how: Act, moves: boolean, lag: number, dt: number, x: number, y: number, j: number): void {
+    const { pose, spot, from, to, going, pace, rest, springs: p } = this, scale = FRAME[this.id].size * GROWN, apart = FRAME[this.id].apart, c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    if (moves) {
+      if (this.stands) { this.stands = false; for (let i = 0; i < 2; i++) { const at = i ? AT.right : AT.left; for (let q = 0; q < 3; q++) rest[i * 3 + q] = this.kept[i * 3 + q] - pose[at + q]; } }
+      const less = Math.exp(-dt * 16); for (let i = 0; i < 2; i++) { const at = i ? AT.right : AT.left; pose[AT.heel + i] = 0; for (let q = 0; q < 3; q++) { rest[i * 3 + q] *= less; pose[at + q] += rest[i * 3 + q]; } this.keep(i); } this.px = x; this.py = y; return;
+    }
+    const wasX = this.px, wasY = this.py; this.px = x; this.py = y; const gone = (x - wasX) ** 2 + (y - wasY) ** 2 > 3600;
+    if (!this.stands || gone) {
+      this.stands = true; for (let i = 0; i < 2; i++) { const side = i ? -1 : 1, fx = this.kept[i * 3] * scale, fy = (this.kept[i * 3 + 1] + side * apart) * scale, o = i * 3; spot[o] = wasX + c * fx + s * fy; spot[o + 1] = wasY + s * fx - c * fy; if (gone) { spot[o] += x - wasX; spot[o + 1] += y - wasY; } spot[o + 2] = this.yaw; going[i] = 1; if (this.kept[o + 2] > 1.2) this.lift(i, how, 0.3); }
+    }
+    // Where both should stand, seen from where the body will soon look; a heavy blow asks for half a step back.
+    const ahead = this.yaw + Math.max(-1.2, Math.min(1.2, lag)), ca = Math.cos(ahead), sa = Math.sin(ahead), back = this.jolt > 0.55 && j > 0.25 ? 7.5 : 0, bx = Math.cos(this.joltA) * back, by = Math.sin(this.joltA) * back; let worst = -1, most = 1;
+    for (let i = 0; i < 2; i++) {
+      const at = i ? AT.right : AT.left, o = i * 3, side = i ? -1 : 1, gx = this.goal[at] * scale, gy = (this.goal[at + 1] + side * apart) * scale; to[o] = x + ca * gx + sa * gy + bx; to[o + 1] = y + sa * gx - ca * gy + by; to[o + 2] = ahead;
+      if (going[i] >= 1) { const bad = Math.max(Math.hypot(to[o] - spot[o], to[o + 1] - spot[o + 1]) / STEP.far, Math.abs(to[o + 2] - spot[o + 2]) / STEP.turn) + (i === this.last ? 0 : 0.15); if (bad > most) { most = bad; worst = i; } }
+    }
+    if (worst >= 0 && dt > 0 && going[1 - worst] > 0.62) this.lift(worst, how, 0);
+    for (let i = 0; i < 2; i++) {
+      const at = i ? AT.right : AT.left, o = i * 3, side = i ? -1 : 1; let high = 0, e = 1;
+      if (going[i] < 1) { going[i] = Math.min(1, going[i] + dt * pace[i]); const g = going[i]; e = ease(g); for (let q = 0; q < 3; q++) spot[o + q] = from[o + q] + (to[o + q] - from[o + q]) * e; high = Math.sin(Math.PI * g) * STEP.high; }
+      const ex = (spot[o] - x) / scale, ey = (spot[o + 1] - y) / scale; pose[at] = ex * c + ey * s; pose[at + 1] = ex * s - ey * c - side * apart; pose[at + 2] = high; pose[at + 3] = high > 0 ? 0.3 * Math.cos(Math.PI * going[i]) * -1 : this.goal[at + 3]; pose[AT.heel + i] = Math.max(-1.1, Math.min(1.1, this.yaw - spot[o + 2])); this.keep(i);
+      // The springs of the legs are where the feet are, so that the walk goes on from here.
+      for (let q = 0; q < 4; q++) p.rest(at + q, pose[at + q]);
+    }
+    // A leg has its length: the hips come down until both feet can be reached.
+    const { low } = FRAME[this.id]; for (let i = 0; i < 2; i++) { const at = i ? AT.right : AT.left, side = i ? -1 : 1, dx = pose[at] - pose[0], dy = pose[at + 1] + side * apart - pose[1] - side * (4.6 + apart * 0.4); pose[2] = Math.min(pose[2], pose[at + 2] + 4 + low + Math.sqrt(Math.max(60, (LEG * 1.985) ** 2 - dx * dx - dy * dy))); }
+  }
+  private readonly kept = new Float64Array(6);
+  private keep(i: number): void { const at = i ? AT.right : AT.left; for (let q = 0; q < 3; q++) this.kept[i * 3 + q] = this.pose[at + q]; }
+  private lift(i: number, how: Act, begun: number): void { const o = i * 3; for (let q = 0; q < 3; q++) this.from[o + q] = this.spot[o + q]; this.going[i] = begun; this.pace[i] = 1 / (how === Act.hit || how === Act.past || how === Act.loose || this.joltT < 0.12 ? STEP.quick : STEP.time); this.last = i; }
 
   /** Bones and skin for a picture. Leaning is px aside for each px of height; `tall` and `long` stretch upwards and along the blow. */
   bend(lx: number, ly: number, tall: number, long: number, high: number): void {
@@ -114,6 +155,6 @@ export class Actor {
     // Forward and left of the figure, up; the world counts south downwards.
     r[0] = c * k * long * wide; r[1] = s * k * wide; r[2] = lx * up; r[3] = 0; r[4] = s * k * long * wide; r[5] = -c * k * wide; r[6] = ly * up; r[7] = 0; r[8] = 0; r[9] = 0; r[10] = up; r[11] = high;
     for (let i = 0; i < BONES; i++) { times(q, i * 12, r, 0, b, i * 12); times(skin, i * 12, q, i * 12, off, i * 12); }
-    for (let i = 0; i < 2; i++) { const o = (BONE.foot + i) * 12; this.feet[i * 2] = q[o + 3] + r[0] * 1.6; this.feet[i * 2 + 1] = q[o + 7] + r[4] * 1.6; this.feet[4 + i] = Math.max(0, q[o + 11] - 4); }
+    for (let i = 0; i < 2; i++) { const o = (BONE.foot + i) * 12; this.feet[i * 2] = q[o + 3] + q[o] * 1.6; this.feet[i * 2 + 1] = q[o + 7] + q[o + 4] * 1.6; this.feet[4 + i] = Math.max(0, q[o + 11] - 4); }
   }
 }

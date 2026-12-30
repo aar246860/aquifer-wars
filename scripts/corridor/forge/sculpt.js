@@ -36,8 +36,10 @@ export function bar(g, material, a, b, r, r2 = r, n = few(Math.max(r, r2), 6, 14
   const from = V(...a), to = V(...b), d = to.clone().sub(from), m = add(g, new THREE.CylinderGeometry(r2, r, d.length(), n), material);
   m.position.copy(from.add(to).multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); return m;
 }
-export const pipe = (g, material, points, r, n = Math.min(40, points.length * 4), closed = false) => add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => V(...p)), closed, 'centripetal'), n, r, r < 0.8 ? 5 : 8, closed), material);
-export const torus = (g, material, at, r, t, turn, arc = TAU) => add(g, new THREE.TorusGeometry(r, t, t < 0.8 ? 5 : 8, Math.max(8, Math.round((few(r, 12, 30) * arc) / TAU)), arc), material, at, turn);
+/** Trim of these materials is made thinner than it is written: from far away the large forms count, not their edges. */
+export const thin = new Map(), slim = (material, r) => (r < 1 ? r * (thin.get(material) ?? 1) : r);
+export const pipe = (g, material, points, r0, n = Math.min(40, points.length * 4), closed = false, r = slim(material, r0)) => add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => V(...p)), closed, 'centripetal'), n, r, r < 0.8 ? 5 : 8, closed), material);
+export const torus = (g, material, at, r, t0, turn, arc = TAU, t = slim(material, t0)) => add(g, new THREE.TorusGeometry(r, t, t < 0.8 ? 5 : 8, Math.max(8, Math.round((few(r, 12, 30) * arc) / TAU)), arc), material, at, turn);
 export const bolts = (g, spots, r = 0.6, h = 0.6, material = 'chrome') => { for (const p of spots) turned(g, material, p, [[0, 0], [r, 0], [r * 0.7, h], [0, h]], 6); };
 /** Side view [x, z] with a thickness along y. */
 export function slab(g, material, outline, width, bevel = 0.5, y = 0) {

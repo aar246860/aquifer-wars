@@ -10,9 +10,9 @@ export const BONES = 24;
 /** Both parts of a leg are this long. */
 export const LEG = 12;
 
-/** Numbers of a pose: hips; bending forward, turning and leaning of the back; left and right foot (place, pitch); right hand and where its weapon points; left hand and where its weapon points; nod; one number of the hero's own. */
-export const AT = { hip: 0, lean: 3, twist: 4, tilt: 5, left: 6, right: 10, handR: 14, toR: 17, handL: 20, toL: 23, nod: 26, own: 27 } as const;
-export const POSE_N = 28;
+/** Numbers of a pose: hips; bending forward, turning and leaning of the back; left and right foot (place, pitch); right hand and where its weapon points; left hand and where its weapon points; nod; one number of the hero's own; the head turned aside; left and right foot turned aside. */
+export const AT = { hip: 0, lean: 3, twist: 4, tilt: 5, left: 6, right: 10, handR: 14, toR: 17, handL: 20, toL: 23, nod: 26, own: 27, look: 28, heel: 29 } as const;
+export const POSE_N = 31;
 
 export interface Frame { wide: number; upper: number; lower: number; apart: number; neck: readonly [number, number, number]; hunch: number; nod: number; low: number; size: number; /** The left hand holds the weapon of the right one, so far along it. */ grip: number }
 const f = (o: Partial<Frame>): Frame => ({ wide: 9, upper: 9.5, lower: 9.5, apart: 0, neck: [1.8, 0, 19], hunch: 0, nod: 0, low: 0, size: 1, grip: 0, ...o });
@@ -106,10 +106,10 @@ export function solve(id: Id, p: Float32Array | readonly number[], t: number, m:
   for (let i = 0; i < 2; i++) {
     const side = i ? -1 : 1, q = i ? AT.right : AT.left, pitch = p[q + 3], up = Math.max(0, -pitch), ax = p[q] - up * 1.5, ay = p[q + 1] + side * s.apart, az = p[q + 2] + 4 + up * 4, x = hx, y = hy + side * (4.6 + s.apart * 0.4);
     bend(x, y, hz, ax, ay, az, LEG, LEG, 1, side * 0.25, 0.1); const kx = bent[0], ky = bent[1], kz = bent[2], ex = bent[3], ey = bent[4], ez = bent[5];
-    along(m, at(B.thigh + i), x, y, hz, kx, ky, kz, 1, 0, 0); along(m, at(B.shin + i), kx, ky, kz, ex, ey, ez, 1, 0, 0); turned(m, at(B.foot + i), 0, -pitch, side * 0.16, ex, ey, ez);
+    along(m, at(B.thigh + i), x, y, hz, kx, ky, kz, 1, 0, 0); along(m, at(B.shin + i), kx, ky, kz, ex, ey, ez, 1, 0, 0); turned(m, at(B.foot + i), 0, -pitch, side * 0.16 + p[AT.heel + i], ex, ey, ez);
   }
   turned(m, at(B.hips), p[AT.tilt] * 0.4, p[AT.lean] * 0.3, p[AT.twist] * 0.35, hx, hy, hz); turned(m, at(B.torso), p[AT.tilt], lean, p[AT.twist], hx, hy, hz);
-  turned(local, 0, -p[AT.tilt] * 0.6, -lean * 0.8 + s.nod + p[AT.nod], -p[AT.twist] * 0.7, s.neck[0], s.neck[1], s.neck[2]); times(m, at(B.head), m, at(B.torso), local, 0);
+  turned(local, 0, -p[AT.tilt] * 0.6, -lean * 0.8 + s.nod + p[AT.nod], -p[AT.twist] * 0.7 + p[AT.look], s.neck[0], s.neck[1], s.neck[2]); times(m, at(B.head), m, at(B.torso), local, 0);
   const rx = p[AT.handR], ry = p[AT.handR + 1], rz = p[AT.handR + 2]; let wx = p[AT.toR], wy = p[AT.toR + 1], wz = p[AT.toR + 2]; const wl = Math.sqrt(wx * wx + wy * wy + wz * wz) || 1; wx /= wl; wy /= wl; wz /= wl;
   const lx = s.grip && !rest ? rx + wx * s.grip : p[AT.handL], ly = s.grip && !rest ? ry + wy * s.grip : p[AT.handL + 1], lz = s.grip && !rest ? rz + wz * s.grip : p[AT.handL + 2];
   for (let i = 0; i < 2; i++) {
@@ -136,7 +136,7 @@ export function solve(id: Id, p: Float32Array | readonly number[], t: number, m:
 const spare = new Float32Array(24);
 
 /** Standing with arms and legs away from the body, so that nothing shades what it will not touch. */
-export const REST = (id: Id): number[] => { const w = FRAME[id].wide; return [0, 0, 26.5, -FRAME[id].hunch * 0.4, 0, 0, 0, 6.4, 0, 0, 0, -6.4, 0, 0, 2, -(w + 13), 5, 0, 0, 1, 2, w + 13, 5, 0, 0, 1, 0, 0]; };
+export const REST = (id: Id): number[] => { const w = FRAME[id].wide; return [0, 0, 26.5, -FRAME[id].hunch * 0.4, 0, 0, 0, 6.4, 0, 0, 0, -6.4, 0, 0, 2, -(w + 13), 5, 0, 0, 1, 2, w + 13, 5, 0, 0, 1, 0, 0, 0, 0, 0]; };
 
 /** Inverse of a matrix that only turns and moves. */
 function back(o: Float32Array, i: number, m: Float32Array): void { const [a, b, c, x, d, e, g, y, k, l, n, z] = m.subarray(i, i + 12); put(o, i, a, d, k, -(a * x + d * y + k * z), b, e, l, -(b * x + e * y + l * z), c, g, n, -(c * x + g * y + n * z)); }

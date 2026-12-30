@@ -1,8 +1,8 @@
 // Five of the ten figures. Units are px of the world: +x forward, +y left, +z up; a head sits on its neck at z = 0.
-import { F, S, THREE, TAU, ball, bar, bolts, box, disc, dome, dye, lit, mat, oval, pipe, plate, sculpt, sheet, slab, torus, turned } from '/forge/sculpt.js';
+import { F, S, THREE, TAU, ball, bar, bolts, box, disc, dome, dye, lit, mat, oval, pipe, plate, sculpt, sheet, slab, thin, torus, turned } from '/forge/sculpt.js';
 import { armour, boot, cape, cloth, collar, crystal, eye, fist, guard, hull, pair, skirt, sleeve, spot } from '/forge/wear.js';
 
-const NAVY = armour('#33456F', 0.42), DEEP = cloth('#25304E'), GOLD = armour('#C08A2C', 0.95), STEEL = armour('#5B656E', 0.7), IRON = armour('#383F46', 0.62);
+const NAVY = armour('#33456F', 0.42), DEEP = cloth('#25304E'), GOLD = armour('#C08A2C', 0.95), STEEL = armour('#5B656E', 0.7), IRON = armour('#383F46', 0.62); thin.set(GOLD, 0.58);
 
 // ---- Zhou: hard hat, beard, ocular with four lights, furnace in the chest, the head of a pump jack as a maul -----------------------
 const SKIN = dye('#B8704F', { wear: '#FFFFFF' }), BEARD = dye('#4A2C1C', { wear: '#FFFFFF' }), ORANGE = armour('#E0701E', 0.25, { grime: 0.8 });
@@ -172,17 +172,17 @@ export const nul = {
 };
 
 // ---- Mist: hood and scarf in violet, goggles cut like a stone, crystals that hang in the air around the shoulders ------------------------
-const PLUM = cloth('#5D4A78'), DUSK = cloth('#3A3050'), SLATE = armour('#737884', 0.5), VIOLET = lit('#A64DFF', 1.7), LILAC = lit('#C98BFF', 1.5);
+const PLUM = cloth('#5D4A78'), DUSK = cloth('#3A3050'), SLATE = armour('#737884', 0.5), VIOLET = lit('#A64DFF', 1.7), LILAC = lit('#C98BFF', 1.5), HAZE = cloth('#9A86BE');
 export const mist = {
   thigh(g, side, l) { sleeve(g, DUSK, 3.7, 3.1, l); bar(g, SLATE, [0, 0, 6], [0, 0, 7.6], 3.9, 3.9, 9); if (side < 0) box(g, dye('#4A3A30', { wear: '#FFFFFF' }), [0, 3.6, 3], [4.6, 2.4, 5], 0.7); },
   shin(g, side, l) { sleeve(g, DUSK, 3, 2.7, l); guard(g, SLATE, { r: 3.8, r2: 3.6, z: [1, 9], w: 1.2 }); for (const z of [5, 9]) torus(g, dye('#2A2436', { wear: '#FFFFFF' }), [0, 0, z], 3.1, 0.6); },
   foot: boot(dye('#3A3348', { wear: '#FFFFFF' }), SLATE, { l: 10, w: 6, h: 5.4 }),
-  hips(g) { sculpt(g, DUSK, S.block(-4.6, 3, [4.2, 5.4], [5, 6.2], { r: 1.6 }), { lo: [-7, -9, -7], hi: [7, 9, 6], cell: 1.4, chisel: 2.4 }); skirt(g, PLUM, { top: 3.4, bottom: -18.5, r: [6.2, 7.2], R: [11.4, 12.4], gap: 0.7, folds: 8, rag: 3.4, back: 2.4 }); turned(g, dye('#4A3A30', { wear: '#FFFFFF' }), [0, 0, 1], [[0, 0], [6.6, 0], [7, 1.2], [6.6, 2.4], [0, 2.4]], 12).scale.set(0.94, 1.1, 1); box(g, SLATE, [6.6, 0, 0.8], [1.6, 3.4, 3], 0.4); pair((y) => { for (const x of [3.4, -0.6]) turned(g, VIOLET, [x, y * 7.7, -3.4], [[0, 0], [0.9, 0], [0.9, 3], [0, 3]], 7); }); },
+  hips(g) { sculpt(g, DUSK, S.block(-4.6, 3, [4.2, 5.4], [5, 6.2], { r: 1.6 }), { lo: [-7, -9, -7], hi: [7, 9, 6], cell: 1.4, chisel: 2.4 }); skirt(g, PLUM, { top: 3.4, bottom: -18.5, r: [6.2, 7.2], R: [11.4, 12.4], gap: 0.7, folds: 8, rag: 3.4, back: 2.4 }); turned(g, SLATE, [0, 0, 0.4], [[0, 0], [6.8, 0], [7.4, 1.6], [6.8, 3.4], [0, 3.4]], 12).scale.set(0.94, 1.1, 1); box(g, SLATE, [6.6, 0, 0.8], [1.6, 3.4, 3], 0.4); pair((y) => { for (const x of [3.4, -0.6]) turned(g, VIOLET, [x, y * 7.7, -3.4], [[0, 0], [0.9, 0], [0.9, 3], [0, 3]], 7); }); },
   torso(g) {
     sculpt(g, PLUM, S.melt(1.2, S.block(-1, 9, [5, 6.2], [5.8, 7.6], { r: 1.8 }), S.block(8, 16.8, [6, 8.2], [4.6, 6.4], { r: 2 })), { lo: [-9, -11, -4], hi: [9, 11, 20], cell: 1.35, chisel: 2.8, fine: F.folds(0.2, 0.9, 0.5, 0.34) }); pipe(g, dye('#4A3A30', { wear: '#FFFFFF' }), [[4.4, 6.4, 15.6], [7, 1, 8], [5.6, -5.6, 1.4]], 0.95, 14); box(g, SLATE, [7, 0.8, 6.4], [1.4, 2.6, 2.6], 0.4);
     // Scarf in heavy turns, one end over the back.
     sculpt(g, PLUM, S.melt(0.5, S.turn(S.ring([0.8, 0, 16.4], 6.4, 2.7, 0.9), [0.08, 0.16, 0], [0.8, 0, 16.4]), S.turn(S.ring([1.2, 0, 19.6], 5.2, 2.2, 0.9), [-0.12, 0.2, 0], [1.2, 0, 19.6]), S.rod([5, 2, 15.4], [7, 3, 7.4], 2.5, 1.7)), { lo: [-10, -11, 4], hi: [12, 11, 25], cell: 1.25, chisel: 2.4, fine: F.folds(0.3, 0.6, 1.3, 0.4, 0.8) });
-    sheet(g, PLUM, (u, v) => [-6 - 5 * v * v - Math.sin(u * 7) * 0.8 * v, 2 + (u - 0.5) * (6 + 2 * v), 17 - (22 - 3 * Math.abs(Math.sin(u * 9))) * v], 12, 8, (x, y, z) => [1, 0, Math.max(0, (17 - z) / 22) ** 1.3]);
+    sheet(g, PLUM, (u, v) => [-6 - 5 * v * v - Math.sin(u * 7) * 0.8 * v, 2 + (u - 0.5) * (6 + 2 * v), 17 - (12 - 3 * Math.abs(Math.sin(u * 9))) * v], 12, 8, (x, y, z) => [1, 0, Math.max(0, (17 - z) / 12) ** 1.3]);
   },
   head(g) {
     sculpt(g, dye('#4A3A42', { wear: '#FFFFFF' }), S.egg([0.4, 0, 6], [5, 4.6, 6.2]), { lo: [-6, -6, -2], hi: [7, 6, 14], cell: 1.2, chisel: 1.6 });
@@ -196,7 +196,7 @@ export const mist = {
     sculpt(g, side < 0 ? SLATE : PLUM, S.cut(S.egg([0, side * 1.2, -2], [6, 5.2, 5.2]), S.under([0, 0, -3.8], [0, 0, 1])), { lo: [-8, -8, -6], hi: [8, 8, 5], cell: 1.25, chisel: 2.8 });
     if (side < 0) { for (const [x, y, z, a, b, c, r, h] of [[0, -2, 1, -0.1, -0.35, 1, 2, 11], [2.6, -3, 0.6, 0.45, -0.6, 1, 1.5, 7], [-2.8, -2.6, 0.6, -0.5, -0.5, 1, 1.6, 8], [0.6, -4.8, -1, 0.1, -1.2, 0.8, 1.3, 6]]) crystal(g, VIOLET, [x, y, z], [a, b, c], r, h); torus(g, SLATE, [0, -1.2, -3.6], 5.4, 0.8); } else { box(g, SLATE, [0, 3, 1], [4.6, 2, 1.6], 0.4); }
   },
-  arm(g, side, l) { sleeve(g, PLUM, 3.3, 3, l); },
+  arm(g, side, l) { sleeve(g, HAZE, 3.5, 3.1, l); },
   fore(g, side, l) { sleeve(g, DUSK, 2.8, 2.4, l); guard(g, SLATE, { r: 3.6, r2: 3.2, z: [0.6, 7], w: 1.7 }); eye(g, SLATE, VIOLET, [3.6, 0, 3.8], 1); fist(g, dye('#2A2436', { wear: '#FFFFFF' }), l, 2.1); },
   // Whatever it throws gathers over the open hands.
   weapons: [1, 2].map(() => (g) => { ball(g, LILAC, [0, 0, 5.4], 1.5); torus(g, VIOLET, [0, 0, 5.4], 2.7, 0.35); }),
