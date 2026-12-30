@@ -25,7 +25,7 @@ export function fire(w: World, h: Unit, slot: number): void {
   f.damage = k.damage * h.power;
   switch (id) {
     // ---- Eos: what is proven does not move
-    case WHO.eos * 4: f.stop = 0.04; w.shoot(x, y, a, k.speed, k.range, k.size, more ? 9 : 1, more ? 0.9 : 0.65); break;
+    case WHO.eos * 4: f.stop = 0.05; w.shoot(x, y, a, k.speed, k.range, k.size, more ? 9 : 1, more ? 0.9 : 0.65); break;
     case WHO.eos * 4 + 1: {
       f.slow = 0.45; f.slowT = 0.8; if (more) f.root = 0.7;
       const z = w.place(FORM.bar, h.ax, h.ay, k.size, k.delay, more ? 4 : 3); z.r2 = 10; z.turn = a + Math.PI / 2; z.trait = TRAIT.wall; break;
@@ -47,20 +47,20 @@ export function fire(w: World, h: Unit, slot: number): void {
       f.clear(h, id); f.slow = 0.35; f.slowT = 0.3; w.place(FORM.circle, h.x, h.y, r, k.delay + 0.02, 2.4, 0.2); break;
     }
     // ---- Null: the shortest way
-    case WHO.null * 4: { f.stop = 0.03; leap(w, h, a, Math.min(k.range, Math.max(60, len(h.ax - h.x, h.ay - h.y))), 0.16); const z = w.place(FORM.circle, h.x, h.y, k.size + 14, 0, 0.17); z.tied = true; h.e = 3; break; }
+    case WHO.null * 4: { f.stop = 0.05; leap(w, h, a, Math.min(k.range, Math.max(60, len(h.ax - h.x, h.ay - h.y))), 0.16); const z = w.place(FORM.circle, h.x, h.y, k.size + 14, 0, 0.17); z.tied = true; h.e = 3; break; }
     case WHO.null * 4 + 1:
       if (h.c > 0) {
         if (more) { f.stop = 0.04; w.place(FORM.circle, h.x, h.y, k.size, 0); w.place(FORM.circle, h.a, h.b, k.size, 0.05); }
         h.x = h.px = h.a; h.y = h.py = h.b; h.push = 0; h.dash = false; h.c = 0; w.heal(h, h.d * 0.42 + 20 * h.power, h); w.news.add(18, h.x, h.y, h.id);
       } else { h.a = h.x; h.b = h.y; h.c = 4; h.d = 0; h.haste = 1.6; h.hasteBy = 0.28; }
       break;
-    case WHO.null * 4 + 2: { f.mute = 1.2; f.stop = 0.04; if (more) { f.slow = 0.4; f.slowT = 1.5; } const z = w.place(FORM.cone, h.x, h.y, k.range, k.delay); z.r2 = k.size; z.turn = a; break; }
+    case WHO.null * 4 + 2: { f.mute = 1.2; f.stop = 0.05; if (more) { f.slow = 0.4; f.slowT = 1.5; } const z = w.place(FORM.cone, h.x, h.y, k.range, k.delay); z.r2 = k.size; z.turn = a; break; }
     case WHO.null * 4 + 3: {
       const n = more ? 9 : 7; h.away = 0.25 + n * 0.16; h.x = h.px = h.ax; h.y = h.py = h.ay; h.push = 0;
       for (let i = 0; i < n; i++) w.later(0.25 + i * 0.16, h, LATER.rush, h.ax, h.ay, i); break;
     }
     // ---- The Gray Mist: never one number
-    case WHO.mist * 4: { const n = more ? 5 : 3; for (let i = 0; i < n; i++) w.shoot(x, y, a + (i - (n - 1) / 2) * 0.15, k.speed, k.range, 9, 1, 0.7); break; }
+    case WHO.mist * 4: { const n = more ? 5 : 3; f.stop = 0.05; for (let i = 0; i < n; i++) w.shoot(x, y, a + (i - (n - 1) / 2) * 0.15, k.speed, k.range, 9, 1, 0.7); break; }
     case WHO.mist * 4 + 1: { f.damage = 0; f.slow = 0.28; f.slowT = 0.35; if (more) f.heal = 5 * h.power; const z = w.place(FORM.circle, h.ax, h.ay, k.size, k.delay, 3.6, 0.2); z.trait = TRAIT.fog; break; }
     case WHO.mist * 4 + 2: f.stop = 0.05; if (more) f.air = 0.65; else f.push = 96; w.place(FORM.circle, h.ax, h.ay, k.size, k.delay); break;
     case WHO.mist * 4 + 3:
@@ -74,10 +74,10 @@ export function fire(w: World, h: Unit, slot: number): void {
       leap(w, h, a, k.range, 0.2); h.e = 3.2; break;
     case WHO.lin * 4 + 3: f.stop = 0.07; f.slow = 0.25; f.slowT = 1; w.shoot(x, y, a, k.speed, k.range, k.size, 30, 0.94); w.later(1.15, h, LATER.lag, x, y, a); break;
     // ---- Shen Zhiwei: puts the water back
-    case WHO.shen * 4: { f.heal = 32 * h.power; f.stop = 0.03; const s = w.shoot(x, y, a, k.speed, k.range, k.size, 9, 0.8); if (s && more) s.turn = true; break; }
+    case WHO.shen * 4: { f.heal = 32 * h.power; f.stop = 0.05; const s = w.shoot(x, y, a, k.speed, k.range, k.size, 9, 0.8); if (s && more) s.turn = true; break; }
     case WHO.shen * 4 + 1: f.damage = 0; f.heal = k.damage * h.power; if (more) { f.haste = 0.22; f.hasteT = 0.6; } w.place(FORM.circle, h.ax, h.ay, k.size, k.delay, 4, 0.5); break;
     case WHO.shen * 4 + 2: {
-      f.root = 1.05; f.stop = 0.04; const z = w.place(FORM.ring, h.ax, h.ay, k.size, k.delay); z.r2 = more ? 0 : 54;
+      f.root = 1.05; f.stop = 0.05; const z = w.place(FORM.ring, h.ax, h.ay, k.size, k.delay); z.r2 = more ? 0 : 54;
       if (!more) { f.clear(h, id); f.damage = k.damage * h.power * 0.5; f.slow = 0.4; f.slowT = 1.3; w.place(FORM.circle, h.ax, h.ay, 48, k.delay); }
       break;
     }
@@ -89,7 +89,7 @@ export function fire(w: World, h: Unit, slot: number): void {
     case WHO.mesh * 4 + 2: { f.push = 112; f.stop = 0.05; if (more) { f.slow = 0.45; f.slowT = 1.6; } const z = w.place(FORM.cone, h.x, h.y, k.range, k.delay); z.r2 = k.size; z.turn = a; leap(w, h, a + Math.PI, 96, 0.2); h.face = a; break; }
     case WHO.mesh * 4 + 3: {
       // Nine cells: the dark ones first, then the light ones.
-      const c = Math.cos(a), s = Math.sin(a), side = (k.size * 2) / 3; f.stop = 0.06;
+      const c = Math.cos(a), s = Math.sin(a), side = (k.size * 2) / 3; f.stop = 0.07;
       for (let phase = 0; phase < (more ? 3 : 2); phase++) for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
         if ((i + j + 2) % 2 !== phase % 2) continue;
         const z = w.place(FORM.bar, h.ax + (c * i - s * j) * side, h.ay + (s * i + c * j) * side, side / 2 - 1, k.delay + phase * 0.6); z.r2 = side / 2 - 1; z.turn = a;
@@ -108,10 +108,10 @@ export function fire(w: World, h: Unit, slot: number): void {
     // ---- Ambusher: from below
     case WHO.lurker * 4: { if (h.veil > 0) { f.damage *= 1.4; h.veil = 0; } f.stop = 0.05; if (more) { f.slow = 0.4; f.slowT = 1.2; } const z = w.place(FORM.cone, h.x, h.y, k.range, k.delay); z.r2 = k.size; z.turn = a; break; }
     case WHO.lurker * 4 + 1: h.away = more ? 2.2 : 1.3; h.haste = h.away; h.hasteBy = 0.45; h.b = 1; break;
-    case WHO.lurker * 4 + 2: { f.root = 0.95; f.stop = 0.04; const z = w.place(FORM.circle, h.ax, h.ay, size, k.delay, 18); z.trait = TRAIT.trap; z.open = false; break; }
+    case WHO.lurker * 4 + 2: { f.root = 0.95; f.stop = 0.05; const z = w.place(FORM.circle, h.ax, h.ay, size, k.delay, 18); z.trait = TRAIT.trap; z.open = false; break; }
     case WHO.lurker * 4 + 3: leap(w, h, a, len(h.ax - h.x, h.ay - h.y), 0.26); h.d = 1; break;
     // ---- Delay unit: everything comes back once more
-    case WHO.tide * 4: { f.push = 76; f.stop = 0.03; const s = w.shoot(x, y, a, k.speed, k.range, k.size, 30, 0.9); if (s && more) s.turn = true; break; }
+    case WHO.tide * 4: { f.push = 76; f.stop = 0.05; const s = w.shoot(x, y, a, k.speed, k.range, k.size, 30, 0.9); if (s && more) s.turn = true; break; }
     case WHO.tide * 4 + 1: f.push = -150; f.stop = 0.05; if (more) f.stun = 0.5; w.place(FORM.circle, h.ax, h.ay, k.size, k.delay); break;
     case WHO.tide * 4 + 2: {
       f.damage = more ? 9 * h.power : 0; f.slow = 0.3; f.slowT = 0.35; f.haste = 0.3; f.hasteT = 0.4;

@@ -29,6 +29,8 @@ export class Unit {
   hold = 0; spare = 0;
   /** Carried along: px per second, seconds left. `dash` tells its own leap from a push. */
   vx = 0; vy = 0; push = 0; dash = false;
+  /** Seconds that the leap takes as a whole. */
+  pushAll = 0;
   /** After being unable to act, the next such effect is half as long. */
   guard = 0;
   haste = 0; hasteBy = 0;

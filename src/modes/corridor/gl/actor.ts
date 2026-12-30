@@ -45,11 +45,16 @@ export class Actor {
   /** Where in its two steps the walk is. It starts anew with every walk, so that the foot which stands in front stays and the other goes first. */
   phase = 0; private walks = false; private strode = 0; private v = 0; private fore = 1; private side_ = 0; private readonly begun = new Float64Array(2); private readonly aloft = new Float64Array(2); private dirX = 1; private dirY = 0; private anew = false;
 
+  /** Set before `step` by whoever knows more than the unit tells: how much of the wait for a blow already on its way is over (0: none), and what is left of a blow that landed after its preparation, 0-1, by hand or let go. */
+  wait = 0; late = 0; byHand = false;
+  constructor() { const { f, z, r } = this.springs; z.fill(0.8); for (let i = AT.left; i < AT.handR; i++) z[i] = 0.95; z[EXTRA.yaw] = 0.95; f[AT.own] = 6; z[AT.own] = 0.75; f[EXTRA.east] = f[EXTRA.south] = 2.6; z[EXTRA.east] = z[EXTRA.south] = 0.4; r[EXTRA.east] = r[EXTRA.south] = -0.3; f[EXTRA.up] = 3; z[EXTRA.up] = 0.5; f[EXTRA.go] = 5; z[EXTRA.go] = 1; }
+  private gait(go: number, dt: number): number { const p = this.springs; p.goal[EXTRA.go] = go; p.run(EXTRA.go, 1, dt); return p.y[EXTRA.go]; }
+
   /** Px of the ground for both steps of this figure: the long go with longer ones. */
   get cycle(): number { return CYCLE * FRAME[this.id].size * GROWN; }
   wear(who: number): void { this.id = HERO_IDS[who]; this.off = unbind(this.id) as Float32Array<ArrayBuffer>; this.fresh = true; this.jolt = 0; this.joltT = 9; this.mirror = 1; }
   /** Steps out as new: no way back from wherever it was. */
-  reset(): void { this.fresh = true; this.fallen = 0; this.jolt = 0; this.joltT = 9; }
+  reset(): void { this.wait = this.late = 0; this.fresh = true; this.fallen = 0; this.jolt = 0; this.joltT = 9; }
   /** A blow that flies in the direction `a`: the back gives way with it at once and comes back slowly. A light one does not wipe out what is left of a heavy one. */
   struck(a: number, k: number): void { const d = a - this.yaw, had = this.jolt * this.sway(), now = Math.min(1, 0.4 + k * 0.85); if (now < had) return; this.jolt = now; this.joltT = 0.02; this.joltX = Math.cos(d); this.joltY = Math.sin(d); this.joltA = a; }
   private sway(): number { const t = this.joltT; return t < 0.05 ? ease(t / 0.05) : 1 - ease((t - 0.05) / 0.26); }
@@ -64,7 +69,7 @@ export class Actor {
     return this.phase;
   }
   private act(u: Unit): Act {
-    if (!u.live) return Act.fall; if (u.air > 0) return Act.thrown; if (u.dash && u.push > 0) return Act.dash; if (u.slot >= 0) return Act.draw;
+    if (!u.live) return Act.fall; if (u.air > 0) return Act.thrown; if (this.late > 0) return this.byHand ? Act.hit : Act.loose; if (u.dash && u.push > 0) return Act.dash; if (u.slot >= 0 || this.wait > 0) return Act.draw;
     if (u.pose === POSE.cast) return u.poseT < 0.34 ? Act.loose : Act.rest; if (u.swing > 0) return Act.wind;
     return u.pose === POSE.strike ? (u.poseT < 0.075 ? Act.hit : u.poseT < BLOW.after + 0.07 ? Act.past : Act.rest) : Act.rest;
   }
@@ -80,7 +85,7 @@ export class Actor {
     const { goal: g, hands: o, springs: p, id } = this, hold = HOLDS[id], how = now, melee = u.shot <= 0, gun = u.who === WHO.lin || u.who === WHO.mesh; this.t += dt; const { t } = this;
     if (u.pose === POSE.strike && u.swing > 0 && u.poseT < this.wasT) { if (u.who === WHO.null || u.who === WHO.lurker) this.mirror = -this.mirror; } this.wasT = u.poseT; if (how === Act.rest && u.who !== WHO.null && u.who !== WHO.lurker) this.mirror = 1;
     const v = Math.sqrt(u.gx * u.gx + u.gy * u.gy), go = u.push > 0 ? 0 : Math.min(1, (this.v = v) / 40), full = Math.min(1.15, v / 130), c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    const f = v > 1 ? (u.gx * c + u.gy * s) / v : 1, l = v > 1 ? (u.gx * s - u.gy * c) / v : 0, w = this.fresh ? go : p.to(EXTRA.go, go, dt, 5, 1, 0), phase = this.stepping(u, go, f, l), beat = Math.cos(TAU * phase), breath = Math.sin(t * 2.3 + u.id * 1.7);
+    const f = v > 1 ? (u.gx * c + u.gy * s) / v : 1, l = v > 1 ? (u.gx * s - u.gy * c) / v : 0, w = this.fresh ? go : this.gait(go, dt), phase = this.stepping(u, go, f, l), beat = Math.cos(TAU * phase), breath = Math.sin(t * 2.3 + u.id * 1.7);
 
     // ---- arms, and how the back goes with them
     let lean = 0.05, twist = 0, tilt = 0, nod = 0, hx = 0, hz = 26, own = 0, fa = 5, za = 0.82, spread = 0, low = 0;
@@ -90,13 +95,13 @@ export class Actor {
     } else if (how === Act.wind) { this.take(hold.wind); fa = 13; lean = gun ? 0 : -0.14; twist = gun ? 0.1 : (melee ? -0.62 : -0.46) * this.mirror; hx = gun ? 0 : -3.4; low = 2.2; spread = 0.7; own = id === 'mist' ? 0.7 : id === 'mesh' ? 0.12 : 0.2; }
     else if (how === Act.hit) { this.take(hold.hit); fa = 24; za = 0.72; lean = gun ? -0.16 : melee ? 0.4 : 0.3; twist = gun ? -0.12 : (melee ? 0.55 : 0.42) * this.mirror; hx = gun ? -3 : 6; low = gun ? 1.4 : 3.8; spread = 1; own = id === 'mist' ? 1.8 : id === 'mesh' ? 0.3 : 1; }
     else if (how === Act.past) { this.take(hold.past); fa = 8; za = 0.7; lean = gun ? 0 : 0.24; twist = gun ? 0 : 0.36 * this.mirror; hx = gun ? -1 : 3.6; low = 2.4; spread = 0.8; own = id === 'mist' ? 0.5 : id === 'mesh' ? 0.08 : 0.5; }
-    else if (how === Act.draw) { const q = 1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind), big = u.slot === 3 ? 1.3 : 1; const more = 0.55 + 0.6 * ease(q), shake = Math.sin(t * 47) * 0.02 * q; this.take(hold.draw); fa = 9; lean = -0.14 * big * more + shake; twist = -0.24 * more + shake; hx = -2.6 * big * more; low = 3.2 * big * more; o[2] += 1.6 * q; o[8] += 1.6 * q; spread = 0.7; nod = -0.1; own = (id === 'mesh' ? 0.75 : 1) * ease(q * 1.5); }
-    else if (how === Act.loose) { const q = u.poseT / 0.34; this.take(hold.loose); fa = q < 0.3 ? 20 : 7; za = 0.7; lean = gun ? -0.2 * (1 - q) : 0.32 * (1 - q * 0.5); twist = 0.24 * (1 - q); hx = gun ? -3 : 4 * (1 - q * 0.5); low = 2.2 * (1 - q); spread = 0.8; own = id === 'mist' ? 2 - q : id === 'mesh' ? 0.75 * (1 - q) : 1 - q; }
+    else if (how === Act.draw) { const q = u.slot >= 0 ? 1 - u.wind / Math.max(0.05, ROSTER[u.who].skills[u.slot].wind) : 1, big = u.slot === 3 ? 1.3 : 1 + 0.35 * this.wait; const more = 0.55 + 0.6 * ease(q), shake = Math.sin(t * 47) * 0.02 * q; this.take(hold.draw); fa = 9; lean = -0.14 * big * more + shake; twist = -0.24 * more + shake; hx = -2.6 * big * more; low = 3.2 * big * more; o[2] += 1.6 * q; o[8] += 1.6 * q; spread = 0.7; nod = -0.1; own = (id === 'mesh' ? 0.75 : 1) * ease(q * 1.5); }
+    else if (how === Act.loose) { const q = this.late > 0 ? 1 - this.late : u.poseT / 0.34; this.take(hold.loose); fa = q < 0.3 ? 20 : 7; za = 0.7; lean = gun ? -0.2 * (1 - q) : 0.32 * (1 - q * 0.5); twist = 0.24 * (1 - q); hx = gun ? -3 : 4 * (1 - q * 0.5); low = 2.2 * (1 - q); spread = 0.8; own = id === 'mist' ? 2 - q : id === 'mesh' ? 0.75 * (1 - q) : 1 - q; }
     else if (how === Act.dash) { this.take(u.slot >= 0 || melee ? hold.hit : hold.walk); fa = 14; lean = 0.52; hx = 5; low = 4.2; nod = -0.25; own = 1; }
     else if (how === Act.thrown) { this.take(hold.idle); o[0] = -6; o[2] += 12; o[6] = -4; o[8] += 13; fa = 7; lean = -0.5 + 0.2 * Math.sin(t * 9); tilt = 0.35 * Math.sin(t * 7); nod = 0.3; low = -1; }
     else { const q = ease(this.fallen * 2.6); this.take(hold.idle); o[2] -= 9 * q; o[8] -= 9 * q; o[0] += 5 * q; o[6] += 5 * q; fa = 9; lean = 1.05 * q; nod = 0.5 * q; tilt = 0.3 * q; hx = 3 * q; low = 14 * q; spread = 0.4; }
     // The barrel lies across the chest: the chest turns away until the barrel points where the shot goes.
-    if (id === 'lin' && how >= Act.wind && how <= Act.loose) { twist = -0.4; if (how === Act.loose) lean = -0.1 * (1 - u.poseT / 0.34); else if (how === Act.hit) lean = -0.08; }
+    if (id === 'lin' && how >= Act.wind && how <= Act.loose) { twist = -0.4; if (how === Act.loose) lean = -0.1 * (1 - Math.min(1, u.poseT / 0.34)); else if (how === Act.hit) lean = -0.08; }
     if (u.stun > 0 && how !== Act.fall) { nod += 0.42; lean += 0.14; tilt += 0.1 * Math.sin(t * 5); low += 1.4; }
     if (how === Act.fall) this.fallen += dt; else this.fallen = 0;
 
@@ -116,8 +121,9 @@ export class Actor {
     const turn = u.face - (this.fresh ? u.face : p.y[EXTRA.yaw]), near = u.face - Math.round(turn / TAU) * TAU, quick = how === Act.wind || how === Act.hit || how === Act.draw ? 12 : k > 0.5 ? 7.5 : 4.2, fast = how === Act.hit || how === Act.dash ? 16 : 9;
     if (this.fresh) { this.fresh = false; for (let i = 0; i < POSE_N; i++) p.rest(i, g[i]); p.rest(EXTRA.yaw, u.face); p.rest(EXTRA.go, go); p.rest(EXTRA.east, 0); p.rest(EXTRA.south, 0); p.rest(EXTRA.up, 0); }
     else if (dt > 0) {
-      p.to(EXTRA.yaw, near, dt, quick, 0.95, k > 0.5 ? 0.3 : 0); for (let i = 0; i < POSE_N; i++) { if (i >= AT.left && i < AT.handR) p.to(i, g[i], dt, k > 0.5 ? 26 : fast, 0.95, k > 0.5 ? 1.9 : 0); else if (i >= AT.handR && i < AT.nod) p.to(i, g[i], dt, fa, za, 0); else if (i === AT.own) p.to(i, g[i], dt, 6, 0.75, 0); else p.to(i, g[i], dt, i < 3 ? fast : fa * 0.9, 0.8, 0); }
-      const vx = u.push > 0 ? u.vx : u.gx, vy = u.push > 0 ? u.vy : u.gy, m = Math.min(1, 150 / (Math.sqrt(vx * vx + vy * vy) + 1)); p.to(EXTRA.east, -vx * 0.07 * m, dt, 2.6, 0.4, -0.3); p.to(EXTRA.south, -vy * 0.07 * m, dt, 2.6, 0.4, -0.3); p.to(EXTRA.up, Math.min(1.4, v / 130) * 2.4, dt, 3, 0.5, 0);
+      const { goal, f: rate, z: damp, r: lead } = p; goal[EXTRA.yaw] = near; rate[EXTRA.yaw] = quick; lead[EXTRA.yaw] = k > 0.5 ? 0.3 : 0;
+      for (let i = 0; i < POSE_N; i++) { goal[i] = g[i]; if (i >= AT.left && i < AT.handR) { rate[i] = k > 0.5 ? 26 : fast; lead[i] = k > 0.5 ? 1.9 : 0; } else if (i >= AT.handR && i < AT.nod) { rate[i] = fa; damp[i] = za; } else if (i !== AT.own) rate[i] = i < 3 ? fast : fa * 0.9; }
+      const vx = u.push > 0 ? u.vx : u.gx, vy = u.push > 0 ? u.vy : u.gy, m = Math.min(1, 150 / (Math.sqrt(vx * vx + vy * vy) + 1)); goal[EXTRA.east] = -vx * 0.07 * m; goal[EXTRA.south] = -vy * 0.07 * m; goal[EXTRA.up] = Math.min(1.4, v / 130) * 2.4; p.run(0, EXTRA.go, dt);
     }
     for (let i = 0; i < POSE_N; i++) this.pose[i] = p.y[i]; this.yaw = p.y[EXTRA.yaw]; this.drift[0] = p.y[EXTRA.east]; this.drift[1] = p.y[EXTRA.south]; this.drift[2] = p.y[EXTRA.up];
     // The eyes are first, then the back, then the hips; the feet follow one after the other.

@@ -1,4 +1,4 @@
-import { ROSTER, WHO } from './sim/roster';
+import { ROSTER } from './sim/roster';
 import { HEROES } from './sim/field';
 import { NEWS } from './sim/units';
 import type { World } from './sim/world';
@@ -7,6 +7,10 @@ import type { World } from './sim/world';
  * Sounds of the corridor. Every effect is computed once while the match loads and lies ready as a finished piece, so that nothing has
  * to be put together when a great blow lands. The four factions sound like what they are made of: brass and glass, steel and
  * steam, clicks of a relay, breaking crystal.
+ *
+ * Every skill has three parts: a breath drawn in for as long as it is prepared, the launch with a sharp top and a deep fall under
+ * the sound of its faction, and a short answer when it has reached somebody. A great skill pushes the music and everything far away
+ * behind a low-pass for a moment.
  */
 const TUNES = import.meta.glob<string>('../../../assets/music/*.mp3', { query: '?url', import: 'default' });
 
@@ -36,6 +40,15 @@ const PIECES = {
   burst_numerics: [tone('sine', 120, 34, 0.42, 1.1), hiss('lowpass', 2600, 160, 0.45, 0.85, 0.6), tone('square', 90, 40, 0.16, 0.3)],
   burst_agents: [tone('sine', 170, 55, 0.24, 0.85), tone('sawtooth', 1300, 90, 0.22, 0.22), hiss('bandpass', 2600, 700, 0.2, 0.4, 1.6)],
   burst_stochastics: [tone('sine', 140, 50, 0.3, 0.8), hiss('highpass', 1800, 4200, 0.3, 0.4), tone('triangle', 1760, 1240, 0.26, 0.16, 0.03), tone('triangle', 2350, 1650, 0.24, 0.12, 0.07)],
+  // ---- the three parts of a skill: drawn in, let go, arrived
+  breath_analyticals: [hiss('bandpass', 700, 3400, 0.3, 0.3, 2.4, 0, 0.23), tone('sine', 330, 990, 0.3, 0.13, 0, 0.22)],
+  breath_numerics: [hiss('lowpass', 220, 1900, 0.3, 0.5, 1.2, 0, 0.23), tone('sawtooth', 48, 104, 0.3, 0.16, 0, 0.22)],
+  breath_agents: [hiss('bandpass', 1500, 6200, 0.3, 0.26, 4, 0, 0.23), tone('square', 240, 1450, 0.3, 0.05, 0, 0.22)],
+  breath_stochastics: [hiss('bandpass', 500, 2700, 0.3, 0.32, 5, 0, 0.23), tone('triangle', 260, 610, 0.3, 0.13, 0.02, 0.2)],
+  snap: [hiss('highpass', 5200, 2600, 0.035, 0.62), tone('triangle', 3100, 900, 0.03, 0.26)],
+  dive: [tone('sine', 190, 38, 0.2, 0.95, 0, 0.003)],
+  plunge: [tone('sine', 150, 24, 0.55, 1.15, 0, 0.004), hiss('lowpass', 700, 70, 0.4, 0.4, 0.7)],
+  sure: [tone('triangle', 2350, 2350, 0.035, 0.24), tone('triangle', 3520, 3300, 0.06, 0.16, 0.022), tone('sine', 230, 96, 0.07, 0.5)],
   // ---- the great ones
   ult_analyticals: [tone('sine', 220, 880, 0.7, 0.3, 0, 0.3), tone('sine', 330, 1320, 0.7, 0.2, 0.05, 0.3), tone('sine', 110, 36, 0.8, 0.85, 0.55), hiss('lowpass', 900, 150, 0.8, 0.5, 0.7, 0.55)],
   ult_numerics: [tone('sawtooth', 55, 160, 0.6, 0.35, 0, 0.35), hiss('lowpass', 200, 3000, 0.6, 0.5, 0.8, 0, 0.45), tone('sine', 110, 28, 0.9, 1.1, 0.5), hiss('lowpass', 3000, 120, 0.9, 0.75, 0.6, 0.5)],
@@ -66,7 +79,11 @@ const PIECES = {
 } satisfies Record<string, readonly Layer[]>;
 export type Piece = keyof typeof PIECES;
 /** Seconds before the same piece may sound again. */
-const REST: Partial<Record<Piece, number>> = { small: 0.07, fall: 0.09, lock: 0.5, tower: 0.09, ready: 0.2, no: 0.3, crack: 1 };
+const REST: Partial<Record<Piece, number>> = { small: 0.07, fall: 0.09, lock: 0.5, tower: 0.09, ready: 0.2, no: 0.3, crack: 1, sure: 0.06, dive: 0.05 };
+/** Seconds that a breath lasts as it lies ready; it is played faster or slower to fit. */
+const BREATH = 0.3;
+/** Pitch of the skills of a hero, slot by slot: the last is the deepest. */
+const PITCH = [1.08, 0.93, 1.2, 0.78] as const;
 
 async function press(layers: readonly Layer[], rate: number): Promise<AudioBuffer> {
   const long = Math.max(...layers.map((l) => (l.at ?? 0) + l.dur)) + 0.03, ctx = new OfflineAudioContext(1, Math.ceil(long * rate), rate);
@@ -81,11 +98,14 @@ async function press(layers: readonly Layer[], rate: number): Promise<AudioBuffe
   return ctx.startRendering();
 }
 
-const LANES = 18;
+/** Voices that nothing holds back, and those that give way to a great blow. */
+const LANES = 14, FAR = 8;
+/** The low-pass when nothing is held back, Hz. */
+const OPEN = 20000;
 export class Sound {
   private ctx: AudioContext | null = null;
-  private main!: GainNode; private tune!: GainNode;
-  private readonly gains: GainNode[] = []; private readonly pans: StereoPannerNode[] = []; private lane = 0;
+  private main!: GainNode; private tune!: GainNode; private bed!: GainNode; private veil!: BiquadFilterNode;
+  private readonly gains: GainNode[] = []; private readonly pans: StereoPannerNode[] = []; private lane = 0; private farLane = 0;
   private readonly pieces = new Map<Piece, AudioBuffer>(); private readonly last = new Map<Piece, number>();
   private song: HTMLAudioElement | null = null;
   volume = 0.7; music = true;
@@ -99,8 +119,9 @@ export class Sound {
       const ctx = new AudioContext({ latencyHint: 'interactive' }), squeeze = ctx.createDynamicsCompressor();
       squeeze.threshold.value = -16; squeeze.ratio.value = 5; squeeze.attack.value = 0.003; squeeze.release.value = 0.14;
       this.main = ctx.createGain(); this.main.gain.value = this.volume * 0.62; this.main.connect(squeeze).connect(ctx.destination);
-      this.tune = ctx.createGain(); this.tune.gain.value = 0; this.tune.connect(this.main);
-      for (let i = 0; i < LANES; i++) { const g = ctx.createGain(), p = ctx.createStereoPanner(); p.connect(g).connect(this.main); this.gains.push(g); this.pans.push(p); }
+      this.tune = ctx.createGain(); this.tune.gain.value = 0;
+      this.bed = ctx.createGain(); this.veil = ctx.createBiquadFilter(); this.veil.type = 'lowpass'; this.veil.Q.value = 0.5; this.veil.frequency.value = OPEN; this.tune.connect(this.veil); this.veil.connect(this.bed).connect(this.main);
+      for (let i = 0; i < LANES + FAR; i++) { const g = ctx.createGain(), p = ctx.createStereoPanner(); p.connect(g).connect(i < LANES ? this.main : this.veil); this.gains.push(g); this.pans.push(p); }
       await Promise.all(Object.entries(PIECES).map(async ([id, layers]) => { this.pieces.set(id as Piece, await press(layers, ctx.sampleRate)); }));
       this.ctx = ctx; this.wake();
     } catch { this.ctx = null; }
@@ -119,25 +140,39 @@ export class Sound {
     this.song?.pause(); const a = new Audio(await load()); a.loop = true; this.song = a; this.ctx.createMediaElementSource(a).connect(this.tune); this.setMusic(this.music);
   }
 
-  play(id: Piece, gain = 1, pan = 0, rate = 1): void {
+  /** Music and distant sounds dive under water for a moment and come back to exactly where they were. A second dive takes over from the first. */
+  private duck(deep: number, hold: number): void {
+    const { ctx } = this; if (!ctx || ctx.state !== 'running') return; const t = ctx.currentTime, f = this.veil.frequency, g = this.bed.gain;
+    f.cancelScheduledValues(t); g.cancelScheduledValues(t); f.setValueAtTime(Math.max(200, f.value), t); g.setValueAtTime(g.value, t);
+    f.exponentialRampToValueAtTime(420, t + 0.03); g.linearRampToValueAtTime(deep, t + 0.03); f.setValueAtTime(420, t + 0.03 + hold); g.setValueAtTime(deep, t + 0.03 + hold); f.exponentialRampToValueAtTime(OPEN, t + hold + 0.55); g.linearRampToValueAtTime(1, t + hold + 0.55);
+  }
+
+  play(id: Piece, gain = 1, pan = 0, rate = 1, far = false): void {
     const { ctx } = this, b = this.pieces.get(id); if (!ctx || !b || ctx.state !== 'running' || gain < 0.02) return;
     const now = ctx.currentTime; if (now - (this.last.get(id) ?? -9) < (REST[id] ?? 0.035)) return; this.last.set(id, now);
-    const i = this.lane; this.lane = (i + 1) % LANES; this.gains[i].gain.setValueAtTime(gain, now); this.pans[i].pan.setValueAtTime(Math.max(-0.8, Math.min(0.8, pan)), now);
+    let i = this.lane; if (far) { i = LANES + this.farLane; this.farLane = (this.farLane + 1) % FAR; } else this.lane = (i + 1) % LANES; this.gains[i].gain.setValueAtTime(gain, now); this.pans[i].pan.setValueAtTime(Math.max(-0.8, Math.min(0.8, pan)), now);
     const s = ctx.createBufferSource(); s.buffer = b; s.playbackRate.value = rate * (0.95 + Math.random() * 0.1); s.connect(this.pans[i]); s.start(now);
   }
-  private at(id: Piece, x: number, y: number, gain: number, rate = 1): void { const d = Math.hypot(x - this.x, y - this.y), k = Math.max(0, 1 - d / 820); this.play(id, gain * k * k, (x - this.x) / 640, rate); }
-  private kin(kind: 'hit' | 'cast' | 'shoot' | 'burst' | 'ult', who: number): Piece { return `${kind}_${F[F.indexOf(ROSTER[who].faction)]}`; }
+  private at(id: Piece, x: number, y: number, gain: number, rate = 1, far = false): void { const d = Math.hypot(x - this.x, y - this.y), k = Math.max(0, 1 - d / 820); this.play(id, gain * k * k, (x - this.x) / 640, rate, far); }
+  private kin(kind: 'breath' | 'hit' | 'cast' | 'shoot' | 'burst' | 'ult', who: number): Piece { return `${kind}_${F[F.indexOf(ROSTER[who].faction)]}`; }
+
+  /** Every hero a little higher or lower than the next, every skill of a hero apart from the others. */
+  private pitch(who: number, slot: number): number { return PITCH[slot] * (0.95 + ((who * 3) % 10) * 0.011); }
 
   /** A piece of news of the match. */
   hear(w: World, me: number, kind: number, x: number, y: number, a: number, b: number, c: number, d: number): void {
     const { units } = w;
     switch (kind) {
-      case NEWS.hurt: if (b < HEROES) { const own = b === me || c === me; if (c >= 0 && c < HEROES) this.at(this.kin('hit', units[c].who), x, y, (own ? 0.75 : 0.3) * Math.min(1.2, 0.5 + a / 130), 1.1 - Math.min(0.3, a / 600)); else if (own) this.at('small', x, y, 0.5); } else if (c === me) this.at('small', x, y, 0.4); break;
-      case NEWS.cast: { const own = a === me; this.at(this.kin(b === 3 ? 'ult' : 'cast', units[a].who), x, y, b === 3 ? 1 : own ? 0.6 : 0.36); break; }
-      case NEWS.shoot: if (b >= 0) this.at(this.kin('shoot', b >> 2), x, y, 0.6); else if (b === -2) this.at('tower', x, y, 0.5); else if (c < HEROES) this.at(this.kin('shoot', units[c].who), x, y, c === me ? 0.34 : 0.16, 1.25); break;
-      case NEWS.burst: this.at(this.kin('burst', b >> 2), x, y, b % 4 === 3 ? 1.2 : 0.75, b % 4 === 3 ? 0.8 : 1); break;
+      case NEWS.hurt: if (b < HEROES) { const own = b === me || c === me; if (c >= 0 && c < HEROES) { this.at(this.kin('hit', units[c].who), x, y, (own ? 0.75 : 0.3) * Math.min(1.2, 0.5 + a / 130), 1.1 - Math.min(0.3, a / 600), !own); if (c === me && b !== me && a > 12) this.at('sure', x, y, d >= 0 ? 0.6 : 0.34, 1.12 - Math.min(0.3, a / 500)); } else if (own) this.at('small', x, y, 0.5); } else this.at('small', x, y, c === me ? 0.4 : 0.1, 1, c !== me); break;
+      case NEWS.cast: { const own = a === me; const { who } = units[a], long = ROSTER[who].skills[b].wind; if (b === 3) this.at(this.kin('ult', who), x, y, 1); else this.at(this.kin('cast', who), x, y, own ? 0.42 : 0.24, this.pitch(who, b), !own);
+        if (long > 0.06) this.at(this.kin('breath', who), x, y, own ? 0.8 : 0.36, Math.min(3, BREATH / (long + 0.03)), !own); break; }
+      case NEWS.fire: {
+        const own = a === me, { who } = units[a], p = this.pitch(who, b); this.at('snap', x, y, own ? 0.7 : 0.3, p, !own); this.at(b === 3 ? 'plunge' : 'dive', x, y, (own ? 0.8 : 0.4) * (b === 3 ? 1.2 : 1), p, !own && b < 3);
+        if (b === 3 && Math.hypot(x - this.x, y - this.y) < 620) this.duck(own ? 0.3 : 0.5, own ? 0.26 : 0.14); break; }
+      case NEWS.shoot: if (b >= 0) this.at(this.kin('shoot', b >> 2), x, y, 0.6); else if (b === -2) this.at('tower', x, y, 0.5); else if (c < HEROES) this.at(this.kin('shoot', units[c].who), x, y, c === me ? 0.34 : 0.16, 1.25, c !== me); break;
+      case NEWS.burst: this.at(this.kin('burst', b >> 2), x, y, b % 4 === 3 ? 1.2 : 0.75, this.pitch(b >> 2, b % 4)); break;
       case NEWS.kill: this.play(b === me ? 'death' : 'kill', a === me || b === me ? 0.95 : 0.45, 0, a === me ? 1 : 0.84); break;
-      case NEWS.fall: this.at('fall', x, y, 0.35); break;
+      case NEWS.fall: this.at('fall', x, y, 0.35, 1, true); break;
       case NEWS.level: if (a === me) this.play('level', 0.6); break;
       case NEWS.lock: if (b === me) this.play('lock', 0.9); break;
       case NEWS.ruin: this.play('ruin', 1); break;
@@ -152,7 +187,6 @@ export class Sound {
       case NEWS.back: if (a === me) this.play('back', 0.7); break;
       case NEWS.strike: if (units[a].shot <= 0) this.at('leap', x, y, a === me ? 0.3 : 0.14, 1.7); break;
     }
-    void d; void WHO;
   }
   close(): void { this.song?.pause(); this.song = null; void this.ctx?.close().catch(() => undefined); this.ctx = null; }
 }

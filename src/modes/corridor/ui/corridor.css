@@ -1,5 +1,5 @@
 /* The corridor. Friends are cyan and enemies red wherever the two are told apart; gold is for what the player may take. */
-.cw { --ours: #4FE3EA; --theirs: #FF6A57; position: fixed; inset: 0; overflow: hidden; background: #07090B; color: #E9EDEE; -webkit-touch-callout: none; }
+.cw { --ours: #69AEFF; --theirs: #FF6A57; position: fixed; inset: 0; overflow: hidden; background: #07090B; color: #E9EDEE; -webkit-touch-callout: none; }
 .cw-icon { display: block; width: 100%; height: 100%; }
 .cw button { touch-action: manipulation; }
 
@@ -107,6 +107,16 @@ html[lang=en] .cw-choose[data-way=lot] .cw-slot { flex-basis: auto; flex-shrink:
 .cw-feed li[data-foe=true] { border-color: var(--theirs); }
 .cw-feed img { width: 26px; height: 28px; object-fit: cover; object-position: 50% 20%; }
 .cw-feed i { font-style: normal; color: #B4C1C7; }
+.cw-tune { position: absolute; top: max(8px, env(safe-area-inset-top)); left: var(--l); width: 232px; font-size: 13px; background: rgba(7, 10, 13, 0.8); pointer-events: auto; }
+.cw-tune:not([open]) { width: auto; }
+.cw-tune summary { padding: var(--sp-8) var(--sp-12); cursor: pointer; color: var(--gilt); }
+.cw-tune > :is(div, label) { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--sp-8); padding: var(--sp-4) var(--sp-12); }
+.cw-tune label { display: flex; align-items: center; gap: var(--sp-8); }
+.cw-tune input { accent-color: #C99A45; }
+.cw-tune input[type=range] { grid-column: 1 / -1; width: 100%; height: 20px; }
+.cw-tune output { font: 600 13px/1.6 var(--mono); }
+.cw-tune div[data-off=true] { color: #8D9AA1; }
+.cw-tune .secondary { width: 100%; min-height: 36px; padding: var(--sp-4) var(--sp-12); font-size: 13px; }
 .cw-warm { position: absolute; inset: 0; opacity: 0.01; pointer-events: none; }
 .cw-warm .cw-veil { animation: cw-warm 0.3s steps(9) infinite; }
 @keyframes cw-warm { from { transform: scaleY(1); } to { transform: scaleY(0.1); } }

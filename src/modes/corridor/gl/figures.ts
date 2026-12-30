@@ -60,7 +60,7 @@ ${HOLO}
 float on(vec2 p, vec2 lo, vec2 hi) { return texture(FA, clamp(p, lo, hi) / vec2(textureSize(FA, 0))).a; }
 void figure() {
   int i = -int(k.x) - 1; ivec2 c0 = ivec2(cell), lo = ivec2(i % ${COLS}, i / ${COLS}) * c0, hi = lo + c0, p = ivec2(gl_FragCoord.xy) + ivec2(r.xy); if (any(lessThan(p, lo)) || any(greaterThanEqual(p, hi))) discard;
-  vec4 a = texelFetch(FA, p, 0); float c = a.a, rim = 0., near = 0., size = max(1., r.z), some = -k.y - 2., glow = some < 0. ? 1. : fract(some); vec3 line = some < 0. ? vec3(.12, 1., .55) : fract(some) > .8 ? vec3(.42, 1., .42) : HOLO_[int(some)];
+  vec4 a = texelFetch(FA, p, 0); float c = a.a, rim = 0., near = 0., size = max(1., r.z), some = -k.y - 2., glow = some < 0. ? 1. : fract(some); vec3 line = some < 0. ? vec3(.12, 1., .55) : some > 3.9 ? vec3(1., .10, .07) : fract(some) > .8 ? vec3(.42, 1., .42) : vec3(.10, .40, 1.);
   if (c < .98 && k.y != 0.) { vec2 q = vec2(p) + .5, l0 = vec2(lo) + .5, h0 = vec2(hi) - .5; for (int j = 0; j < 12; j++) { float t = float(j) * .5236; vec2 d = vec2(cos(t), sin(t)) * size; rim = max(rim, on(q + d * 2.2, l0, h0)); near = max(near, on(q + d * .8, l0, h0)); } } rim *= min(1., abs(k.y));
   if (k.z > .5 && k.z < 1.5) {
     float all = max(c, rim) * f.w; if (all < .02) discard; vec3 tint = HOLO_[int(k.w)]; float scan = .55 + .45 * step(.5, fract(w.y * .25 - time * 1.5)), l = dot(a.rgb, vec3(.3, .6, .1)) / max(c, .01);

@@ -10,6 +10,7 @@ import { Dials } from './dials';
 import { faceOf } from './faces';
 import { commonSign, Icon, skillSign } from './icons';
 import { Touch } from './Touch';
+import { Tune, tuned } from './Tune';
 
 declare global { interface Window { __CORRIDOR__?: Match | null } }
 interface Offer { at: number; cards: readonly number[] }
@@ -114,6 +115,7 @@ export function Field({ setup, sound, scheme, look, paused, onPause, onEnd }: { 
               </div>
             )}
           </section>
+          {tuned(location.search) && <Tune />}
           {thumbs && box.current && <Touch match={match} field={box.current} />}
           {offer && (
             <div className="cw-cards" data-testid="cards" role="group" aria-label={t('水文強化，三選一')}>

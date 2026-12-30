@@ -6,8 +6,8 @@ const D = `artifacts/corridor/${process.argv[2] ?? 'film'}`; mkdirSync(D, { recu
 const browser = await chromium.launch({ args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
 // hero, what happens, distance of the foe, first cell, cells, width of a cell in px of the world, the skill, and px from the hero to the middle of the cell
 const SCENES = [
-  ['zhou', 'attack', 36, 2, 20, 190], ['zhou', 'skill', 90, 26, 20, 400, 3], ['zhou', 'anvil', 150, 3, 20, 300, 2], ['null', 'attack', 46, 2, 20, 190], ['null', 'cone', 110, 4, 20, 330, 2],
-  ['lin', 'attack', 190, 6, 20, 330], ['lin', 'skill', 210, 20, 20, 330, 0], ['mist', 'skill', 170, 6, 20, 330, 0], ['eos', 'great', 200, 66, 20, 440, 3],
+  ['lin', 'walk', 400, 0, 40, 190], ['zhou', 'walk', 400, 0, 40, 190], ['zhou', 'attack', 36, 2, 20, 190], ['zhou', 'skill', 90, 4, 40, 400, 3], ['zhou', 'anvil', 150, 3, 20, 300, 2], ['null', 'attack', 46, 2, 20, 190], ['null', 'cone', 110, 0, 30, 330, 2],
+  ['lin', 'attack', 190, 6, 20, 330], ['lin', 'skill', 210, 0, 40, 330, 0], ['mist', 'skill', 170, 4, 30, 330, 0], ['eos', 'great', 200, 66, 20, 440, 3],
   ['zhou', 'nearattack', 46, 1, 20, 150, -1, 14], ['zhou', 'nearhook', 90, 1, 30, 190, 0, 40], ['lin', 'nearattack', 190, 1, 20, 150, -1, 14], ['lin', 'nearshot', 210, 1, 30, 170, 0, 24],
 ];
 const only = process.argv[3]?.split(',');
@@ -23,12 +23,14 @@ for (const [hero, what, far, first, cells, wide, slot, aside] of SCENES) {
     v.wave = 1e9; v.spring.fill(1e9); u.free = p.free = false; u.level = 8; u.energy = 100; u.cd.fill(0); u.a = 0; u.hp = u.max; p.hp = p.max = 2400; p.mx = p.my = 0; u.x = u.px = 1024 - (blowing ? 40 : 0) - 60; u.y = u.py = 800; p.x = p.px = 964 + far; p.y = p.py = 800; p.face = Math.PI; u.face = 0; u.wait = 0;
     const one = (dt = 1 / 60) => { v.step(); m.view.draw(1, dt, false); };
     for (let i = 0; i < 90; i++) { if (blowing) { u.x = 924; u.y = 800; } one(); }
-    const mid = aside !== undefined ? 0 : blowing ? 964 + far * 0.45 : 964 + far * 0.55, k = c.width / m.view.w, S = 380, all = document.createElement('canvas'), H = Math.round(S * 0.8); all.width = S * 10; all.height = H * Math.ceil(cells / 10); const g = all.getContext('2d');
+    const mid = aside !== undefined ? 0 : what === 'walk' ? 1000 : blowing ? 964 + far * 0.45 : 964 + far * 0.55, k = c.width / m.view.w, S = 380, all = document.createElement('canvas'), H = Math.round(S * 0.8); all.width = S * 10; all.height = H * Math.ceil(cells / 10); const g = all.getContext('2d');
     let blow = -1; const heard = []; const add = v.news.add.bind(v.news);
     v.news.add = (kind, ...r) => { if (kind === 3 || kind === 25 || kind === 20 || kind === 4 || kind === 15 || kind === 14 || kind === 1 || kind === 26) heard.push([f, kind]); add(kind, ...r); };
     var f = 0;
-    if (blowing) { u.mx = 1; u.free = true; } else v.ask(u, slot, p.x, p.y);
+    if (blowing) { u.mx = 1; u.free = true; } else if (what !== 'walk') v.ask(u, slot, p.x, p.y);
     for (f = 0; f < first + cells; f++) {
+      // Off, to a stop, and off again the other way: 14, 10 and 16 pictures.
+      if (what === 'walk') u.mx = f < 14 ? 1 : f < 24 ? 0 : -1;
       if (blowing) { if (u.swing <= 0 && u.wait > 0) { if (blow < 0) blow = f; if (what === 'attack') { u.mx = -1; u.my = -0.35; } else { u.mx = 0; u.my = 0; } } }
       one(); T.push([f, +u.x.toFixed(1), u.pose, +(u.hold * 60).toFixed(0), +(p.hold * 60).toFixed(0)]);
       if (f < first) continue; const i = f - first, s = wide * k;

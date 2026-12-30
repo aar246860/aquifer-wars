@@ -17,6 +17,8 @@ const HOLD = 2.2;
 
 /** Seconds from standing to full speed, and from full speed to standing; share of the speed that the first step has at once. */
 const LEGS = { start: 0.075, stop: 0.065, first: 0.3 } as const;
+/** Whoever carries armour needs longer for both. */
+const HEFT = ROSTER.map((h) => (h.role === 'vanguard' ? 1.2 : 1));
 /** Seconds of a plain attack: before the blow, with it, after it. The last part is given up for a step. */
 export const BLOW = { near: 0.13, far: 0.12, act: 0.034, after: 0.15 } as const;
 /** The same after a skill has gone off, by slot; what needs no preparation is over at once. */
@@ -151,7 +153,7 @@ export class World {
   }
 
   /** Carries a unit along: `far` px in `time` seconds. */
-  carry(u: Unit, a: number, far: number, time: number, own: boolean): void { u.vx = (Math.cos(a) * far) / time; u.vy = (Math.sin(a) * far) / time; u.push = time; u.dash = own; }
+  carry(u: Unit, a: number, far: number, time: number, own: boolean): void { u.vx = (Math.cos(a) * far) / time; u.vy = (Math.sin(a) * far) / time; u.push = u.pushAll = time; u.dash = own; }
 
   give(u: Unit, shield: number, time: number): void { if (!u.live) return; u.shield = Math.max(u.shield, 0) + shield * u.mend; u.shieldT = Math.max(u.shieldT, time); }
   heal(u: Unit, amount: number, by: Unit | null = null): void {
@@ -189,7 +191,9 @@ export class World {
     if (sum > 0) this.hurt(u, by, sum, f.skill);
     if (!u.live) return;
     // Only the two whom it concerns stand still, and whoever strikes only when it does so by hand.
-    if (f.stop > 0) { this.still(u, f.stop); if (by && by.kind === KIND.hero && this.gap(by, u) < 96) this.still(by, f.stop); }
+    if (f.stop > 0) { this.still(u, f.stop); if (!this.flown && by && by.kind === KIND.hero && this.gap(by, u) < 96) this.still(by, f.stop); }
+    // Whoever runs somebody over with a blow that throws comes to a stop there; whoever only slips through does not.
+    if (by && by.dash && f.push > 0 && u.kind === KIND.hero) this.brake(by);
     if (u.firm > 0) return;
     if (f.slowT > 0) { if (f.slow >= u.slowBy || u.slow <= 0) u.slowBy = f.slow; u.slow = Math.max(u.slow, f.slowT); }
     if (f.root > 0) { u.root = Math.max(u.root, this.brunt(u, f.root)); this.halt(u); }
@@ -204,6 +208,8 @@ export class World {
     }
   }
 
+  /** What strikes just now has flown there: nobody's arm is in it. */
+  private flown = false;
   private still(u: Unit, time: number): void {
     if (u.spare > 0) return;
     const n = Math.round((Math.max(STILL.least, Math.min(STILL.most, Math.round(time * 60))) * this.feel.still) / STILL.most); if (n <= 0) return;
@@ -458,9 +464,15 @@ export class World {
     if (share > 0.1) u.energy = Math.min(100, u.energy + 22 * STEP);
   }
 
+  /** What is left of a leap ends within 20 px. */
+  private brake(u: Unit): void {
+    const rest = Math.hypot(u.vx, u.vy) * u.push * (0.5 + u.push / (2 * u.pushAll)); if (rest > 20) { u.vx *= 20 / rest; u.vy *= 20 / rest; }
+  }
+
   private slide(u: Unit): void {
-    const dt = Math.min(STEP, u.push);
-    u.x += u.vx * dt; u.y += u.vy * dt; u.push -= STEP; this.keep(u);
+    // A leap of one's own goes off fast and runs out: from half as fast again down to half, over the same way.
+    const dt = Math.min(STEP, u.push), k = u.dash ? 0.5 + (u.push - dt / 2) / u.pushAll : 1;
+    u.x += u.vx * dt * k; u.y += u.vy * dt * k; u.push -= STEP; this.keep(u);
     if (u.push <= 0) { const own = u.dash; u.push = 0; u.dash = false; if (own) landed(this, u); }
   }
 
@@ -471,12 +483,12 @@ export class World {
     if (!this.feel.legs) { u.gx = tx; u.gy = ty; } else {
       if (go && u.gx * u.gx + u.gy * u.gy < (full * 0.12) ** 2) { u.gx = tx * LEGS.first; u.gy = ty * LEGS.first; }
       // Against the way it is going it brakes and starts at once.
-      const back = u.gx * tx + u.gy * ty < 0 ? 2 : 1, most = ((full * STEP) / (go ? LEGS.start : LEGS.stop)) * back, dx = tx - u.gx, dy = ty - u.gy, d = len(dx, dy), q = d > most ? most / d : 1;
+      const back = u.gx * tx + u.gy * ty < 0 ? 2 : 1, most = ((full * STEP) / ((go ? LEGS.start : LEGS.stop) * HEFT[u.who])) * back, dx = tx - u.gx, dy = ty - u.gy, d = len(dx, dy), q = d > most ? most / d : 1;
       u.gx += dx * q; u.gy += dy * q;
     }
     if (u.gx === 0 && u.gy === 0) return;
     u.x += u.gx * STEP; u.y += u.gy * STEP; u.stride += len(u.gx, u.gy) * STEP; this.keep(u);
-    if (go && u.swing <= 0 && u.slot < 0 && u.act <= 0) u.face = turnTo(u.face, Math.atan2(u.my, u.mx), 19 * STEP);
+    if (go && u.swing <= 0 && u.slot < 0 && u.act <= 0) u.face = turnTo(u.face, Math.atan2(u.my, u.mx), 42 * STEP);
   }
 
   private walk(u: Unit, mx: number, my: number, k: number): void {
@@ -529,8 +541,9 @@ export class World {
     follow(this, u, -1, p.x, p.y, p.id);
     u.veil = 0;
     this.news.add(NEWS.strike, u.x, u.y, u.id, p.id);
+    f.stop = Math.max(f.stop, 0.035);
     if (u.shot > 0) this.chase(u.x + Math.cos(u.face) * 14, u.y + Math.sin(u.face) * 14, p, u.shot);
-    else { f.stop = Math.max(f.stop, 0.035); this.strike(f, p, u.x, u.y); }
+    else this.strike(f, p, u.x, u.y);
   }
 
   private small(u: Unit): void {
@@ -637,7 +650,7 @@ export class World {
     const a = Math.atan2(s.vy, s.vx);
     if (s.to >= 0) {
       const p = units[s.to];
-      if ((p.x - s.x) ** 2 + (p.y - s.y) ** 2 < (p.r + 8) ** 2) { s.live = false; this.news.add(NEWS.land, s.x, s.y, a, s.fx.skill, s.fx.owner, p.id); this.strike(s.fx, p, s.x - s.vx, s.y - s.vy); }
+      if ((p.x - s.x) ** 2 + (p.y - s.y) ** 2 < (p.r + 8) ** 2) { s.live = false; this.news.add(NEWS.land, s.x, s.y, a, s.fx.skill, s.fx.owner, p.id); this.flown = true; this.strike(s.fx, p, s.x - s.vx, s.y - s.vy); this.flown = false; }
       return;
     }
     const helps = s.fx.heal > 0 || s.fx.shield > 0;
@@ -646,7 +659,7 @@ export class World {
       if ((p.x - s.x) ** 2 + (p.y - s.y) ** 2 > (p.r + s.r) ** 2) continue;
       s.met |= 1 << j;
       this.news.add(NEWS.land, s.x, s.y, a, s.fx.skill, s.fx.owner, j);
-      this.strike(s.fx, p, s.x, s.y, 1, a);
+      this.flown = true; this.strike(s.fx, p, s.x, s.y, 1, a); this.flown = false;
       if (p.team === s.fx.team) continue;
       s.fx.damage *= s.fade;
       if (s.pierce-- <= 0 || p.kind >= KIND.tower) { s.live = false; return; }
