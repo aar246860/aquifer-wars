@@ -27,14 +27,14 @@ dialog.keys::backdrop { background: rgba(8, 11, 14, 0.7); }
 .title-block > p { font-size: 17px; color: #D5DFE2; text-shadow: 0 1px 4px #000000; }
 .title-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 260px)); gap: var(--sp-16); padding: var(--sp-12) 0 0; }
 
-/* Phones and tablets: there is no version for them, so the cover says it, and stays in shape. */
+/* A phone held upright is told that a match wants it turned. */
 .title-block > .wants-mouse { display: none; padding: var(--sp-8) var(--sp-16); font-size: 15px; font-weight: 700; color: #FFE7AE; background: rgba(40, 28, 8, 0.86); border: 1px solid var(--bronze); text-align: center; }
-@media (max-width: 899px), not all and (any-pointer: fine) { .title-block > .wants-mouse { display: block; } }
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 599px) { .title-block > .wants-mouse { display: block; } }
 @media (max-width: 899px) { .title-block h1 { font-size: clamp(34px, 10vw, 64px); white-space: nowrap; } }
 @media (max-width: 1099px) { .title-ways { grid-template-columns: repeat(2, minmax(0, 300px)); } }
 /* A phone held sideways: four in one row, names only, so that the title keeps clear of the tools above it. */
 @media (max-height: 480px) and (orientation: landscape) { .title-ways { grid-template-columns: repeat(4, minmax(0, 200px)); gap: var(--sp-12); } .title-ways span { display: none; } .title-block { padding: var(--sp-32) var(--sp-16) var(--sp-12); } }
-@media (max-width: 599px) { .title-ways { grid-template-columns: minmax(0, 320px); gap: var(--sp-8); } }
+@media (max-width: 599px) and (min-height: 481px) { .title-ways { grid-template-columns: minmax(0, 320px); gap: var(--sp-8); } }
 
 .title-film { margin: var(--sp-4) 0 0; color: #C9D3D7; }
 

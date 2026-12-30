@@ -3,6 +3,7 @@ import { BUILDINGS, FACTION_NAME, FIELD_NAME, UNITS, unitFor } from '../i18n/nam
 import type { Sim } from '../engine/sim';
 import type { Building, PlayerId, Unit } from '../engine/types';
 import type { CursorMode } from './game';
+import { said } from './touch/device';
 import { LIST, NEXT, t } from '../i18n';
 
 export type Stance = 'siege' | 'implicit' | 'burrow';
@@ -110,11 +111,11 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
     return card;
   }
 
-  card[0] = glyph('move', t('移動'), 'M', 'move', { a: 'aim', mode: 'move' }, t('前往指定位置，途中不交戰。Shift 可串接多點。'), { active: mode.m === 'move' });
+  card[0] = glyph('move', t('移動'), 'M', 'move', { a: 'aim', mode: 'move' }, said(t('前往指定位置，途中不交戰。Shift 可串接多點。'), t('前往指定位置，途中不交戰。')), { active: mode.m === 'move' });
   card[1] = glyph('stop', t('停止'), 'S', 'stop', { a: 'order', c: 'stop' }, t('取消所有命令。'));
   card[2] = glyph('attack', t('攻擊移動'), 'A', 'attack', { a: 'aim', mode: 'amove' }, t('沿途自動索敵交戰；直接點選敵人則集火。'), { active: mode.m === 'amove' });
   card[3] = glyph('hold', t('原地警戒'), 'H', 'hold', { a: 'order', c: 'hold' }, t('不移動，只攻擊射程內的敵人。'), { active: units.every((u) => u.orders[0]?.t === 'hold') });
-  card[4] = glyph('patrol', t('巡邏'), 'P', 'patrol', { a: 'aim', mode: 'patrol' }, t('在兩點間往返並攻擊來敵。Shift 可增加折返點。'), { active: mode.m === 'patrol' });
+  card[4] = glyph('patrol', t('巡邏'), 'P', 'patrol', { a: 'aim', mode: 'patrol' }, said(t('在兩點間往返並攻擊來敵。Shift 可增加折返點。'), t('在兩點間往返並攻擊來敵。')), { active: mode.m === 'patrol' });
 
   const casters = units.filter((u) => UNITS[u.type].wall);
   const guns = units.filter((u) => UNITS[u.type].siege);

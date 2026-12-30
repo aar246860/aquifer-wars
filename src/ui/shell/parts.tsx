@@ -18,6 +18,21 @@ const CONTROLS: [string, string][] = [
   ['R / E / D / V', t('數值解派：修復、隱式模式、架設、停火')],
 ];
 
+/** The same for fingers. */
+const FINGERS: [string, string][] = [
+  [t('點一下'), t('選取我方；選好後，點地面移動、點敵人攻擊、點資源採集')],
+  [t('點兩下'), t('選取畫面內的同類單位')],
+  [t('單指拖曳'), t('平移畫面')],
+  [t('雙指'), t('縮放畫面')],
+  [t('框選'), t('點一下框選一次，按住鈕則持續框選')],
+  [t('按住指令'), t('查看說明與費用，也可以先點「?」')],
+  [t('建造與技能'), t('拖曳到目標位置，再按「建造」或「施放」')],
+  [t('編隊 1-3'), t('點一下叫回，按住存入目前選取的單位')],
+  [t('全軍'), t('點一下全選，再點一次移到主力所在')],
+  [t('小地圖'), t('點一下展開；按住回到警報處或主堡')],
+  [t('速度鈕'), t('慢速或戰術暫停；暫停時仍可下令')],
+];
+
 /** The same for whoever only watches. */
 const WATCHING: [string, string][] = [
   [t('拖曳、單指'), t('平移畫面；方向鍵與 WASD 也可以')],
@@ -35,10 +50,10 @@ export function Tools({ game, hud, language = false }: { game: Game; hud: HudSta
     <div className="shell-tools">
       {language && <button type="button" className="plate small" data-testid="language" lang={english ? 'zh-Hant' : 'en'} onClick={() => switchLanguage(english ? 'zh' : 'en')}>{OTHER}</button>}
       {hud.music !== null && <button type="button" className="plate small" data-testid="menu-music" aria-pressed={!hud.music} onClick={() => game.toggleMusic()}>{hud.music ? t('關閉音樂') : t('開啟音樂')}</button>}
-      <button type="button" className="plate small" data-testid="controls" onClick={() => sheet.current!.showModal()}>{t('操作說明')}</button>
+      <button type="button" className="plate small" data-testid="controls" onClick={() => { sheet.current!.showModal(); sheet.current!.scrollTop = 0; }}>{t('操作說明')}</button>
       <dialog ref={sheet} className="sheet keys" data-testid="keys" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
         <h2>{t('操作說明')}</h2>
-        <dl className="controls">{(hud.setup.spectate && hud.page === 'versus' ? WATCHING : CONTROLS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <dl className="controls">{(hud.setup.spectate && hud.page === 'versus' ? WATCHING : hud.layout !== 'desk' ? FINGERS : CONTROLS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <button type="button" className="primary" onClick={() => sheet.current!.close()}>{t('關閉')}</button>
       </dialog>
     </div>
@@ -50,7 +65,7 @@ export function About(): ReactElement {
   const sheet = useRef<HTMLDialogElement>(null);
   return (
     <div className="shell-about">
-      <button type="button" className="plate small" data-testid="about" onClick={() => sheet.current!.showModal()}>{t('關於')}</button>
+      <button type="button" className="plate small" data-testid="about" onClick={() => { sheet.current!.showModal(); sheet.current!.scrollTop = 0; }}>{t('關於')}</button>
       <dialog ref={sheet} className="sheet keys about" data-testid="about-sheet" aria-labelledby="about-title" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
         <h2 id="about-title">{t('關於《AQUIFER WARS》')}</h2>
         <p>{t('這是一款免費、免安裝的地下水科普與教學互動模擬（公開測試版）。')}</p>

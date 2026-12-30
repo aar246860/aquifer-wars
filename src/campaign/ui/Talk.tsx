@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactElement, type React
 import { MAP_H, MAP_W } from '../../engine/constants';
 import { english, t } from '../../i18n';
 import type { Game } from '../../ui/game';
+import { hand } from '../../ui/touch/device';
 import { personOf, type Who } from '../cast';
 import type { Frame } from '../director';
 import { TYPING } from '../radio';
@@ -113,7 +114,7 @@ export function Talk({ game, title, frames, end, onDone, foot }: TalkProps): Rea
       <div className="room-buttons">
         {ended ? foot : (
           <>
-            <button className="primary" data-testid="talk-next" autoFocus onClick={next}>{!typed ? t('顯示整句') : last ? end : t('下一句')}<kbd>{t('空白鍵')}</kbd></button>
+            <button className="primary" data-testid="talk-next" autoFocus onClick={next}>{!typed ? t('顯示整句') : last ? end : t('下一句')}{!hand.finger && <kbd>{t('空白鍵')}</kbd>}</button>
             {!last && <button className="secondary" data-testid="talk-skip" onClick={skip}>{t('跳過')}</button>}
           </>
         )}

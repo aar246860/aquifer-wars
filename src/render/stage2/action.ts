@@ -1,3 +1,4 @@
+import { FEW, quality } from '../quality';
 import { BUILDINGS, FISSURE, TIDE, UNITS, type FactionId } from '../../data';
 import { TILE } from '../../engine/constants';
 import type { Sim } from '../../engine/sim';
@@ -405,7 +406,7 @@ export class Action {
     const due = this.next.filter((n) => n.at <= this.time);
     if (due.length > 0) { this.next = this.next.filter((n) => n.at > this.time); for (const n of due) n.run(); }
     const alive = <T extends { life: number }>(list: T[], most: number): T[] => { const left = list.filter((p) => (p.life -= dt) > 0); return left.length > most ? left.slice(left.length - most) : left; };
-    this.glows = alive(this.glows, 28); this.sparks = alive(this.sparks, 700); this.smoke = alive(this.smoke, 140); this.flares = alive(this.flares, 60); this.beams = alive(this.beams, 80); this.rings = alive(this.rings, 40); this.rows = alive(this.rows, 30); this.jets = alive(this.jets, 18); this.walls = alive(this.walls, 14); this.pools = alive(this.pools, 14);
+    this.glows = alive(this.glows, 28); this.sparks = alive(this.sparks, quality.light ? 700 * FEW : 700); this.smoke = alive(this.smoke, quality.light ? 140 * FEW : 140); this.flares = alive(this.flares, 60); this.beams = alive(this.beams, 80); this.rings = alive(this.rings, 40); this.rows = alive(this.rows, 30); this.jets = alive(this.jets, 18); this.walls = alive(this.walls, 14); this.pools = alive(this.pools, 14);
     for (const p of this.sparks) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= p.fall * dt;
       if (p.fall > 100) { const k = Math.exp(-2.6 * dt); p.vx *= k; p.vy *= k; }

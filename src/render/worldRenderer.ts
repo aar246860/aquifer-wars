@@ -13,7 +13,7 @@ import { buildingFrame, isMined, isRunning } from './activity';
 import { FieldLayer } from './fieldLayer';
 import { HeadLayer } from './headLayer';
 import { pulseNodes, type Pt } from './fields';
-import { cellBlock, concentricRings, drawFlowNet, drawdownRipples, imageWellOutline, placeNet, projectionAreas, sawtooth, siegeMesh, type Ram, type WallNet } from './groundFx';
+import { cased, cellBlock, concentricRings, drawFlowNet, drawdownRipples, imageWellOutline, placeNet, projectionAreas, sawtooth, siegeMesh, type Ram, type WallNet } from './groundFx';
 import type { Sprite } from './mesh';
 import type { Stage } from './stage2/stage';
 import { GUARD_FRAMES, NODE_FRAMES } from './agentModels';
@@ -56,6 +56,8 @@ export interface View {
   feel?: Feel;
   /** Selection box, in the world. */
   drag: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** The box is drawn by a finger, which hides part of it. */
+  bold?: boolean;
   placing: Placement | null;
   /** Wall preview: tiles to outline. */
   casting: { x: number; y: number; tiles: { tx: number; ty: number }[]; inRange: boolean } | null;
@@ -259,8 +261,16 @@ export class WorldRenderer {
     if (view.drag) {
       const x0 = (view.drag.x0 - camX) * scale, y0 = (view.drag.y0 - camY) * scale, x1 = (view.drag.x1 - camX) * scale, y1 = (view.drag.y1 - camY) * scale;
       const x = Math.min(x0, x1), y = Math.min(y0, y1), dw = Math.abs(x1 - x0), dh = Math.abs(y1 - y0);
-      g.fillStyle = 'rgba(123,224,160,0.10)';
+      g.fillStyle = view.bold ? 'rgba(123,224,160,0.16)' : 'rgba(123,224,160,0.10)';
       g.fillRect(x, y, dw, dh);
+      if (view.bold) {
+        const line = 2 * Math.max(1, g.canvas.width / Math.max(1, g.canvas.clientWidth)), arm = Math.min(dw, dh, line * 12) / 2, box = new Path2D(), ends = new Path2D();
+        box.rect(x, y, dw, dh);
+        for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + dw, y, -1, 1], [x + dw, y + dh, -1, -1], [x, y + dh, 1, -1]]) { ends.moveTo(cx + sx * arm, cy); ends.lineTo(cx, cy); ends.lineTo(cx, cy + sy * arm); }
+        cased(g, box, '#7BE0A0', line, 1);
+        cased(g, ends, '#F4FFF8', line * 1.6, 1);
+        return;
+      }
       g.strokeStyle = '#7BE0A0';
       g.lineWidth = 1;
       g.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(dw), Math.round(dh));

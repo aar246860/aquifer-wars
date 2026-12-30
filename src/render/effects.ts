@@ -1,3 +1,4 @@
+import { FEW_PARTICLES, quality } from './quality';
 import { BUILDINGS, FLOOD } from '../data';
 import type { Flood, PlayerId } from '../engine/types';
 import type { Sim } from '../engine/sim';
@@ -369,6 +370,7 @@ export class Effects {
     this.chain.left -= dt;
     const alive = <T extends { life: number }>(list: T[]): T[] => list.filter((p) => (p.life -= dt) > 0);
     this.particles = alive(this.particles);
+    if (quality.light && this.particles.length > FEW_PARTICLES) this.particles.splice(0, this.particles.length - FEW_PARTICLES);
     if (this.particles.length > 900) this.particles.splice(0, this.particles.length - 900);
     for (const p of this.particles) {
       p.x += p.vx * dt;
