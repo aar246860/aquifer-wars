@@ -51,7 +51,7 @@ export class Actor {
   /** Steps out as new: no way back from wherever it was. */
   reset(): void { this.fresh = true; this.fallen = 0; this.jolt = 0; this.joltT = 9; }
   /** A blow that flies in the direction `a`: the back gives way with it at once and comes back slowly. A light one does not wipe out what is left of a heavy one. */
-  struck(a: number, k: number): void { const d = a - this.yaw, had = this.jolt * this.sway(), now = Math.min(1, 0.3 + k * 0.8); if (now < had) return; this.jolt = now; this.joltT = 0.02; this.joltX = Math.cos(d); this.joltY = Math.sin(d); this.joltA = a; }
+  struck(a: number, k: number): void { const d = a - this.yaw, had = this.jolt * this.sway(), now = Math.min(1, 0.4 + k * 0.85); if (now < had) return; this.jolt = now; this.joltT = 0.02; this.joltX = Math.cos(d); this.joltY = Math.sin(d); this.joltA = a; }
   private sway(): number { const t = this.joltT; return t < 0.05 ? ease(t / 0.05) : 1 - ease((t - 0.05) / 0.26); }
 
   private act(u: Unit): Act {
@@ -113,7 +113,7 @@ export class Actor {
     for (let i = 0; i < POSE_N; i++) this.pose[i] = p.y[i]; this.yaw = p.y[EXTRA.yaw]; this.drift[0] = p.y[EXTRA.east]; this.drift[1] = p.y[EXTRA.south]; this.drift[2] = p.y[EXTRA.up];
     // The eyes are first, then the back, then the hips; the feet follow one after the other.
     const lag = Math.max(-1.5, Math.min(1.5, near - this.yaw)), { pose: o_ } = this; o_[AT.twist] -= Math.max(-0.75, Math.min(0.75, lag * 0.7)); o_[AT.look] = -Math.max(-0.5, Math.min(0.5, lag * 0.5));
-    this.joltT += dt; const j = this.jolt * this.sway(); if (j > 0) { o_[AT.lean] += 0.44 * j * this.joltX; o_[AT.nod] += 0.36 * j * this.joltX; o_[AT.tilt] += 0.36 * j * this.joltY; o_[AT.twist] += 0.4 * j * this.joltY; o_[0] += 3.4 * j * this.joltX; o_[1] -= 3 * j * this.joltY; o_[2] -= 1.8 * j; }
+    this.joltT += dt; const j = this.jolt * this.sway(); if (j > 0) { o_[AT.lean] += 0.48 * j * this.joltX; o_[AT.nod] += 0.36 * j * this.joltX; o_[AT.tilt] += 0.36 * j * this.joltY; o_[AT.twist] += 0.4 * j * this.joltY; o_[0] += 3.4 * j * this.joltX; o_[1] -= 3 * j * this.joltY; o_[2] -= 1.8 * j; }
     this.plant(how, go > 0.3 || how === Act.dash || how === Act.thrown || how === Act.fall, lag, dt, x, y, j);
   }
 
