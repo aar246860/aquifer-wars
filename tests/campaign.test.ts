@@ -77,16 +77,16 @@ const inTalk = [...BRIEFING.flatMap((f) => f.lines), ...CAMP.lines, ...Object.va
 function screenplay(): string {
   const lines = (ls: readonly Line[]): string => ls.map((l) => `- **${CAST[l.who].name}**：${l.text}`).join('\n');
   const when: Record<string, string> = {
-    opening: '開場，基地上空', march: '第五名尖兵走出達西定律門', downward: '尖兵第一次看清鑽塔', pressure: '第一座塔的結構低於六成二', first: '塔倒。地面下陷，水位開始掉',
-    turn: '反轉。戰鬥停住，鏡頭移到水位最低的井', charge: '鏡頭移到還站著的塔', relayBegin: '觀測車開到斷塔旁', relayHalf: '站到一半時間', relayDone: '站滿 45 秒，車隊調頭',
-    rigLost: '一座回灌塔失守', anvil: '時間到，車隊沒有被喊停。鐵砧號開到兩軍之間', handover: '時間到，車隊早已停下。鐵砧號開到塔旁', calm: '接著，全員停火', signal: '頻道混入無署名訊號', lostCar: '失敗：觀測車損毀', lostWater: '失敗：水位過低', lostRigs: '失敗：兩座塔都倒',
+    opening: '開場，基地上空', march: '第五名尖兵走出達西定律門', downward: '尖兵第一次看清楚鑽塔', pressure: '第一座塔的結構剩不到 62%', first: '塔倒了。地面下陷，水位開始往下掉',
+    turn: '劇情反轉。戰鬥暫停，鏡頭轉到水位最低的井', charge: '鏡頭轉到還沒倒的塔', relayBegin: '觀測車開到倒掉的塔旁邊', relayHalf: '停留時間過了一半', relayDone: '停滿 45 秒，車隊掉頭離開',
+    rigLost: '失去一座回灌塔', anvil: '時間到，沒有人叫車隊停下來。鐵砧號開到兩邊中間', handover: '時間到，車隊早就停了。鐵砧號開到塔旁邊', calm: '接著，雙方停火', signal: '頻道出現無署名訊號', lostCar: '失敗：觀測車被擊毀', lostWater: '失敗：水位太低', lostRigs: '失敗：兩座塔都倒了',
   };
   const cond = (c: unknown): string => (Array.isArray(c) ? (c[0] === -Infinity ? `≤${c[1]}` : c[1] === Infinity ? `≥${c[0]}` : `${c[0]} 到 ${c[1]}`) : String(c));
   return [
     '### 簡報', ...BRIEFING.map((f, i) => `〔第 ${i + 1} 格。${f.place}${f.note ? `，${f.note}` : ''}〕\n\n${lines(f.lines)}`),
     '### 戰場', ...Object.entries(SCENES).map(([k, ls]) => `〔${when[k]}〕\n\n${lines(ls)}`),
     '### 局內插話', '| 觸發條件 | 台詞 |\n|---|---|\n' + STORYLETS.map((s) => `| ${Object.entries(s.when).map(([k, c]) => `\`${k}\` ${cond(c)}`).join('、')} | ${s.lines.map((l) => `${CAST[l.who].name}：${l.text}`).join('<br>')} |`).join('\n'),
-    '### 戰後', `〔${CAMP.place}〕\n\n${lines(CAMP.lines)}`, `〔工班沒有人傷亡〕\n\n${lines(TOLL.none)}`, `〔傷亡 9 人以內〕\n\n${lines(TOLL.some)}`, `〔傷亡更多〕\n\n${lines(TOLL.many)}`,
+    '### 戰後', `〔${CAMP.place}〕\n\n${lines(CAMP.lines)}`, `〔工班沒有傷亡〕\n\n${lines(TOLL.none)}`, `〔傷亡 9 人以內〕\n\n${lines(TOLL.some)}`, `〔傷亡超過 9 人〕\n\n${lines(TOLL.many)}`,
     `〔${QUESTION.place}〕\n\n${lines(QUESTION.lines)}`, ...Object.values(ANSWERS).map((a) => `〔玩家選「${a.label}」〕\n\n${lines(a.lines)}`),
     '### 未結事項', Object.values(DEBTS).map((t) => `- ${t}`).join('\n'),
   ].join('\n\n');
@@ -177,7 +177,7 @@ describe('mission 1', () => {
   });
   it('remarks fit what happens', () => {
     const c = play('standard', { pumps: 5, crowds: true });
-    expect(c.spoken.some((t) => /抽水機太密了/.test(t))).toBe(true);
+    expect(c.spoken.some((t) => /抽水機開太多台了/.test(t))).toBe(true);
     expect(c.spoken.every((t) => !/[{}]/.test(t))).toBe(true);
     expect(GRACE).toBe(15);
   });

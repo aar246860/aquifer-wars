@@ -175,6 +175,6 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
 
 export const AXIOMS: Mission = {
   id: 'axiom', title: t('叛離公理'), subtitle: t('第 5 關'), map: 'standard', victory: t('紀錄帶出來了'), briefing: (c) => acts(BRIEFING, c),
-  orders: () => [{ text: t('擊破三座護盾陣列') }, { text: t('帶原始紀錄突圍到西南方的卡車') }, { text: t('不擊毀舊同僚的觀測車「基準二」'), side: true }],
+  orders: () => [{ text: t('擊破三座護盾陣列') }, { text: t('帶原始紀錄突圍到西南方的卡車') }, { text: t('不擊毀老同事的觀測車「基準二」'), side: true }],
   without: ['sanctum', 'axiom'], build,
 };

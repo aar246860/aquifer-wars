@@ -69,7 +69,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
     if (d.inPhase >= next) { next = d.inPhase + force.every; const p = up()[waves % up().length]; send(names.get(p.id)!.name); }
     if (sim.tick % 24 === 0) hunt(sim, 1, wild, up());
     if (up().length < standing) { standing = up().length; d.remark('postLost'); }
-    if (standing < 2) { d.lose(t('兩處測點失守，讀數沒有收斂。'), SCENES.lostPosts.lines); return; }
+    if (standing < 2) { d.lose(t('失守兩個測點，讀數沒有收斂。'), SCENES.lostPosts.lines); return; }
     if (told === 0 && d.inPhase > CONVERGE / 3) { told = 1; d.say(SCENES.wide.lines); } else if (told === 1 && d.inPhase > (CONVERGE * 2) / 3) { told = 2; d.say(SCENES.narrow.lines); }
     if (d.inPhase >= CONVERGE) breakUp();
   };
@@ -125,7 +125,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
     d.enter('well');
     next = 20;
     holders = squad(sim, 1, HOLDERS, 32, 25, Math.PI);
-    for (const u of holders) names.set(u.id, { name: t('四派殘部'), text: t('守著主井，誰也不信誰。') });
+    for (const u of holders) names.set(u.id, { name: t('四派剩下的人'), text: t('守著主井，互相都不信任。') });
     sim.issue({ c: 'hold', player: 1, units: holders.map((u) => u.id) });
     d.after(3, () => d.show({ ...WELL, lines: SCENES.last.lines }));
   };
@@ -168,7 +168,7 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
   return {
     sim, view: { x: at(17), y: at(15) }, storylets: STORYLETS, names, tick,
     goals(): Goal[] {
-      const won = d.outcome === 'won', first: Goal = { id: 'posts', text: t('守住測點，至少保住兩處'), state: d.turned ? 'done' : 'open', live: t('{0}／3', up().length) };
+      const won = d.outcome === 'won', first: Goal = { id: 'posts', text: t('守住測點，至少保住兩個'), state: d.turned ? 'done' : 'open', live: t('{0}／3', up().length) };
       if (!d.turned) return [first, { id: 'car', text: t('基準觀測車不得損毀'), state: 'open', live: `${share(car)}%` }];
       const second: Goal = { id: 'shocks', text: t('衝擊前 5 秒內，把共鳴核放在主井上'), state: caught === SHOCKS ? 'done' : 'open', live: t('{0}／{1}', caught, SHOCKS) };
       if (d.phase === 'chain') return [first, second];
@@ -208,6 +208,6 @@ function build(d: Director, level: Difficulty, fromTurn: boolean, choices: Choic
 
 export const UNSTEADY: Mission = {
   id: 'unsteady', title: t('沒有穩態'), subtitle: t('第 6 關'), map: 'fault', victory: t('主井穩住了'), briefing: (c) => acts(BRIEFING, c),
-  orders: () => [{ text: t('守住三處測點，至少保住兩處') }, { text: t('取得讀數後，前往主井') }],
+  orders: () => [{ text: t('守住三個測點，至少保住兩個') }, { text: t('取得讀數後，前往主井') }],
   without: ['axiom'], build,
 };

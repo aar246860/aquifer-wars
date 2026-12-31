@@ -15,10 +15,10 @@ interface Props { game: Game; view: CampaignView }
 function remembered(c: Choices): string[] {
   const { report, losses, relay, station, wells, anvil, dry, spared, signed } = c;
   return [
-    report === 'honest' ? t('向議長如實上報') : report ? t('只向議長報了水位') : '',
-    losses === undefined ? '' : losses === 0 ? t('老周的工班一個沒少') : t('老周的工班少了 {0} 人', losses), relay ? t('用觀測車的天線喊停了車隊') : '',
-    station === 'saved' ? t('四號站撤出來了') : station ? t('四號站失聯') : '', wells === undefined ? '' : t('點亮 {0} 口老井', wells), anvil === undefined ? '' : anvil ? t('鐵砧號還了') : t('鐵砧號沒有回來'),
-    dry === undefined ? '' : dry ? t('石橋鎮停水超過一分鐘') : t('石橋鎮沒有斷水太久'), spared === undefined ? '' : spared ? t('放過了舊同僚的觀測車') : t('擊毀了舊同僚的觀測車'), signed ? t('公告圖已重新簽署') : '',
+    report === 'honest' ? t('向議長據實回報') : report ? t('只向議長回報水位') : '',
+    losses === undefined ? '' : losses === 0 ? t('老周的工班全員平安') : t('老周的工班少了 {0} 人', losses), relay ? t('用觀測車的天線叫停車隊') : '',
+    station === 'saved' ? t('四號站成功撤離') : station ? t('四號站失聯') : '', wells === undefined ? '' : t('點亮 {0} 口老井', wells), anvil === undefined ? '' : anvil ? t('鐵砧號有還回去') : t('鐵砧號沒有開回來'),
+    dry === undefined ? '' : dry ? t('石橋鎮停水超過一分鐘') : t('石橋鎮沒有停水太久'), spared === undefined ? '' : spared ? t('放過老同事的觀測車') : t('擊毀老同事的觀測車'), signed ? t('公告圖已重新簽署') : '',
   ].filter(Boolean);
 }
 

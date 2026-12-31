@@ -199,7 +199,7 @@ test('the voice in the fog is a signal, and a person only once it has given its 
   await expect(mist).toContainText('加密訊號');
   await expect(page.locator('.room-text h2')).toContainText('灰霧');
   await shot(page, 'l1-fog-signal');
-  await until('被塗掉的那個名字');
+  await until('被塗掉的，就是我的名字');
   await expect.poll(look).toBe('person');
   await expect(mist).toContainText('沈知微');
   await expect(page.locator('.room-text h2')).toContainText('沈知微');

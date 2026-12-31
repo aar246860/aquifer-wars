@@ -157,7 +157,7 @@ describe('words of the shell', () => {
     for (const f of ['analyticals', 'numerics', 'agents', 'stochastics'] as const) expect(statSync(`assets/voice/${f}/${answer(f).id}.mp3`).size).toBeGreaterThan(1000);
   });
   it('the fog is known from the line on in which it gives its name, and not before', () => {
-    const lines = EVENING.flatMap((f) => f.lines).filter((l) => l.who === 'mist'), at = lines.findIndex((l) => l.text.startsWith('沈知微'));
+    const lines = EVENING.flatMap((f) => f.lines).filter((l) => l.who === 'mist'), at = lines.findIndex((l) => l.text.startsWith('我叫沈知微'));
     expect(at).toBeGreaterThan(0);
     expect(lines.map((l) => !!l.known)).toEqual(lines.map((_, i) => i >= at));
   });

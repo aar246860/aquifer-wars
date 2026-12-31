@@ -45,7 +45,7 @@ test('the briefing goes line by line with the space bar, and can be skipped', as
   await expect(page.getByTestId('orders')).toBeVisible();
   await layoutIsSound(page);
   await page.getByTestId('launch').click();
-  await expect(page.getByTestId('radio')).toContainText('基準一就位');
+  await expect(page.getByTestId('radio')).toContainText('基準一就定位');
   await expect(page.getByTestId('goal-troops')).toContainText('3／5');
   // No ultimate in this mission, and its building is not on offer.
   await page.keyboard.press('F1'); await page.keyboard.press('b');
@@ -66,7 +66,7 @@ test('the first rig falls, the water drops and the mission turns round', async (
   await expect(page.getByTestId('goal-water')).toHaveCount(0);
   await shot(page, 'k1-turn');
   await page.keyboard.press('Space');
-  await expect(page.getByTestId('radio')).toContainText('抽水的塔拆了');
+  await expect(page.getByTestId('radio')).toContainText('抽水的塔都拆了');
   expect(await page.evaluate(() => window.__AW__.sim.tick)).toBe(tick);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('shot')).toHaveCount(0);
@@ -85,7 +85,7 @@ test('from the ceasefire to the evening: a choice, the open debts, and all of it
   await forward(page, 50);
   await expect(page.getByTestId('goal-relay')).toHaveAttribute('data-state', 'done');
   await page.evaluate(() => { const g = window.__AW__, d = g.campaign!.director!; for (let i = 0; i < 400 && d.phase === 'rescue' && d.outcome === 'running'; i++) g.fastForward(24); });
-  await expect(page.getByTestId('radio')).toContainText('塔還我', { timeout: 40_000 });
+  await expect(page.getByTestId('radio')).toContainText('塔可以還我了', { timeout: 40_000 });
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('talk')).toBeVisible({ timeout: 40_000 });
   await expect(page.getByTestId('talk-text')).toHaveAttribute('data-full', /七號井/);
@@ -101,7 +101,7 @@ test('from the ceasefire to the evening: a choice, the open debts, and all of it
   await page.reload();
   await page.waitForFunction(() => !!window.__AW__);
   await page.evaluate(() => window.__AW__.openCampaign());
-  await expect(page.getByTestId('choices')).toContainText('只向議長報了水位');
+  await expect(page.getByTestId('choices')).toContainText('只向議長回報水位');
   await page.getByTestId('campaign-back').click();
   await expect(page.getByTestId('title')).toBeVisible();
   await expect(page.getByTestId('campaign')).toContainText('繼續第 2 關');
