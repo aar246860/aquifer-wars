@@ -78,6 +78,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
       {watch ? <WatchBar hud={hud} watch={watch} /> : phone ? null : <TopBar game={game} hud={hud} />}
       <main className="field">
         <canvas ref={canvas} data-testid="field" aria-label={t('戰場')} />
+        <span className="veil warm" aria-hidden="true" />
         {hud.phase === 'playing' && (!hud.paused || watch) && (
           <div className="messages" aria-live="polite">
             {hud.cast && <div className={`msg cast ${hud.cast.faction}`} data-testid="cast">{hud.cast.text}</div>}

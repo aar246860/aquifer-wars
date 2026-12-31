@@ -275,6 +275,8 @@ button.slot:not(:disabled):hover { --rim: #FF6A5A; --fill: #3A1714; }
 .cmd.active { --rim: var(--gilt); --fill: linear-gradient(180deg, #3B2A0B, #7A5A1C); color: #FFF0C8; }
 /* Cooling down: the dark sector shrinks clockwise, the seconds stand on it. */
 .veil { position: absolute; inset: 1px; background: conic-gradient(rgba(3, 6, 9, 0.12) calc((1 - var(--left)) * 360deg), rgba(3, 6, 9, 0.8) 0); }
+/* Painted once while the page loads. The graphics card takes 60 ms to learn this gradient, and it should not do so in a fight. */
+.veil.warm { inset: 0 auto auto 0; width: 40px; height: 40px; pointer-events: none; background: conic-gradient(rgba(3, 6, 9, 0.01) 180deg, rgba(3, 6, 9, 0.02) 0); }
 .count { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; font: 800 22px/1 var(--mono); color: #FFFFFF; text-shadow: 0 0 6px #000000, 0 0 10px var(--glow); }
 .ace-button .count { font-size: 30px; }
 .cmd.cooling { --rim: #37434C; --fill: linear-gradient(180deg, #22323C, #3A505C); color: #93A3AD; }
