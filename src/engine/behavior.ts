@@ -93,6 +93,7 @@ const restTurret = (u: Unit): void => {
 /** Pick a target if needed and engage it. Returns false when there is nothing to shoot at. */
 function fight(sim: Sim, u: Unit, chase: boolean): boolean {
   if (UNITS[u.type].role === 'worker') return false;
+  if (sim.traits?.lurks(u)) { u.target = 0; return false; }
   const range = sim.weapon(u).range * TILE;
   // Whoever fights hand to hand must notice the guns that already reach it.
   const reach = chase ? Math.max(range + 2.5 * TILE, NOTICE * TILE) : range;
@@ -161,6 +162,7 @@ function doCast(sim: Sim, u: Unit, x: number, y: number): void {
   if (dist > w.castRange * TILE) { steer(sim, u, x, y); if (u.arrived) nextOrder(u); return; }
   const tiles = wallTiles(u.x, u.y, x, y, w.tiles).filter((t) => !sim.nav.isBlocked(t.tx, t.ty));
   if (tiles.length === 0) { sim.notice(u.owner, 'badSite'); nextOrder(u); return; }
+  sim.traits?.unveil(u);
   u.energy -= w.energy;
   u.abilityCd = Math.round(w.cooldown / DT);
   u.turret = atan2(dy, dx);

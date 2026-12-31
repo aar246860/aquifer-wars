@@ -13,7 +13,7 @@ const PROJECTILE_SPEED = { bullet: 16, shell: 13, arty: 15 } as const;
 /** Shield first at 100%, then the rest on the hull scaled by the armour matrix. Returns points removed. */
 export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageType, source: number, by: PlayerId, shieldBonus?: WeaponDef['shieldBonus'], area = false): number {
   if (target.dead) return 0;
-  let dmg = sim.traits ? sim.traits.damage(target, raw, source, by, area) : raw;
+  let dmg = sim.traits ? sim.traits.damage(target, raw, source, by, area, ARMOR_MATRIX[type][target.kind === 'unit' ? UNITS[target.type].armor : 'building']) : raw;
   let armor: keyof (typeof ARMOR_MATRIX)['normal'] = 'building';
   if (target.kind === 'unit') {
     const d = UNITS[target.type];

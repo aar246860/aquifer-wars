@@ -1,4 +1,4 @@
-import { BUILDINGS, DETECTION, UNITS, type BuildingType, type UnitType, type WeaponDef } from '../../data';
+import { AIRBORNE, BUILDINGS, DETECTION, UNITS, type BuildingType, type UnitType, type WeaponDef } from '../../data';
 import { BRANCHES, type BranchDef, type BranchId, type PowerSpec } from '../../data/branches';
 import { TILE, secs } from '../constants';
 import { drain } from '../combat';
@@ -33,7 +33,7 @@ export interface Stage {
 }
 const freshStage = (): Stage => ({ branch: null, left: 0, ready: false, readyAt: 0, powerAt: 0, phantoms: 0, traits: [] });
 const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
-const BOTH = [0, 1] as const;
+const BOTH = [0, 1] as const, USUAL = { chance: 1, more: 0 } as const, ORDER = [true, false] as const;
 
 /** Everything about the second stage of a match. `Sim.traits` is null in a match without it. */
 export class Traits {
@@ -48,6 +48,8 @@ export class Traits {
   private readonly spare: Extra[] = [];
   private on: readonly [Lists, Lists] = [none(), none()];
   private readonly spot: Point = { x: 0, y: 0 };
+  /** What armour leaves of the hit that is being worked out. */
+  private soak = 1;
 
   constructor(readonly sim: Sim, seed: number) { this.rng = new Prng((seed ^ 0x5bd1e995) >>> 0); }
 
@@ -120,9 +122,9 @@ export class Traits {
     this.spare.push(wipe(x));
   }
   /** A realisation of this unit steps out beside it: weaker, soon gone, and it needs no bandwidth. */
-  phantom(u: Unit, seconds: number, body: number): void {
+  phantom(u: Unit, seconds: number, body: number): boolean {
     const { sim } = this, a = this.rng.range(0, Math.PI * 2), x = u.x + cos(a) * (u.r * 2 + 4), y = u.y + sin(a) * (u.r * 2 + 4);
-    if (sim.nav.isBlockedAt(x, y)) return;
+    if (sim.nav.isBlockedAt(x, y)) return false;
     const o = sim.spawnUnit(u.owner, u.type, x, y), first = u.orders[0];
     o.maxHp = Math.max(1, Math.round(o.maxHp * body)); o.hp = o.maxHp;
     o.squad = { until: sim.tick + secs(seconds), core: 0 };
@@ -132,11 +134,21 @@ export class Traits {
     this.of(o).phantom = true;
     this.stages[u.owner].phantoms++;
     this.trails.add('split', u.owner, sim.tick, u.x, u.y, x, y);
+    return true;
   }
-  /** What a storm of the own side does to the chance of a split here, and to how many there may be. */
-  storm(u: Unit, what: 'chance' | 'more'): number {
-    for (const a of this.powers) if (a.kind === 'storm' && a.owner === u.owner && this.works(a) && this.inside(a, u.x, u.y)) return this.spec(a).with[what];
-    return what === 'chance' ? 1 : 0;
+  /** What a power does to the splitting of this unit: factor on the chance, and how many phantoms more there may be. */
+  splits(u: Unit): { chance: number; more: number } {
+    for (const a of this.powers) if (this.works(a)) { const s = POWERS[a.kind].splits?.(this, a, u); if (s) return s; }
+    return USUAL;
+  }
+  /** Splits because it was told to. False when there is no room for one more. */
+  split(u: Unit): boolean {
+    for (const { phantoms: n } of this.stages[u.owner].traits) {
+      if (!n || this.stages[u.owner].phantoms >= n.cap + this.splits(u).more) continue;
+      // Beside a rock some sides are taken.
+      for (let i = 0; i < 4; i++) if (this.phantom(u, n.seconds, n.body)) return true;
+    }
+    return false;
   }
   isPhantom(e: Entity): boolean { return e.kind === 'unit' && (this.extras.get(e.id)?.phantom ?? false); }
 
@@ -161,7 +173,7 @@ export class Traits {
     if (tick % REFRESH === 0) { this.settle(); this.refresh(); }
   }
 
-  private refresh(): void { for (const p of BOTH) for (const t of this.on[p].refresh) t.refresh!(this, p); }
+  private refresh(): void { for (const first of ORDER) for (const p of BOTH) for (const t of this.on[p].refresh) if (!!t.first === first) t.refresh!(this, p); }
 
   /** Pays what was put off, and holds up the skills of whoever lags. */
   private settle(): void {
@@ -187,9 +199,16 @@ export class Traits {
     return this.sim.players[p].compute < d.power.compute ? 'noCompute' : null;
   }
 
+  /** Why it cannot be called at this place. */
+  placeProblem(p: PlayerId, x: number, y: number): Notice | null {
+    const fog = this.sim.fog[p];
+    if (fog.at(Math.floor(x / TILE), Math.floor(y / TILE)) === 0) return 'unexplored';
+    return this.branch(p)?.power.sight && !fog.visibleAt(x, y) ? 'unseen' : null;
+  }
+
   call(p: PlayerId, x: number, y: number): void {
     const { sim } = this, d = this.branch(p)?.power, rule = d && POWERS[d.kind];
-    const why = this.powerProblem(p) ?? (sim.fog[p].at(Math.floor(x / TILE), Math.floor(y / TILE)) === 0 ? 'unexplored' : null);
+    const why = this.powerProblem(p) ?? this.placeProblem(p, x, y);
     if (why || !d || !rule) { sim.notice(p, why ?? 'needBranch'); return; }
     const target = rule.aims ? rule.aims(this, p, x, y) : 0;
     if (rule.aims && !target) { sim.notice(p, 'noTarget'); return; }
@@ -207,7 +226,7 @@ export class Traits {
   // ---- what the engine asks -----------------------------------------------------------------
 
   weapon(u: Unit): WeaponDef | null {
-    for (const t of this.stages[u.owner].traits) { const w = t.weapon?.(u); if (w) return w; }
+    for (const t of this.stages[u.owner].traits) { const w = t.weapon?.(this, u); if (w) return w; }
     return null;
   }
 
@@ -218,9 +237,9 @@ export class Traits {
 
   /** Factor on the speed; `slow` is what the ground makes of it. */
   pace(u: Unit, slow: number): number {
-    const free = this.footloose(u);
-    if (free) slow = 1;
-    else for (const a of this.powers) if (this.works(a)) { const f = POWERS[a.kind].pace; if (f) slow *= f(this, a, u); }
+    if (this.footloose(u)) slow = 1;
+    // Whatever a power does to the water holds up everybody.
+    for (const a of this.powers) if (this.works(a)) { const f = POWERS[a.kind].pace; if (f) slow *= f(this, a, u); }
     let k = slow < 1 ? this.relief(u, slow) : slow;
     const x = this.of(u);
     for (const t of this.on[u.owner].pace) k *= t.pace!(this, u, x);
@@ -243,6 +262,9 @@ export class Traits {
   haste(u: Unit): number { let k = 1; for (const t of this.stages[u.owner].traits) if (t.haste) k *= t.haste(u); return k; }
   toggle(u: Unit): boolean { for (const t of this.stages[u.owner].traits) if (t.toggle?.(this, u, this.of(u))) return true; return false; }
 
+  /** Is it in the second of its two stances? */
+  second(u: Unit): boolean { return u.mode === 'implicit' || (this.extras.get(u.id)?.alt ?? false); }
+
   /** Stands in a zone of the other side that takes its attention away. */
   jammed(u: Unit, x: Extra): boolean {
     const foe = other(u.owner);
@@ -253,8 +275,12 @@ export class Traits {
 
   /** Nobody can see or hit it. */
   apart(u: Unit): boolean { return (this.extras.get(u.id)?.apart ?? 0) > this.sim.tick; }
-  /** Does not shoot, so as not to give itself away. */
-  quiet(u: Unit): boolean { return this.extras.get(u.id)?.hidden ?? false; }
+  /** Does not shoot now. */
+  quiet(u: Unit): boolean { const x = this.extras.get(u.id); return !!x && (x.hidden || x.waits); }
+  /** Hides, and looks for nobody: it would walk into their arms. */
+  lurks(u: Unit): boolean { return this.extras.get(u.id)?.hidden ?? false; }
+  /** Does something that everybody can see. */
+  unveil(u: Unit): void { const x = this.extras.get(u.id); if (x?.hidden) { x.hidden = x.alt = false; x.turnedAt = this.sim.tick; this.sim.events.push({ e: 'mode', id: u.id, x: u.x, y: u.y, mode: u.mode }); } }
   hides(u: Unit): boolean {
     const x = this.extras.get(u.id);
     return !!x && (x.apart > this.sim.tick || (x.hidden && !x.found));
@@ -277,7 +303,8 @@ export class Traits {
   }
 
   /** What a hit is worth once both sides have had their say. */
-  damage(to: Entity, raw: number, source: number, by: PlayerId, area: boolean): number {
+  damage(to: Entity, raw: number, source: number, by: PlayerId, area: boolean, soak = 1): number {
+    this.soak = soak;
     if (to.kind === 'unit' && this.apart(to)) return 0;
     const from = this.sim.units.get(source);
     let d = raw;
@@ -288,6 +315,12 @@ export class Traits {
     for (const a of this.powers) if (a.owner === to.owner && this.works(a)) d = POWERS[a.kind].struck?.(this, a, to, d) ?? d;
     for (const t of this.on[to.owner].struck) d = t.struck!(this, to, from, d, area);
     return d;
+  }
+
+  /** What a point of this hit would cost its target. Whatever is put off or handed on is counted after armour, as it is paid without. */
+  worth(to: Unit): number {
+    const d = UNITS[to.type];
+    return (to.shield > 0 ? 1 : this.soak) * (to.air > 0 ? AIRBORNE.bonus : 1) * (to.mode === 'implicit' && d.implicit ? d.implicit.damageFactor : 1);
   }
 
   /** After the hit, with what it has really taken. */
@@ -317,7 +350,7 @@ export class Traits {
 
   /** Takes over damage that was meant for somebody else, as long as that does not kill. True if it did. */
   carry(u: Unit | undefined, amount: number): boolean {
-    if (!u || u.dead || amount <= 0 || u.hp + u.shield <= amount + 1) return false;
+    if (!u || u.dead || amount <= 0 || this.apart(u) || u.hp + u.shield <= amount + 1) return false;
     drain(this.sim, u, amount, other(u.owner));
     return true;
   }
@@ -338,6 +371,11 @@ export class Traits {
     return n;
   }
 
+  /** The terms of an order as they are now. They hold until it is delivered or taken back. */
+  terms(p: PlayerId, type: UnitType): { data: number; compute: number; count: number; size: number } {
+    const d = UNITS[type];
+    return { data: this.cost(p, d.data), compute: this.cost(p, d.compute), count: (d.batch ?? 1) + this.brood(p, type), size: this.sim.orderSize(p, type) };
+  }
   cost(p: PlayerId, points: number): number { for (const t of this.stages[p].traits) if (t.price) points = Math.round(points * t.price); return points; }
   brood(p: PlayerId, type: UnitType): number { let n = 0; for (const t of this.stages[p].traits) n += t.brood?.(type) ?? 0; return n; }
   siteFree(p: PlayerId, type: BuildingType): boolean { return this.stages[p].traits.some((t) => t.siteFree?.(type)); }
@@ -347,8 +385,10 @@ export class Traits {
   /** Is the head of this well kept from player p? Those around the buildings of the other side. */
   masked(p: PlayerId, r: Resource): boolean {
     const foe = other(p);
-    if (!this.stages[foe].traits.some((t) => t.masks)) return false;
-    for (const b of this.sim.buildings.values()) if (b.owner === foe && b.done && BUILDINGS[b.type].role === 'hall' && (b.x - r.x) ** 2 + (b.y - r.y) ** 2 < (12 * TILE) ** 2) return true;
+    let far = 0;
+    for (const t of this.stages[foe].traits) far = Math.max(far, t.masks ?? 0);
+    if (far === 0) return false;
+    for (const b of this.sim.buildings.values()) if (b.owner === foe && b.done && BUILDINGS[b.type].role === 'hall' && (b.x - r.x) ** 2 + (b.y - r.y) ** 2 < (far * TILE) ** 2) return true;
     return false;
   }
 
@@ -380,7 +420,7 @@ export class Traits {
     return {
       rng: this.rng.state, powers: this.powers, links: [...this.links],
       stages: this.stages.map((s) => [s.branch, s.left, s.ready, s.powerAt, s.phantoms]),
-      extras: [...this.sim.units.values()].map((u) => { const x = this.of(u); return [u.id, x.owed, x.owedUntil, x.lagUntil, x.charge, x.shot, x.hidden, x.found, x.stackOn, x.stack, x.cloaked, x.covered, x.support, x.partners, x.seen, x.unsure, x.guard, x.zones, x.phantom, x.apart, x.memory]; }),
+      extras: [...this.sim.units.values()].map((u) => { const x = this.of(u); return [u.id, x.owed, x.owedUntil, x.lagUntil, x.charge, x.shot, x.alt, x.waits, x.turnedAt, x.hidden, x.found, x.stackOn, x.stack, x.cloaked, x.covered, x.support, x.mates, x.partners, x.seen, x.unsure, x.guard, x.zones, x.phantom, x.apart, x.memory]; }),
     };
   }
 }

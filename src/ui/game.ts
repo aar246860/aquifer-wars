@@ -5,7 +5,7 @@ import { SQUAD } from '../comms/bust/cast';
 import { LivePortrait } from '../comms/bust/live';
 import { shelf } from '../comms/bust/shelf';
 import { PortraitRenderer } from '../comms/portraitRenderer';
-import { AQUIFER, ECONOMY, FISSURE, orderBandwidth, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
+import { AQUIFER, ECONOMY, FISSURE, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
 import { BRANCHES, BUILDINGS, FIELD_NAME, ULTIMATES, UNITS, buildingFor } from '../i18n/names';
 import { DT, MAP_H, MAP_W, TICK_RATE, TILE, WORLD_H, WORLD_W } from '../engine/constants';
 import { wallTiles } from '../engine/behavior';
@@ -161,7 +161,7 @@ const NOTICE_TEXT: Record<Notice, string> = {
   queueFull: t('生產佇列已滿'), badSite: t('此處無法建造'), noTarget: t('目標附近沒有可標記的敵軍'), needField: t('必須建於{0}內'),
   needNode: t('必須建於超算節點上'), enemyOnSite: t('建造位置遭敵軍佔據'), tooCloseToWells: t('主堡離資源太近'),
   needTech: t('尚未解鎖前置科技'), noEnergy: t('能量不足'), onCooldown: t('技能冷卻中'),
-  runaway: t('代理幻覺失控，暫時不聽指令'), deployed: t('攻城車架設中，無法移動'), unexplored: t('尚未探勘此區域'),
+  runaway: t('代理幻覺失控，暫時不聽指令'), deployed: t('攻城車架設中，無法移動'), unexplored: t('尚未探勘此區域'), unseen: t('只能指定看得見的地方'), busy: t('交戰中，2 秒內不能隱匿'),
   burrowed: t('潛伏者潛地中，需先鑽出才能移動'), noSeed: t('選取的種子體皆已指派建造任務'),
   onlyOne: t('終極建築同時限建一座'), needUltimate: t('需要先建成終極建築'), noCharge: t('蒸餾充能不足'),
   branchLocked: t('已選定另一條分支'), needHall: t('需要一座完工的主堡'), needStage: t('需要先建成兵營與採集建築'), needBranch: t('尚未選擇分支'),
@@ -972,13 +972,15 @@ export class Game {
     const s = branchFor(this.sim, ME);
     if (!s) return;
     this.audio.click();
-    if (s.step === 'locked' || s.step === 'open' || s.step === 'building') { this.picking = !this.picking; this.mode = { m: 'none' }; this.at = null; this.publish(); return; }
+    if (s.step === 'locked' || s.step === 'open' || s.step === 'building') { this.showBranches(); return; }
     if (s.why) { this.showNotice(s.why); return; }
     this.mode = this.mode.m === 'power' ? { m: 'none' } : { m: 'power' };
     this.at = this.touch ? this.middle() : null;
     this.lasso = 'off';
     this.publish();
   }
+  /** Both cards, also once the choice is long made. */
+  private showBranches(): void { this.picking = !this.picking; this.mode = { m: 'none' }; this.at = null; this.publish(); }
   closeBranches(): void { this.picking = false; this.publish(); }
   chooseBranch(id: BranchId): void {
     const why = refusal(this.sim, ME, id);
@@ -1331,7 +1333,7 @@ export class Game {
         return;
       }
       case 'power': {
-        const problem = sim.traits?.powerProblem(ME) ?? (this.unexplored(x, y) ? 'unexplored' : null);
+        const problem = sim.traits?.powerProblem(ME) ?? sim.traits?.placeProblem(ME, x, y);
         if (problem) { this.showNotice(NOTICE_TEXT[problem]); return; }
         this.feel.ping(x, y, 'attack');
         this.issue({ c: 'power', player: ME, x, y });
@@ -1393,19 +1395,18 @@ export class Game {
         break;
       case 'toggle':
         this.comms.order('MOVE', null);
-        this.issue({ c: 'toggleMode', player: ME, units: withStance(this.ownUnits(), a.stance) });
+        this.issue({ c: 'toggleMode', player: ME, units: withStance(this.ownUnits(), a.stance, this.sim) });
         break;
       case 'holdFire': this.comms.order('MOVE', null); this.issue({ c: 'holdFire', player: ME, units, on: a.on }); break;
       case 'buildPage': this.buildPage = true; break;
       case 'place': this.mode = { m: 'build', type: a.type }; this.at = this.touch ? this.siteFor(a.type) : null; break;
       case 'train': this.train(a.type); break;
+      case 'branches': this.showBranches(); break;
       case 'locked': this.showNotice(a.why); break;
       case 'cancel': this.cancel(); break;
     }
     this.publish();
   }
-
-  private unexplored(x: number, y: number): boolean { return this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED; }
 
   /** Hotkey U or the ace slot: arms the ultimate, disarms it again, or says what is missing. One that covers the whole map goes off at once. */
   aimUltimate(): void {
@@ -1429,10 +1430,10 @@ export class Game {
     if (!b) return;
     // The commander confirms only what can really be paid for and queued.
     const button = this.commands().find((k) => k?.action.a === 'train' && k.action.type === type);
-    const more = this.sim.orderSize(ME, type) / (UNITS[type].batch ?? 1), room = this.sim.bandwidthUsed(ME) + orderBandwidth(UNITS[type]) * more <= this.sim.bandwidthCap(ME);
+    const room = this.sim.bandwidthUsed(ME) + this.sim.orderSize(ME, type) <= this.sim.bandwidthCap(ME);
     // What the rules would refuse for want of compute is answered here, where it is known how much is missing.
-    const { data, compute } = this.sim.players[ME], price = UNITS[type];
-    if (data >= this.sim.cost(ME, price.data) && compute < price.compute && room && b.queue.length < ECONOMY.queueLimit) { this.refuse('noCompute', price.compute); return; }
+    const { data, compute } = this.sim.players[ME], price = this.sim.cost(ME, UNITS[type].compute);
+    if (data >= this.sim.cost(ME, UNITS[type].data) && compute < price && room && b.queue.length < ECONOMY.queueLimit) { this.refuse('noCompute', price); return; }
     if (button && !button.poor && !button.locked && room && b.queue.length < ECONOMY.queueLimit) this.comms.order('MOVE', null);
     this.issue({ c: 'train', player: ME, building: b.id, type });
   }
@@ -1505,7 +1506,7 @@ export class Game {
       if (u && s) aiming = { kind: s.kind, from: { x: u.x, y: u.y }, x, y, range: s.range * TILE, radius: s.radius * TILE, ready: skillReady(u) };
     }
     const power = this.mode.m === 'power' ? this.sim.traits?.branch(ME)?.power : undefined;
-    const striking = spot && power ? { x, y, known: !this.unexplored(x, y), radius: power.radius } : spot && this.mode.m === 'ultimate' && !this.everywhere ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
+    const striking = spot && power ? { x, y, known: !this.sim.traits?.placeProblem(ME, x, y), radius: power.radius } : spot && this.mode.m === 'ultimate' && !this.everywhere ? { x, y, known: this.sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) !== Fog.UNEXPLORED } : null;
     return { camX: left, camY: top, w, h, scale: this.canvas ? zoom * (this.canvas.width / width) : zoom, player: ME, all: !!this.sight, selection: this.selection, hover: this.hover, resource: this.resourceId, feel: this.feel, boxed: this.boxing ? new Set(this.touch ? this.boxed(this.box()!) : this.inBox(this.box()!)) : undefined, drag: this.box(), bold: this.touch, placing, casting, aiming, striking };
   }
 
@@ -1527,7 +1528,7 @@ export class Game {
       armed: own.length > 0, workers: own.some((u) => UNITS[u.type].role === 'worker'),
       barred: (!!d && (!!placed?.problem || p.data < d.data || p.compute < d.compute))
         || (mode.m === 'ultimate' && (!!ultimateProblem(sim, ME) || sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED))
-        || (mode.m === 'power' && (!!sim.traits?.powerProblem(ME) || this.unexplored(x, y)))
+        || (mode.m === 'power' && (!!sim.traits?.powerProblem(ME) || !!sim.traits?.placeProblem(ME, x, y)))
         || (mode.m === 'repair' && !this.mendable(e)),
     });
   }
@@ -1745,7 +1746,7 @@ export class Game {
       return { what: 'aim', name: this.everywhere ? t('{0}，全圖生效', name) : name, why: why ? NOTICE_TEXT[why] : '', off };
     }
     if (mode.m === 'power') {
-      const id = sim.traits?.stages[ME].branch, why = sim.traits?.powerProblem(ME) ?? (this.unexplored(at.x, at.y) ? 'unexplored' : null);
+      const id = sim.traits?.stages[ME].branch, why = sim.traits?.powerProblem(ME) ?? sim.traits?.placeProblem(ME, at.x, at.y);
       return id ? { what: 'aim', name: BRANCHES[id].power.name, why: why ? NOTICE_TEXT[why] : '', off } : null;
     }
     if (mode.m === 'cast') return { what: 'aim', name: this.aimName(t('邊界力場牆')), why: this.unready(), off };
@@ -2013,7 +2014,7 @@ export class Game {
     if (e.code === 'KeyV' && this.campaign) { e.preventDefault(); if (!e.repeat) this.pullLever(); return; }
     if (e.code === 'KeyN' && this.log) { e.preventDefault(); if (!e.repeat) this.toggleHeadLines(); return; }
     if (e.code === 'KeyU') { e.preventDefault(); if (!e.repeat) this.aimUltimate(); return; }
-    if (e.code === 'KeyI' && this.sim.traits) { e.preventDefault(); if (!e.repeat) this.useBranch(); return; }
+    if (e.code === 'KeyI' && this.sim.traits) { e.preventDefault(); if (e.repeat) return; if (e.shiftKey) this.showBranches(); else this.useBranch(); return; }
     // A hotkey on the current command card wins; otherwise WASD and the arrows scroll.
     const key = e.code.startsWith('Key') ? e.code.slice(3) : '';
     const button = key ? this.commands().find((b) => b?.hotkey === key) : undefined;

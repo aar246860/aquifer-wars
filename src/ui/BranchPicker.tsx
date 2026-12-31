@@ -32,12 +32,13 @@ function Card({ d, state, onTake }: { d: BranchDef; state: BranchState; onTake: 
   const taken = state.chosen?.id === d.id, other = state.chosen !== null && !taken, unit = UNITS[d.morph.unit];
   return (
     <article className={`branch-card ${d.id}${taken ? ' taken' : other ? ' barred' : ''}`} data-testid={`branch-${d.id}`}>
-      <header><BranchSign id={d.id} /><div><h3>{d.name}</h3><p>{d.science}</p></div></header>
+      <header><BranchSign id={d.id} /><div title={d.science}><h3>{d.name}</h3><p>{d.play}</p></div></header>
       <dl>
         <Row tag={t('規則改寫')} name={d.rule.name} text={d.rule.text} />
         <Row tag={t('單位質變')} name={d.morph.name} text={d.morph.text}><img src={portrait(unit.id, 40)} alt={unit.name} width={40} height={40} /></Row>
         <Row tag={t('階段王牌')} name={d.power.name} text={d.power.text} />
         <Row tag={t('核心弱點')} text={d.weakness} />
+        {taken && <Row tag={t('水文原理')} text={d.science} />}
       </dl>
       <button type="button" className={taken ? 'secondary' : 'primary'} data-testid={`take-${d.id}`} aria-disabled={state.step !== 'open' || !!state.why} disabled={state.chosen !== null} onClick={onTake}>
         {taken ? (state.step === 'building' ? state.label : t('已選定')) : other ? <><Icon name="lock" size={14} />{t('已鎖定')}</> : t('選定{0}', d.short)}
@@ -75,6 +76,9 @@ function Tip({ state }: { state: BranchState }): ReactElement {
       {d && <div className="tip-cost"><span className="res"><ComputeMark /><b>{d.power.compute}</b></span><span className="res"><i>{t('冷卻')}</i><b>{d.power.cooldown}</b><i>{t('秒')}</i></span></div>}
       <p>{d ? d.power.text : t('{0}或{1}，選定後另一條永久鎖定。', state.pair[0].short, state.pair[1].short)}</p>
       {d && <p className="tip-extra">{said(t('左鍵指定任何已探索的地面，小地圖也可以。'), t('指定位置後按「施放」，小地圖也可以。'))}</p>}
+      {d && <p className="tip-extra">{t('我方弱點：{0}', d.weakness)}</p>}
+      {state.foe && <p className="tip-extra">{t('對手{0}的弱點：{1}', state.foe.short, state.foe.weakness)}</p>}
+      {d && <p className="tip-extra">{said(t('Shift + I 可再看一次兩張分支卡。'), t('選取主堡可再看一次兩張分支卡。'))}</p>}
       {state.why && <p className="tip-lock">{state.why}</p>}
     </div>
   );

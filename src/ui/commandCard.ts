@@ -1,12 +1,14 @@
 import { REPAIR, type BuildingType, type UnitType } from '../data';
 import { BRANCHES, BUILDINGS, FACTION_NAME, FIELD_NAME, UNITS, unitFor } from '../i18n/names';
+import type { MorphSpec } from '../data/branches';
 import type { Sim } from '../engine/sim';
 import type { Building, PlayerId, Unit } from '../engine/types';
 import type { CursorMode } from './game';
 import { said } from './touch/device';
 import { LIST, NEXT, t } from '../i18n';
 
-export type Stance = 'siege' | 'implicit' | 'burrow' | 'cloak';
+/** `morph`: the one that a unit has got from the branch of its side. */
+export type Stance = 'siege' | 'implicit' | 'burrow' | 'morph';
 export type AimMode = 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast' | 'skill';
 export type CardAction =
   | { a: 'aim'; mode: AimMode }
@@ -17,6 +19,7 @@ export type CardAction =
   | { a: 'buildPage' }
   | { a: 'place'; type: BuildingType }
   | { a: 'train'; type: UnitType }
+  | { a: 'branches' }
   | { a: 'locked'; why: string }
   | { a: 'cancel' };
 
@@ -47,15 +50,20 @@ const glyph = (id: string, name: string, hotkey: string, icon: IconName, action:
   ({ id, name, hotkey, icon: { glyph: icon }, action, text, ...more });
 
 /** The units of a selection that have a stance; a toggle must not touch the others. */
-export function withStance(units: readonly Unit[], stance: Stance): number[] {
-  if (stance === 'cloak') return units.filter((u) => u.type === PRISM).map((u) => u.id);
+export function withStance(units: readonly Unit[], stance: Stance, sim?: Sim): number[] {
+  if (stance === 'morph') {
+    if (!sim) return [];
+    const all = units.filter((u) => morphOf(sim, u.owner)?.unit === u.type), rest = all.filter((u) => !sim.traits!.second(u));
+    // A mixed group comes into step before it changes back.
+    return (rest.length > 0 ? rest : all).map((u) => u.id);
+  }
   const able = units.filter((u) => UNITS[u.type][stance]);
   // A pack that is only half dug in digs in completely first.
   const above = stance === 'burrow' ? able.filter((u) => !under(u)) : [];
   return (above.length > 0 ? above : able).map((u) => u.id);
 }
-/** The unit that gets two modes from a branch. */
-const PRISM = BRANCHES.metamaterial.morph.unit;
+/** What the branch in force makes of one kind of unit. */
+const morphOf = (sim: Sim, p: PlayerId): MorphSpec | null => { const id = sim.traits?.branch(p)?.id; return id ? BRANCHES[id].morph : null; };
 const under = (u: Unit): boolean => u.mode === 'burrowed' || u.mode === 'burrowing';
 
 const CANCEL = (text: string): CardButton => glyph('cancel', t('取消'), 'Esc', 'cancel', { a: 'cancel' }, text);
@@ -82,19 +90,19 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
     const d = BUILDINGS[b.type];
     if (!b.done) { card[8] = CANCEL(t('取消施工，退回 75% 造價。')); return card; }
     d.produces.forEach((id, i) => {
-      const u = UNITS[id], price = sim.cost(me, u.data), stage = sim.traits?.stages[me];
-      const form = stage?.ready && BRANCHES[stage.branch!].morph.unit === id ? BRANCHES[stage.branch!].morph : null;
+      const u = UNITS[id], price = sim.cost(me, u.data), compute = sim.cost(me, u.compute), own = morphOf(sim, me), form = own?.unit === id ? own : null;
       const locked = lock(u.requires);
       card[i] = {
         id: `train-${id}`, name: form?.name ?? u.name, hotkey: u.hotkey, icon: { sprite: id }, action: { a: 'train', type: id },
-        cost: { data: price, compute: u.compute, bandwidth: sim.orderSize(me, id) },
-        poor: p.data < price || p.compute < u.compute,
+        cost: { data: price, compute, bandwidth: sim.orderSize(me, id) },
+        poor: p.data < price || p.compute < compute,
         text: form?.text ?? u.blurb, extra: u.counter, ...(locked ? { locked } : {}),
       };
     });
     if (d.produces.length > 0) {
       card[5] = glyph('rally', t('集結點'), 'R', 'rally', { a: 'aim', mode: 'rally' }, t('新單位完成後前往此處；指定資源則自動採集。'), { active: mode.m === 'rally' });
     }
+    if (d.role === 'hall' && sim.traits) card[7] = glyph('branches', t('分支資料'), 'B', 'implicit', { a: 'branches' }, t('查看我方與對手的分支、規則與弱點。'));
     if (b.queue.length > 0) card[8] = CANCEL(t('取消佇列最後一項，全額退款。'));
     return card;
   }
@@ -122,9 +130,9 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
   card[4] = glyph('patrol', t('巡邏'), 'P', 'patrol', { a: 'aim', mode: 'patrol' }, said(t('在兩點間往返並攻擊來敵。Shift 可增加折返點。'), t('在兩點間往返並攻擊來敵。')), { active: mode.m === 'patrol' });
 
   const casters = units.filter((u) => UNITS[u.type].wall);
-  const prisms = sim.traits?.branch(me)?.id === 'metamaterial' ? units.filter((u) => u.type === PRISM) : [];
+  const morph = morphOf(sim, me), changed = morph?.stance ? units.filter((u) => u.type === morph.unit) : [];
   const guns = units.filter((u) => UNITS[u.type].siege);
-  const infantry = units.filter((u) => UNITS[u.type].implicit);
+  const infantry = units.filter((u) => UNITS[u.type].implicit && !changed.includes(u));
   const combat: CardButton[] = [], work: CardButton[] = [];
   if (casters.length > 0) {
     const w = UNITS[casters[0].type].wall!;
@@ -134,10 +142,9 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
       t('生成 {0} 格力場，阻擋行軍並吸收砲火，持續 {1} 秒。', w.tiles, w.duration),
       { active: mode.m === 'cast', poor: !ready, extra: !ready && wait > 0 ? t('能量 {0}，冷卻 {1} 秒（剩 {2} 秒）', w.energy, w.cooldown, wait) : t('能量 {0}，冷卻 {1} 秒', w.energy, w.cooldown), ...(wait > 0 ? { cooling: { seconds: wait, share: Math.min(1, ticks / (w.cooldown * 24)) } } : {}) }));
   }
-  if (prisms.length > 0) {
-    const on = prisms.every((u) => sim.traits!.of(u).hidden);
-    combat.push(glyph('cloak', on ? t('通量聚焦') : t('導流隱匿'), 'E', on ? 'surface' : 'burrow', { a: 'toggle', stance: 'cloak' },
-      on ? t('恢復攻擊；連續命中同一目標，傷害逐次提高。') : t('隱形並加速，無法攻擊，受到的傷害加重。'), { active: on }));
+  if (changed.length > 0) {
+    const { first, second } = morph!.stance!, on = !!first && changed.every((u) => sim.traits!.second(u)), next = on ? first : second;
+    combat.push(glyph('stance', next.name, 'E', next.icon, { a: 'toggle', stance: 'morph' }, next.text, { active: on }));
   }
   const adepts = units.filter((u) => UNITS[u.type].skill);
   if (adepts.length > 0) {

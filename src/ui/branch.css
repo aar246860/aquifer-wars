@@ -42,7 +42,7 @@
 .branch-card.barred { opacity: 0.45; }
 .branch-card header { grid-area: head; display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--sp-12); align-items: center; }
 .branch-card h3 { font: 700 22px/1.25 var(--epic); color: #FFFFFF; }
-.branch-card header p { min-height: 36px; font-size: 12px; line-height: 1.5; color: var(--dim); }
+.branch-card header p { font-size: 15px; font-weight: 700; line-height: 1.45; color: color-mix(in srgb, var(--hue) 55%, #FFFFFF); }
 .branch-card dl { grid-area: list; display: grid; gap: var(--sp-12); align-content: start; }
 .branch-card > button { grid-area: take; min-height: 48px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: var(--sp-8); }
 .branch-card > button[aria-disabled=true] { filter: grayscale(0.8) brightness(0.75); }
@@ -63,24 +63,28 @@
 @media (max-height: 760px) {
   .branch-picker { width: min(1120px, calc(100% - 32px)); gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); }
   .branch-head h2 { font-size: 20px; }
-  .branch-card { grid-template: 'head take' auto 'list list' 1fr / minmax(0, 1fr) auto; gap: var(--sp-8) var(--sp-12); padding: var(--sp-12); }
-  .branch-card header p { display: none; }
-  .branch-card header { grid-template-columns: 36px minmax(0, 1fr); }
-  .branch-card header .sign { width: 36px; height: 36px; }
-  .branch-card h3 { font-size: 20px; }
-  .branch-card dl { gap: var(--sp-8); }
-  .branch-card > button { min-height: 44px; }
+  .branch-card { grid-template: 'sign name take' auto 'play play play' auto 'list list list' 1fr / 36px minmax(0, 1fr) auto; gap: var(--sp-4) var(--sp-12); padding: var(--sp-8) var(--sp-12); }
+  .branch-card header, .branch-card header > div { display: contents; }
+  .branch-card header .sign { grid-area: sign; align-self: center; width: 36px; height: 36px; }
+  .branch-card h3 { grid-area: name; align-self: center; font-size: 20px; }
+  .branch-card header p { grid-area: play; font-size: 14px; }
+  /* What beats it stays in sight, even where the rest has to be scrolled. */
+  .branch-row:last-child { order: -1; padding: 0 0 var(--sp-4); border-top: 0; border-bottom: 1px solid #2A343C; }
+  .branch-card dl { gap: var(--sp-4); }
+  .branch-row dd { line-height: 1.42; }
+  .branch-card > button { min-height: 44px; max-width: 180px; font-size: 14px; line-height: 1.2; }
 }
 @media (max-height: 520px) {
   .branch-picker { gap: var(--sp-4); padding: var(--sp-8) var(--sp-12); }
   .branch-head p, .branch-row dd img { display: none; }
+  .branch-card header p { font-size: 13px; }
+  .branch-card header .sign { width: 28px; height: 28px; }
   .branch-head h2 { flex: 1; }
   .branch-card { gap: var(--sp-4) var(--sp-8); padding: var(--sp-4) var(--sp-12); }
   .branch-card dl { gap: var(--sp-4); }
   .branch-row dd { font-size: 13px; line-height: 1.4; }
   .branch-row dd b { font-size: 14px; line-height: 19px; }
   .branch-row dt { line-height: 19px; }
-  .branch-row:last-child { padding-top: var(--sp-4); }
 }
 @media (max-width: 700px) { .branch-pair { grid-template-columns: 1fr; } .branch-head { flex-wrap: wrap; gap: var(--sp-8); } }
 @media (prefers-reduced-motion: reduce) { .branch-button:is(.open, .ready) { animation: none; } }

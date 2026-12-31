@@ -268,7 +268,7 @@ export class Sim {
     let used = 0;
     for (const u of this.units.values()) if (u.owner === p && !u.squad) used += this.def(u).bandwidth;
     for (const b of this.buildings.values()) {
-      if (b.owner === p) for (const q of b.queue) used += this.orderSize(p, q.type);
+      if (b.owner === p) for (const q of b.queue) used += q.terms?.size ?? orderBandwidth(UNITS[q.type]);
     }
     return used;
   }

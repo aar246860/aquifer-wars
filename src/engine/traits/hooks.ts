@@ -19,12 +19,14 @@ export interface Extra {
   charge: number; shot: number;
   /** Under the cloak, since when it is in this mode, and whether the other side has found it all the same. */
   hidden: boolean; turnedAt: number; found: boolean;
+  /** In the second of its two stances, and whether it holds its fire in this one. */
+  alt: boolean; waits: boolean;
   /** Whom it has hit how often in a row. */
   stackOn: number; stack: number;
   /** Shots at it go astray; stands on a stable grid. */
   cloaked: boolean; covered: boolean;
-  /** Friends in its support domain. */
-  support: number; readonly partners: number[];
+  /** What the friends in its support domain are worth, and how many of them share its hits. */
+  support: number; mates: number; readonly partners: number[];
   /** Enemies in its attention, and whether it stands where nothing was learnt. */
   seen: number; unsure: boolean;
   /** Who takes a part of its hits. */
@@ -40,13 +42,13 @@ export interface Extra {
 }
 
 export const freshExtra = (): Extra => ({
-  owed: 0, owedUntil: 0, lagUntil: 0, lagRate: 1, charge: 0, shot: 1, hidden: false, turnedAt: -1000, found: false, stackOn: 0, stack: 0, cloaked: false, covered: false,
-  support: 0, partners: new Array<number>(PARTNERS).fill(0), seen: 0, unsure: false, guard: 0, zones: 0, phantom: false, apart: 0, memory: new Array<number>(MEMORY).fill(0), memoryAt: 0,
+  owed: 0, owedUntil: 0, lagUntil: 0, lagRate: 1, charge: 0, shot: 1, hidden: false, turnedAt: -1000, found: false, alt: false, waits: false, stackOn: 0, stack: 0, cloaked: false, covered: false,
+  support: 0, mates: 0, partners: new Array<number>(PARTNERS).fill(0), seen: 0, unsure: false, guard: 0, zones: 0, phantom: false, apart: 0, memory: new Array<number>(MEMORY).fill(0), memoryAt: 0,
 });
 export function wipe(x: Extra): Extra {
-  x.owed = x.owedUntil = x.lagUntil = x.charge = x.stackOn = x.stack = x.support = x.seen = x.guard = x.zones = x.apart = x.memoryAt = 0;
+  x.owed = x.owedUntil = x.lagUntil = x.charge = x.stackOn = x.stack = x.support = x.mates = x.seen = x.guard = x.zones = x.apart = x.memoryAt = 0;
   x.lagRate = x.shot = 1; x.turnedAt = -1000;
-  x.hidden = x.found = x.cloaked = x.covered = x.unsure = x.phantom = false;
+  x.alt = x.waits = x.hidden = x.found = x.cloaked = x.covered = x.unsure = x.phantom = false;
   x.partners.fill(0); x.memory.fill(0);
   return x;
 }
@@ -56,13 +58,15 @@ export function wipe(x: Extra): Extra {
  * Hooks run in the order of the declaration. Whatever gets a number gives one back.
  */
 export interface Trait {
+  /** Its look around comes before that of all others, for both sides: they read what it writes. */
+  first?: boolean;
   /** Once for every unit of the side: when the branch is ready, and when a unit is made later. */
   born?(t: Traits, u: Unit, x: Extra): void;
   tick?(t: Traits, p: PlayerId): void;
   refresh?(t: Traits, p: PlayerId): void;
 
   // The own units
-  weapon?(u: Unit): WeaponDef | null;
+  weapon?(t: Traits, u: Unit): WeaponDef | null;
   pace?(t: Traits, u: Unit, x: Extra): number;
   /** Called once for every shot, before it leaves. Factor on the rate of fire. */
   fires?(t: Traits, u: Unit, x: Extra): number;
@@ -72,6 +76,7 @@ export interface Trait {
   footloose?(u: Unit): boolean;
   turnRate?(u: Unit): number;
   drift?(u: Unit): number;
+  /** The other stance, or its one trick. True: the order was for this trait, even if nothing came of it. */
   toggle?(t: Traits, u: Unit, x: Extra): boolean;
   /** Tiles from which anybody sees through the cloak of its units. */
   betrayed?: number;
@@ -94,14 +99,16 @@ export interface Trait {
   /** Ticks of production on top of the usual one. */
   output?(t: Traits, b: Building): number;
   price?: number;
+  /** How many phantoms there may be, for how long, and with what share of the body. */
+  phantoms?: { cap: number; seconds: number; body: number };
   /** Units more in every order. */
   brood?(type: UnitType): number;
   siteFree?(type: BuildingType): boolean;
   lookout?(type: BuildingType): number;
   /** Middle of the map tiles between two units of a formation. */
   spacing?: number;
-  /** The other side cannot read the heads of the wells around the own base. */
-  masks?: boolean;
+  /** Tiles around an own hall in which the other side cannot read the heads of the wells. */
+  masks?: number;
   /** Enemies in its zones cannot bring their attention to bear. */
   jams?: boolean;
 }
@@ -131,6 +138,8 @@ export interface Power {
   idles?(t: Traits, a: Active, u: Unit): boolean;
   halts?(t: Traits, a: Active, b: Building): boolean;
   reveals?(t: Traits, a: Active, u: Unit): boolean;
+  /** What it does to the splitting of an own unit: factor on the chance, and phantoms more. */
+  splits?(t: Traits, a: Active, u: Unit): { chance: number; more: number } | null;
 }
 export interface Point { x: number; y: number }
 

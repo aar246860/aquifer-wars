@@ -1,5 +1,5 @@
 import { BUILDINGS, UNITS, type BuildingDef, type FactionId } from '../data';
-import { BRANCHES, branchPair, type BranchId, type PowerKind } from '../data/branches';
+import { BRANCHES, branchPair, type BranchId, type MorphSpec, type PowerKind } from '../data/branches';
 import { TILE, Terrain } from '../engine/constants';
 import { hypot } from '../engine/exact';
 import { Prng } from '../engine/prng';
@@ -84,21 +84,15 @@ export class Pilot {
     }
     const d = t.branch(this.me);
     if (!d) return;
-    if (d.id === 'metamaterial') this.prisms(sim, soldiers, foes, issue);
+    const wants = STANCE[d.morph.trait];
+    if (wants) {
+      const turn = soldiers.filter((u) => u.type === d.morph.unit && wants(sim, u, soldiers, foes, t.second(u)) !== t.second(u));
+      if (turn.length > 0) issue({ c: 'toggleMode', player: this.me, units: turn.map((u) => u.id) });
+    }
     if (d.id === 'lagging') this.cannons(sim, soldiers, foes, issue);
     if (t.powerProblem(this.me) !== null) return;
     const at = AIM[d.power.kind](sim, this.me, soldiers, foes, d.power.radius);
     if (at) issue({ c: 'power', player: this.me, x: at.x, y: at.y });
-  }
-
-  /** Under the cloak on the way, in focus as soon as somebody is in reach. */
-  private prisms(sim: Sim, soldiers: Unit[], foes: Entity[], issue: (c: Command) => void): void {
-    const turn = soldiers.filter((u) => {
-      if (u.type !== 'mirror') return false;
-      const near = foes.reduce((m, e) => Math.min(m, sim.gap(u, e)), Infinity) / TILE, { hidden } = sim.traits!.of(u);
-      return hidden ? near < 6.2 || sim.tick - u.lastCombat < 24 : near > 10 && u.moving;
-    });
-    if (turn.length > 0) issue({ c: 'toggleMode', player: this.me, units: turn.map((u) => u.id) });
   }
 
   /** A cannon with somebody at its throat steps back towards its friends. */
@@ -125,6 +119,39 @@ export class Pilot {
   }
 }
 
+const LONG = 24 * 2;
+const close = (sim: Sim, u: Unit, foes: readonly Entity[]): number => foes.reduce((m, e) => (isUnit(e) ? Math.min(m, sim.gap(u, e)) : m), Infinity) / TILE;
+/** Which of its two stances suits a unit now: true for the second. Whoever has only a trick says when to do it. */
+export const STANCE: Partial<Record<MorphSpec['trait'], (sim: Sim, u: Unit, soldiers: Unit[], foes: Entity[], second: boolean) => boolean>> = {
+  /** Heavy shots from behind the others; somebody at its throat, or on the move under fire, and it fires as fast as it can. */
+  ChargedCannon(sim, u, _soldiers, foes, second) {
+    const d = close(sim, u, foes);
+    return second ? d < 4.5 : d < 3;
+  },
+  /** Under the cloak on the way, in focus as soon as somebody is in reach. */
+  PrismModes(sim, u, _soldiers, foes, second) {
+    const near = foes.reduce((m, e) => Math.min(m, sim.gap(u, e)), Infinity) / TILE;
+    if (second) return near >= 5 && sim.tick - u.lastCombat >= 24;
+    return near > 8 && near < 16 && u.moving && u.energy > 80 && sim.tick - u.lastCombat > LONG;
+  },
+  /** All heads on one for buildings and whoever is big, several at once against a crowd. */
+  MultiHeadSniper(sim, u, _soldiers, foes, second) {
+    const at = u.target ? sim.entity(u.target) : undefined;
+    if (!at) return second;
+    const crowd = foes.filter((e) => isUnit(e) && e.id !== at.id && far(e, at) < 4).length;
+    return crowd === 0 || (isUnit(at) && at.hp + at.shield > 110 && crowd < 2);
+  },
+  /** The shield goes up while friends behind it are being shot at and it can bear it. */
+  ConservingGuard(sim, u, soldiers, _foes, second) {
+    if (u.hp < u.maxHp * (second ? 0.35 : 0.5)) return false;
+    let hurt = 0;
+    for (const o of soldiers) if (o.type !== u.type && far(o, u) < 3.5 && sim.tick - o.lastCombat < 24 && o.hp < o.maxHp * 0.85) hurt++;
+    return hurt >= (second ? 2 : 4);
+  },
+  /** One more body while there is room for it and somebody to fight. */
+  EnsembleSwarm: (sim, u, _soldiers, foes) => !u.squad && u.hp > u.maxHp * 0.6 && sim.tick - sim.traits!.of(u).turnedAt > 24 * 8 && close(sim, u, foes) < 3,
+};
+
 /** The place with the most around it, or null when that is less than `least`. */
 function thick(spots: readonly Entity[], tiles: number, least: number, weight: (e: Entity) => number): Pt | null {
   let best: Entity | null = null, most = least - 1e-9;
@@ -142,34 +169,34 @@ const near = (list: readonly Entity[], at: Pt, tiles: number): Entity[] => list.
 /** Where a power pays off right now, or null to keep it. */
 const AIM: Record<PowerKind, (sim: Sim, me: PlayerId, soldiers: Unit[], foes: Entity[], radius: number) => Pt | null> = {
   inversion(sim, _me, soldiers, foes, radius) {
-    const t = sim.traits!, at = thick(busy(sim, soldiers), radius, 100, (e) => t.remembered(t.of(e)));
+    const t = sim.traits!, at = thick(busy(sim, soldiers), radius, 50, (e) => t.remembered(t.of(e)));
     return at && near(foes, at, radius).length >= 3 ? at : null;
   },
   refraction(sim, _me, soldiers, foes, radius) {
-    const at = thick(busy(sim, soldiers), radius, 6, heft);
+    const at = thick(busy(sim, soldiers), radius, 3, heft);
     return at && near(foes, at, 10).filter((e) => isUnit(e) && sim.weapon(e).delivery !== 'tool').length >= 4 ? at : null;
   },
   gridfire(sim, me, soldiers, foes, radius) {
     const own = [...sim.buildings.values()].filter((b) => b.owner === me && b.done);
     // Far from home the grid is coarse: then only for a real crowd.
-    const at = thick(foes.filter(isUnit), radius * 0.8, 5, heft);
+    const at = thick(foes.filter(isUnit), radius * 0.8, 3, heft);
     return at && (own.some((b) => far(b, at) < 18) || soldiers.length < 8 || near(foes, at, radius).length >= 6) ? at : null;
   },
-  reassembly(sim, _me, soldiers, _foes, radius) { return thick(busy(sim, soldiers).filter((u) => u.hp < u.maxHp * 0.7), radius, 4, heft); },
+  reassembly(sim, _me, soldiers, _foes, radius) { return thick(busy(sim, soldiers).filter((u) => u.hp < u.maxHp * 0.45), radius, 2, heft); },
   focus(sim, _me, soldiers, foes) {
     const men = busy(sim, soldiers);
-    if (men.length < 5) return null;
-    const worth = (e: Entity): number => (men.filter((u) => far(u, e) < 9).length < 5 ? 0 : isUnit(e) ? (e.squad ? 0 : e.hp + e.shield) : BUILDINGS[e.type].role === 'hall' ? 400 : 100);
+    if (men.length < 3) return null;
+    const worth = (e: Entity): number => (men.filter((u) => far(u, e) < 9).length < 3 ? 0 : isUnit(e) ? (e.squad ? 0 : e.hp + e.shield) : BUILDINGS[e.type].role === 'hall' ? 400 : 100);
     const best = foes.reduce<Entity | null>((a, e) => (worth(e) > (a ? worth(a) : 110) ? e : a), null);
     return best && { x: best.x, y: best.y };
   },
-  converge(sim, _me, soldiers, _foes, radius) { return thick(busy(sim, soldiers), radius, 3, (e) => (isUnit(e) ? UNITS[e.type].bandwidth * (1 - e.hp / e.maxHp) * 1.6 : 0)); },
+  converge(sim, _me, soldiers, _foes, radius) { return thick(busy(sim, soldiers), radius, 1.8, (e) => (isUnit(e) ? UNITS[e.type].bandwidth * (1 - e.hp / e.maxHp) * 1.6 : 0)); },
   blockade(sim, _me, soldiers, foes, radius) {
     if (busy(sim, soldiers).length < 4) return null;
-    return thick(foes.filter(isUnit), radius, 6, heft);
+    return thick(foes.filter(isUnit), radius, 3, heft);
   },
   storm(sim, _me, soldiers, foes, radius) {
-    const at = thick(busy(sim, soldiers).filter((u) => !rooted(u)), radius, 5, heft);
+    const at = thick(busy(sim, soldiers).filter((u) => !rooted(u)), radius, 2.5, heft);
     return at && near(foes, at, 9).length >= 4 ? at : null;
   },
 };

@@ -140,6 +140,7 @@ export const POWERS: Record<PowerKind, Power> = {
   },
 
   storm: {
+    splits: (t, a, u) => (u.owner === a.owner && t.inside(a, u.x, u.y) ? (numbers(t, a) as { chance: number; more: number }) : null),
     deflects: (t, a, u) => u.owner === a.owner && t.inside(a, u.x, u.y) && t.rng.next() < numbers(t, a).miss,
     bend(t, a, p, at) {
       if (p === a.owner || !t.inside(a, at.x, at.y)) return;

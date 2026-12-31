@@ -188,11 +188,12 @@ function formOf(sim: Sim, e: Unit | Building): Alias {
   const s = e.kind === 'unit' ? sim.traits?.stages[e.owner] : undefined, form = s?.ready ? BRANCHES[s.branch!].morph : null;
   return form?.unit === e.type ? { name: form.name } : undefined;
 }
+const stanceOf = (sim: Sim, u: Unit): string => { const id = sim.traits?.branch(u.owner)?.id; return (id && BRANCHES[id].morph.stance?.second.name) || ''; };
 /** What its branch does for it right now. */
 function traitText(sim: Sim, u: Unit): string {
   const x = sim.traits?.of(u);
   if (!x) return '';
-  return x.phantom ? t('；殘影，即將消散') : x.hidden ? t('；導流隱匿中') : x.unsure ? t('；外推失準') : x.charge > 0 ? t('；蓄能中') : x.covered ? t('；位於網格覆蓋區') : x.support > 0 ? t('；支援域內友軍 {0}', x.support) : x.seen > 0 ? t('；注意 {0} 個敵軍', x.seen) : x.owed > 1 ? t('；延遲傷害 {0}', Math.round(x.owed)) : '';
+  return x.phantom ? t('；殘影，即將消散') : x.hidden ? t('；導流隱匿中，能量 {0}', Math.floor(u.energy)) : x.alt ? t('；{0}', stanceOf(sim, u)) : x.unsure ? t('；外推失準') : x.charge > 0 ? t('；蓄能中') : x.covered ? t('；位於網格覆蓋區') : x.support > 0 ? t('；支援域內友軍 {0}', x.support) : x.seen > 0 ? t('；注意 {0} 個敵軍', x.seen) : x.owed > 1 ? t('；延遲傷害 {0}', Math.round(x.owed)) : '';
 }
 
 /** Three rows of eleven; the last place is taken by the number of those left out. */

@@ -96,7 +96,7 @@ export interface Building {
   progress: number; done: boolean;
   /** Last tick on which a worker advanced construction. */
   workedAt: number;
-  queue: { type: UnitType; left: number; total: number }[];
+  queue: { type: UnitType; left: number; total: number; /** Terms of the order, where a branch can change them later: price, units, bandwidth. */ terms?: { data: number; compute: number; count: number; size: number } }[];
   rally: { x: number; y: number; resource: number } | null;
   /** For extractors: the compute node underneath. */
   node: number;
@@ -208,7 +208,7 @@ export type Notice =
   | 'noData' | 'noCompute' | 'noBandwidth' | 'queueFull' | 'badSite' | 'needField'
   | 'needNode' | 'enemyOnSite' | 'tooCloseToWells' | 'needTech' | 'noEnergy' | 'onCooldown'
   | 'deployed' | 'burrowed' | 'noSeed' | 'unexplored' | 'runaway' | 'onlyOne' | 'needUltimate' | 'noCharge' | 'noTarget'
-  | 'branchLocked' | 'needHall' | 'needStage' | 'needBranch';
+  | 'unseen' | 'busy' | 'branchLocked' | 'needHall' | 'needStage' | 'needBranch';
 
 /** What happened during a tick. Audio and particles read these; the simulation never does. */
 export type SimEvent =

@@ -167,7 +167,7 @@ export function applyCommand(sim: Sim, cmd: Command): void {
       if (sim.bandwidthUsed(p) + sim.orderSize(p, cmd.type) > sim.bandwidthCap(p)) { sim.notice(p, 'noBandwidth'); return; }
       if (!sim.spend(p, sim.cost(p, d.data), sim.cost(p, d.compute))) return;
       const total = secs(d.buildTime);
-      b.queue.push({ type: cmd.type, left: total, total });
+      b.queue.push({ type: cmd.type, left: total, total, ...(sim.traits && { terms: sim.traits.terms(p, cmd.type) }) });
       return;
     }
     case 'cancelTrain': {
@@ -175,8 +175,8 @@ export function applyCommand(sim: Sim, cmd: Command): void {
       const q = b?.queue[cmd.index];
       if (!b || !q) return;
       b.queue.splice(cmd.index, 1);
-      sim.players[p].data += sim.cost(p, UNITS[q.type].data);
-      sim.players[p].compute += sim.cost(p, UNITS[q.type].compute);
+      sim.players[p].data += q.terms?.data ?? UNITS[q.type].data;
+      sim.players[p].compute += q.terms?.compute ?? UNITS[q.type].compute;
       return;
     }
     case 'cancelBuild': {

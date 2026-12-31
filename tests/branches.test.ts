@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAi, STANDARD_AI } from '../src/ai';
-import { BUILDINGS, UNITS, type BuildingType } from '../src/data';
+import { ARMOR_MATRIX, BUILDINGS, UNITS, type BuildingType } from '../src/data';
 import { BRANCHES, BRANCH_IDS, branchPair, type BranchId, type RuleSpec } from '../src/data/branches';
 import { applyDamage } from '../src/engine/combat';
 import { TILE, secs } from '../src/engine/constants';
@@ -8,6 +8,7 @@ import { Sim } from '../src/engine/sim';
 import { TRAILS } from '../src/engine/traits/hooks';
 import { aligned, eased } from '../src/engine/traits/rules';
 import type { PlayerId } from '../src/engine/types';
+import { cardFor, withStance } from '../src/ui/commandCard';
 import { at, run } from './helpers';
 
 /** An empty map with a hall each and the two branches in force. */
@@ -301,4 +302,138 @@ describe('a whole match with branches', () => {
       expect(a.sim.traits!.trails.x0).toHaveLength(TRAILS);
     }
   }, 240_000);
+});
+
+describe('what the review found', () => {
+  const press = (sim: Sim, p: PlayerId, ...units: { id: number }[]): void => sim.issue({ c: 'toggleMode', player: p, units: units.map((u) => u.id) });
+  /** Points taken from a siege gun, now and later. */
+  const siege = (sim: Sim, to: ReturnType<Sim['spawnUnit']>, d: number): number => { const before = to.hp; applyDamage(sim, to, d, 'siege', 0, 1); return before - to.hp; };
+
+  it('damage that is put off, shared or carried counts as after armour', () => {
+    const k = ARMOR_MATRIX.siege.light;
+    expect(k).toBeLessThan(1);
+    const lag = duel('lagging', 'fdm'), r = rule('lagging', 'PhaseLagDamageBuffer'), a = lag.spawnUnit(0, 'theis', at(20), at(20));
+    a.hp = a.maxHp = 500; a.shield = a.maxShield = 0;
+    expect(siege(lag, a, 100)).toBeCloseTo(100 * (1 - r.held) * k);
+    expect(lag.traits!.of(a).owed).toBeCloseTo(100 * r.held * r.settled * k);
+    const less = duel('meshless', 'lagging'), s = rule('meshless', 'KernelSupportShare'), u = less.spawnUnit(0, 'upwind', at(20), at(20)), o = less.spawnUnit(0, 'upwind', at(22), at(20));
+    run(less, 8);
+    const hp = o.hp;
+    siege(less, u, 20);
+    expect(hp - o.hp).toBeCloseTo(20 * s.shared * s.passed * ARMOR_MATRIX.siege[UNITS.upwind.armor]);
+    const net = duel('pinn', 'fdm'), m = BRANCHES.pinn.morph.with, g = net.spawnUnit(0, 'pinn', at(20), at(20)), f = net.spawnUnit(0, 'graph', at(21), at(20));
+    run(net, 6);
+    const all = g.hp;
+    siege(net, f, 20);
+    expect(all - g.hp).toBeCloseTo(20 * rule('pinn', 'PinnResidualImmunity').taken * m.share * m.passed * k);
+  });
+  it('the breacher shelters its friends, not itself, and its back stays weak', () => {
+    const sim = duel('fdm', 'lagging'), u = sim.spawnUnit(0, 'karst', at(18), at(24)), friend = sim.spawnUnit(0, 'upwind', at(19), at(24)), m = BRANCHES.fdm.morph.with, behind = sim.spawnUnit(1, 'theis', at(3), at(24));
+    run(sim, 12);
+    u.facing = 0;
+    expect(sim.traits!.of(friend).covered).toBe(true); expect(sim.traits!.of(u).covered).toBe(false);
+    expect(sim.traits!.damage(u, 100, behind.id, 1, false)).toBeCloseTo(100 * m.rear);
+  });
+  it('the cloak costs energy, ends with it, covers nobody else and starts no fight', () => {
+    const sim = duel('metamaterial', 'fdm'), t = sim.traits!, m = BRANCHES.metamaterial.morph.with, u = sim.spawnUnit(0, 'mirror', at(30), at(20)), friend = sim.spawnUnit(0, 'theis', at(31), at(20));
+    run(sim, 8);
+    expect(t.of(friend).cloaked).toBe(true);
+    press(sim, 0, u); run(sim, 8);
+    expect(t.of(u).hidden).toBe(true); expect(t.of(friend).cloaked).toBe(false);
+    friend.dead = true;
+    const foe = sim.spawnUnit(1, 'karst', at(35), at(20)), x = u.x;
+    foe.holdFire = true;
+    run(sim, 30);
+    expect(u.x).toBeCloseTo(x, 0); expect(u.target).toBe(0);
+    run(sim, secs(u.energy / (m.drain - 1)) + 24);
+    expect(t.of(u).hidden).toBe(false);
+  });
+  it('nobody hides in the middle of a fight', () => {
+    const sim = duel('metamaterial', 'fdm'), u = sim.spawnUnit(0, 'mirror', at(30), at(20));
+    run(sim, 60); u.lastCombat = sim.tick;
+    press(sim, 0, u); run(sim, 2);
+    expect(sim.traits!.of(u).hidden).toBe(false);
+  });
+  it('the barrage needs eyes on its target', () => {
+    const sim = duel('fdm', 'lagging');
+    sim.fog[0].reveal(at(45), at(30), 6); run(sim, 8);
+    expect(sim.fog[0].visibleAt(at(45), at(30))).toBe(false);
+    sim.issue({ c: 'power', player: 0, x: at(45), y: at(30) }); run(sim, 1);
+    expect(sim.traits!.powers).toHaveLength(0);
+    sim.spawnUnit(0, 'upwind', at(44), at(30)); run(sim, 8);
+    sim.issue({ c: 'power', player: 0, x: at(45), y: at(30) }); run(sim, 1);
+    expect(sim.traits!.powers).toHaveLength(1);
+  });
+  it('a power slows meshless units like all others', () => {
+    const sim = duel('kriging', 'meshless'), t = sim.traits!, u = sim.spawnUnit(1, 'upwind', at(30), at(20)), free = t.pace(u, 1);
+    sim.issue({ c: 'power', player: 0, x: at(30), y: at(20) }); run(sim, secs(1));
+    expect(t.pace(u, 0.3)).toBeCloseTo(free * BRANCHES.kriging.power.with.pace);
+  });
+  it('whoever is taken apart carries nothing for others', () => {
+    const sim = duel('meshless', 'lagging'), t = sim.traits!, a = sim.spawnUnit(0, 'upwind', at(20), at(20)), b = sim.spawnUnit(0, 'upwind', at(22), at(20));
+    run(sim, 8);
+    t.of(b).apart = sim.tick + 100;
+    const { hp } = b;
+    expect(hit(sim, a, 20)).toBeCloseTo(20); expect(b.hp).toBe(hp);
+  });
+  it('an order keeps its terms: price back, and the brood that was paid for', () => {
+    const sim = new Sim({ seed: 1, empty: true, factions: ['numerics', 'stochastics'], branches: true }), t = sim.traits!;
+    sim.spawnBuilding(0, 'command', 1, 1, true); sim.spawnBuilding(1, Object.values(BUILDINGS).find((b) => b.faction === 'stochastics' && b.role === 'hall')!.id, 58, 42, true);
+    const fvm = sim.spawnBuilding(0, 'fvm', 12, 2, true);
+    sim.players[0].data = sim.players[0].compute = 1000;
+    sim.issue({ c: 'train', player: 0, building: fvm.id, type: 'upwind' }); run(sim, 1);
+    expect(fvm.queue).toHaveLength(1);
+    t.grant(0, 'meshless');
+    const { data } = sim.players[0];
+    sim.issue({ c: 'cancelTrain', player: 0, building: fvm.id, index: 0 }); run(sim, 1);
+    expect(sim.players[0].data - data).toBeCloseTo(UNITS.upwind.data, 0);
+    const button = cardFor(sim, 0, [fvm], false, { m: 'none' }).find((b) => b?.id === 'train-mesh')!;
+    expect(button.cost).toMatchObject({ data: sim.cost(0, UNITS.mesh.data), compute: sim.cost(0, UNITS.mesh.compute) });
+  });
+});
+
+describe('the two stances', () => {
+  it('a mixed group comes into step first', () => {
+    const sim = duel('attention', 'fdm'), t = sim.traits!, a = sim.spawnUnit(0, 'graph', at(20), at(20)), b = sim.spawnUnit(0, 'graph', at(22), at(20)), c = sim.spawnUnit(0, 'blackbox', at(24), at(20));
+    const press = (): void => { sim.issue({ c: 'toggleMode', player: 0, units: withStance([a, b, c], 'morph', sim) }); run(sim, 30); };
+    sim.issue({ c: 'toggleMode', player: 0, units: [a.id] }); run(sim, 30);
+    press(); expect([a, b].map((u) => t.second(u))).toEqual([true, true]);
+    press(); expect([a, b].map((u) => t.second(u))).toEqual([false, false]);
+    expect(t.second(c)).toBe(false);
+  });
+  it('the cannon waits for a full charge, or fires fast and light', () => {
+    const shots = (rapid: boolean): { n: number; each: number } => {
+      const sim = duel('lagging', 'fdm'), gun = sim.spawnUnit(0, 'tide', at(20), at(20)), foe = sim.spawnUnit(1, 'karst', at(26), at(20));
+      foe.hp = foe.maxHp = 1e5; foe.holdFire = true; sim.issue({ c: 'hold', player: 1, units: [foe.id] });
+      if (rapid) sim.issue({ c: 'toggleMode', player: 0, units: [gun.id] });
+      let n = 0; run(sim, secs(12), (ev) => { for (const e of ev) if (e.e === 'beam') n++; });
+      return { n, each: (1e5 - foe.hp) / n };
+    };
+    const slow = shots(false), fast = shots(true);
+    expect(fast.n).toBeGreaterThan(slow.n * 1.7); expect(slow.each).toBeCloseTo(fast.each * (1 + BRANCHES.lagging.morph.with.gain), 1);
+    expect(slow.n * slow.each).toBeGreaterThan(fast.n * fast.each);
+  });
+  it('a raised shield takes more for the others and does not fire', () => {
+    const sim = duel('pinn', 'fdm'), t = sim.traits!, g = sim.spawnUnit(0, 'pinn', at(20), at(20)), u = sim.spawnUnit(0, 'blackbox', at(21), at(20)), m = BRANCHES.pinn.morph.with, d = 20 * rule('pinn', 'PinnResidualImmunity').taken;
+    sim.issue({ c: 'toggleMode', player: 0, units: [g.id] }); run(sim, 8);
+    expect(t.quiet(g)).toBe(true);
+    expect(hit(sim, u, 20)).toBeCloseTo(d * (1 - m.raised));
+  });
+  it('the sniper puts all of its heads on one', () => {
+    const sim = duel('attention', 'fdm'), t = sim.traits!, u = sim.spawnUnit(0, 'graph', at(20), at(20)), many = t.weapon(u)!;
+    sim.issue({ c: 'toggleMode', player: 0, units: [u.id] }); run(sim, 1);
+    const one = t.weapon(u)!, sum = many.damage * many.chain!.shares.reduce((a, b) => a + b, 0);
+    expect(one.chain!.shares).toHaveLength(1); expect(one.damage).toBeGreaterThan(many.damage); expect(one.damage).toBeLessThan(sum);
+  });
+  it('a swarm splits on command, pays for it and has to wait', () => {
+    const sim = duel('ensemble', 'fdm'), t = sim.traits!, u = sim.spawnUnit(0, 'swarm', at(16), at(24)), m = BRANCHES.ensemble.morph.with, { hp } = u;
+    const press = (): void => { sim.issue({ c: 'toggleMode', player: 0, units: [u.id] }); run(sim, 1); };
+    press(); expect(t.stages[0].phantoms).toBe(1); expect(u.hp).toBeCloseTo(hp * (1 - m.paid));
+    press(); expect(t.stages[0].phantoms).toBe(1);
+  });
+  it('an implicit skirmisher is an anchor for its friends', () => {
+    const sim = duel('meshless', 'lagging'), t = sim.traits!, a = sim.spawnUnit(0, 'upwind', at(20), at(20)), b = sim.spawnUnit(0, 'upwind', at(22), at(20));
+    sim.issue({ c: 'toggleMode', player: 0, units: [b.id] }); run(sim, 8);
+    expect(t.of(a).support).toBe(rule('meshless', 'KernelSupportShare').anchor); expect(t.of(a).mates).toBe(1); expect(t.of(b).support).toBe(1);
+  });
 });

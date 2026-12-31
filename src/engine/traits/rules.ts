@@ -2,7 +2,7 @@ import { BUILDINGS, OOD, UNITS } from '../../data';
 import type { RuleSpec } from '../../data/branches';
 import { TILE, Terrain, secs } from '../constants';
 import type { Building, PlayerId, Unit } from '../types';
-import { PARTNERS, type Trait } from './hooks';
+import { PARTNERS, type Extra, type Trait } from './hooks';
 import type { Traits } from './index';
 
 type Spec<K extends RuleSpec['trait']> = Extract<RuleSpec, { trait: K }>;
@@ -23,7 +23,7 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
     struck(t, to, _from, damage) {
       if (to.kind !== 'unit' || damage <= s.over) return damage;
       const x = t.of(to), held = damage * s.held;
-      x.owed += held * s.settled;
+      x.owed += held * s.settled * t.worth(to);
       x.owedUntil = t.sim.tick + secs(s.seconds);
       return damage - held;
     },
@@ -37,11 +37,12 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
   }),
 
   HydraulicCloakDeflect: (s) => ({
-    masks: true,
+    masks: s.masks,
     refresh(t, p) {
       for (const u of t.sim.units.values()) if (u.owner === p) t.of(u).cloaked = soldier(u) && t.sim.inFieldAt(p, u.x, u.y);
       for (const m of t.sim.units.values()) {
-        if (m.owner !== p || m.type !== s.by || m.dead) continue;
+        // Whoever hides itself has nothing left for the others.
+        if (m.owner !== p || m.type !== s.by || m.dead || t.of(m).hidden) continue;
         t.sim.hash.forEachNear(m.x, m.y, s.escort * TILE, (o) => { if (o.owner === p && soldier(o)) t.of(o).cloaked = true; });
       }
     },
@@ -80,7 +81,8 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
           if (m.owner !== p || m.type !== s.by || m.dead) continue;
           sim.hash.forEachNear(m.x, m.y, s.patch * TILE, (o) => {
             const ground = sim.nav.terrainAt(o.x, o.y);
-            if (o.owner === p && ground !== Terrain.CLAY && ground !== Terrain.FAULT) t.of(o).covered = true;
+            // It carries the grid for the others and stands before it, not on it.
+            if (o !== m && o.owner === p && ground !== Terrain.CLAY && ground !== Terrain.FAULT) t.of(o).covered = true;
           });
         }
       },
@@ -91,52 +93,59 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
 
   IgnoreSubsidencePenalty: (s) => ({ price: s.price, footloose: () => true }),
 
-  KernelSupportShare: (s) => ({
+  KernelSupportShare: (s) => {
+    // One look for all of them, so that none has to be made for every unit.
+    let me: Unit, x: Extra, n = 0, crowd = 0, weight = 0;
+    const look = (o: Unit, d: number): void => {
+      if (o === me || o.owner !== me.owner || o.dead || !soldier(o)) return;
+      // Two nodes in the same place make the matrix singular.
+      if (d < (s.near * TILE) ** 2) crowd++;
+      else if (n < Math.min(PARTNERS, s.most)) { x.partners[n++] = o.id; weight += o.mode === 'implicit' ? s.anchor : 1; }
+    };
+    return {
     spacing: s.spacing,
     // Only the distance between two nodes counts, whatever lies between them.
     unbent: true,
     refresh(t, p) {
       for (const u of t.sim.units.values()) {
         if (u.owner !== p || u.dead) continue;
-        const x = t.of(u);
-        let n = 0, crowd = 0;
+        me = u; x = t.of(u); n = crowd = weight = 0;
         x.partners.fill(0);
-        if (soldier(u)) {
-          t.sim.hash.forEachNear(u.x, u.y, s.far * TILE, (o, d) => {
-            if (o === u || o.owner !== p || o.dead || !soldier(o)) return;
-            // Two nodes in the same place make the matrix singular.
-            if (d < (s.near * TILE) ** 2) crowd++;
-            else if (n < Math.min(PARTNERS, s.most)) x.partners[n++] = o.id;
-          });
-        }
-        x.support = Math.max(0, n - crowd);
+        if (soldier(u)) t.sim.hash.forEachNear(u.x, u.y, s.far * TILE, look);
+        x.mates = Math.max(0, n - crowd);
+        x.support = x.mates === 0 ? 0 : weight - crowd;
       }
     },
     strike(t, _p, from, _to, damage) { return from ? damage * (1 + s.fire * t.of(from).support) : damage; },
     struck(t, to, _from, damage) {
       if (to.kind !== 'unit') return damage;
       const x = t.of(to);
-      if (x.support === 0) return damage;
-      const part = (damage * s.shared) / x.support;
+      if (x.mates === 0) return damage;
+      const part = (damage * s.shared) / x.mates;
       let taken = 0;
-      for (let i = 0; i < x.support; i++) {
+      for (let i = 0; i < x.mates; i++) {
         const o = t.sim.units.get(x.partners[i]);
-        if (!t.carry(o, part * s.passed)) continue;
+        if (!t.carry(o, part * s.passed * t.worth(to))) continue;
         taken += part;
         if (i === 0) t.trails.add('share', to.owner, t.sim.tick, to.x, to.y, o!.x, o!.y);
       }
       return damage - taken;
     },
-  }),
+    };
+  },
 
-  AttentionFocusStack: (s) => ({
+  AttentionFocusStack: (s) => {
+    let me: Unit, traits: Traits, n = 0;
+    const look = (o: Unit): void => { if (n < s.most && o.owner !== me.owner && !o.dead && traits.sim.canSee(me.owner, o)) n++; };
+    return {
     refresh(t, p) {
       const { sim } = t;
+      traits = t;
       for (const u of sim.units.values()) {
         if (u.owner !== p || u.dead || !soldier(u)) continue;
         const x = t.of(u);
-        let n = 0;
-        sim.hash.forEachNear(u.x, u.y, s.reach * TILE, (o) => { if (o.owner !== p && !o.dead && n < s.most && sim.canSee(p, o)) n++; });
+        me = u; n = 0;
+        sim.hash.forEachNear(u.x, u.y, s.reach * TILE, look);
         x.seen = t.jammed(u, x) ? 0 : n;
         x.unsure = sim.tick - sim.fog[p].discovered(u.x, u.y) < secs(OOD.freshFor) || sim.wells.some((w) => w.head < s.dry && (w.x - u.x) ** 2 + (w.y - u.y) ** 2 <= (s.wells * TILE) ** 2);
       }
@@ -145,7 +154,8 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
     fires: (_t, _u, x) => 1 + s.tempo * x.seen,
     misses: (t, _u, x) => x.unsure && t.rng.next() < s.miss,
     drift: () => s.drift,
-  }),
+    };
+  },
 
   PinnResidualImmunity: (s) => ({
     relief: (factor) => eased(factor, s.keep),
@@ -159,6 +169,7 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
   }),
 
   KrigingVarianceReveal: (s, nodes: Building[] = []) => ({
+    first: true,
     jams: true,
     siteFree: (type) => BUILDINGS[type].role === 'supply',
     lookout: (type) => (BUILDINGS[type].role === 'supply' ? s.sight : 0),
@@ -180,10 +191,12 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
   StochasticEnsembleSplit: (s) => {
     const split = (t: Traits, u: Unit): void => {
       if (!soldier(u) || u.dead || t.of(u).phantom) return;
-      if (t.stages[u.owner].phantoms >= s.cap + t.storm(u, 'more') || t.rng.next() >= s.chance * t.storm(u, 'chance')) return;
+      const now = t.splits(u);
+      if (t.stages[u.owner].phantoms >= s.cap + now.more || t.rng.next() >= s.chance * now.chance) return;
       t.phantom(u, s.seconds, s.body);
     };
     return {
+      phantoms: s,
       strike(t, _p, from, _to, damage) { return from && t.of(from).phantom ? damage * s.fire : damage; },
       dealt(t, from, to) {
         split(t, from);

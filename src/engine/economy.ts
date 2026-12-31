@@ -19,7 +19,7 @@ export function updateBuilding(sim: Sim, b: Building): void {
   if (q && sim.traits) q.left -= sim.traits.output(b);
   if (!q || --q.left > 0) return;
   b.queue.shift();
-  const count = (UNITS[q.type].batch ?? 1) + (sim.traits?.brood(b.owner, q.type) ?? 0);
+  const count = q.terms?.count ?? UNITS[q.type].batch ?? 1;
   for (let i = 0; i < count; i++) release(sim, b, q.type);
 }
 
