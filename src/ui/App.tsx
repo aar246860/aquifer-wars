@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import type { Game } from './game';
 import { AceSlot } from './AceSlot';
+import { BranchPicker, BranchSlot } from './BranchPicker';
 import { CommsPortrait } from './CommsPortrait';
 import { Curtain } from './Curtain';
 import { GuideStrip } from './GuideStrip';
@@ -88,6 +89,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
         {hud.phase === 'playing' && !hud.paused && !hud.loading && hud.guide && <GuideStrip game={game} guide={hud.guide} small={phone} />}
         {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}
         {hud.phase === 'playing' && !hud.paused && hud.campaign && <FieldPanel game={game} view={hud.campaign} touch={touch} folds={layout === 'phone'} />}
+        {hud.phase === 'playing' && !hud.paused && hud.picking && hud.branch && <BranchPicker game={game} state={hud.branch} />}
         {watch && <ZoomButtons game={game} />}
         {hud.phase === 'playing' && !hud.loading && hud.water && <WaterPanel game={game} water={hud.water} on={hud.headLines} />}
         {hands && <>
@@ -105,7 +107,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
         <Minimap game={game} />
         <CommsPortrait game={game} hud={hud} />
         <SelectionPanel game={game} hud={hud} />
-        {!touch && hud.hasAce && <AceSlot game={game} hud={hud} />}
+        {!touch && hud.hasAce && (hud.branch ? <div className="aces"><BranchSlot game={game} hud={hud} state={hud.branch} /><AceSlot game={game} hud={hud} /></div> : <AceSlot game={game} hud={hud} />)}
         {touch ? <TouchCard game={game} hud={hud} /> : <CommandCard game={game} hud={hud} />}
       </footer>}
       {hud.campaign && hud.phase !== 'playing' && <CampaignScreens game={game} view={hud.campaign} />}

@@ -5,6 +5,7 @@ import { wrapAngle } from '../engine/movement';
 import type { Sim } from '../engine/sim';
 import { rooted, type Building, type Entity, type Notice, type PlayerId, type Projectile, type Unit, type Wall } from '../engine/types';
 import { FlatSites } from './construct/flat';
+import { BranchFx, GLOW, HUE } from './branchFx';
 import type { Effects } from './effects';
 import { hoverRing, strikeRing, type Feel } from './feel';
 import { FogLayer } from './fogLayer';
@@ -64,7 +65,7 @@ export interface View {
   /** Aim of a skill. */
   aiming?: Aim | null;
   /** Aim of the ultimate; `known` is false over unexplored ground. */
-  striking: { x: number; y: number; known: boolean } | null;
+  striking: { x: number; y: number; known: boolean; /** Tiles; only for the power of a branch. */ radius?: number } | null;
 }
 
 const ACCENT: Record<FactionId, string> = { analyticals: '#2EC4B6', numerics: '#E07A22', agents: '#84CC16', stochastics: '#A873D6' };
@@ -90,6 +91,7 @@ export class WorldRenderer {
   readonly fields = new FieldLayer();
   private readonly correlation = new CorrelationLayer();
   private readonly heads = new HeadLayer();
+  private readonly branches = new BranchFx();
   /** Lines of equal head, where the match computes them. */
   showHeads = true;
   /** Ground projections on or off; the browser tests compare a frame with and without them. */
@@ -196,6 +198,13 @@ export class WorldRenderer {
       for (const p of sim.projectiles) if (p.kind === 'arty' && fog.visibleAt(p.x, p.y)) this.pulse(ground, p, (p.age - 1 + alpha) / p.life, false);
     }
     this.groundMarks(ground, sim, view, units, buildings, px, py);
+    if (sim.traits) {
+      this.branches.ground(ground, sim, units, buildings, player, !!view.all, now, this.time);
+      if (stage) {
+        for (const b of buildings) { const id = sim.traits.stages[b.owner].branch; if (id && b.done && BUILDINGS[b.type].role === 'hall') stage.glow(b.x, b.y - 20, 60, 260, GLOW[id], 1.1 + 0.3 * Math.sin(this.time * 1.7)); }
+        for (const a of sim.traits.powers) if (view.all || a.owner === player || fog.visibleAt(a.x, a.y)) stage.glow(a.x, a.y, 50, sim.traits.spec(a).radius * TILE * 1.7, GLOW[sim.traits.stages[a.owner].branch!], 1.7 + 0.5 * Math.sin(this.time * 7));
+      }
+    }
     // Marks, and the one that would get a mark now. `units` holds nobody the viewer cannot see.
     const here = new Set(units), spot = (o: Unit): [number, number] => [px(o), py(o)], shown = (o: Unit): boolean => here.has(o);
     const prey = view.aiming?.kind === 'graph' && view.aiming.ready ? markable(sim, player, view.aiming.x, view.aiming.y) : null;
@@ -211,7 +220,7 @@ export class WorldRenderer {
       if (!onScreen(r.x, r.y, 60) || (r.res === 'compute' && r.extractor && sim.buildings.has(r.extractor) && sim.canSee(player, sim.buildings.get(r.extractor)!))) continue;
       items.push({ y: r.y, draw: () => { if (!stage?.resource(r, sim.knownHead(player, r))) stamp(g, resourceSprite(r.res, sim.knownHead(player, r) / AQUIFER.full, r.rich), r.x, r.y); } });
     }
-    for (const b of buildings) items.push({ y: b.y, draw: () => this.building(g, sim, b, fx, view.feel?.rim(b.id) ?? 0, sideOf(view, b.owner) === 1) });
+    for (const b of buildings) items.push({ y: b.y, draw: () => { this.building(g, sim, b, fx, view.feel?.rim(b.id) ?? 0, sideOf(view, b.owner) === 1); if (sim.traits) this.branches.hall(g, sim, b, this.time); } });
     for (const ghost of fog.ghosts.values()) {
       if (fog.rectVisible(ghost.tx, ghost.ty, ghost.w, ghost.h)) continue;
       const x = (ghost.tx + ghost.w / 2) * TILE, y = (ghost.ty + ghost.h / 2) * TILE;
@@ -240,6 +249,7 @@ export class WorldRenderer {
     if (!view.all) this.fog.update(fog, performance.now());
     if (stage) stage.end(sim, player, alpha, view.all ? null : this.fog.veil);
     else { this.flat?.remains(g, sim, player, !!view.all, (type) => buildingParts(type, 0)); this.projectiles(g, sim, view, alpha); fx.drawAir(g); }
+    if (sim.traits) this.branches.air(g, sim, player, !!view.all, now);
     const bars = this.bars(g, sim, view, units, buildings, px, py);
 
     // The lit picture has drawn its own.
@@ -256,7 +266,7 @@ export class WorldRenderer {
     if (placing) this.placement(g, sim, view, placing, planned);
     if (view.casting) this.castPreview(g, view.casting);
     if (view.aiming) aimPreview(g, prey ? { ...view.aiming, x: px(prey), y: py(prey) } : view.aiming);
-    if (view.striking) this.strikePreview(g, sim.players[player].faction, view.striking);
+    if (view.striking) this.strikePreview(g, sim.players[player].faction, view.striking, sim.traits?.stages[player].branch ? HUE[sim.traits.stages[player].branch!][0] : undefined);
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (view.drag) {
       const x0 = (view.drag.x0 - camX) * scale, y0 = (view.drag.y0 - camY) * scale, x1 = (view.drag.x1 - camX) * scale, y1 = (view.drag.y1 - camY) * scale;
@@ -504,7 +514,7 @@ export class WorldRenderer {
       glitch(g, [body, top], x, y - bob, this.time + u.id, 0.25 + k * 0.75);
       if (Math.floor(this.time * (8 + k * 14) + u.id) % 3 === 0) {
         g.globalAlpha = 0.35 + k * 0.35;
-        for (const s of [body, top]) g.drawImage(silhouette(s.image, '#C6F26A'), Math.round(x) - s.half, Math.round(y - bob) - s.half);
+        for (const s of [body, top]) g.drawImage(silhouette(s.image, UNITS[u.type].faction === 'stochastics' ? '#C79BFF' : '#C6F26A'), Math.round(x) - s.half, Math.round(y - bob) - s.half);
         g.globalAlpha = 1;
       }
       return;
@@ -748,7 +758,8 @@ export class WorldRenderer {
     }
   }
 
-  private strikePreview(g: CanvasRenderingContext2D, faction: FactionId, { x, y, known }: NonNullable<View['striking']>): void {
+  private strikePreview(g: CanvasRenderingContext2D, faction: FactionId, { x, y, known, radius }: NonNullable<View['striking']>, hue = ACCENT[faction]): void {
+    if (radius) { rangeCircle(g, x, y, radius * TILE, known ? hue : '#FF5A47', 0.14); return; }
     const color = known ? ACCENT[faction] : '#FF5A47';
     if (faction === 'agents') for (const [sx, sy] of landingSpots(x, y)) boundingBox(g, sx - 15, sy - 15, 30, 30, color, 1);
     rangeCircle(g, x, y, ULTIMATES[faction].radius * TILE, color, 0.14);

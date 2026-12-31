@@ -27,6 +27,7 @@ export function nextOrder(u: Unit): void {
 export function updateUnit(sim: Sim, u: Unit): void {
   const d = UNITS[u.type];
   u.want = false;
+  if (sim.traits?.idles(u)) return;
   if (u.cooldown > 0) u.cooldown--;
   if (u.abilityCd > 0) u.abilityCd--;
   if (u.recompile > 0) u.recompile--;

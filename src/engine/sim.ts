@@ -19,6 +19,7 @@ import { createPhysics, type AquiferPhysicsEngine, type PhysicsMode } from './ph
 import { stepStrikes } from './skills';
 import { Prng } from './prng';
 import { stepDetection, swiftness } from './stochastics';
+import { Traits } from './traits';
 import { compacted, stepUltimates } from './ultimates';
 import type {
   Building, Command, Crack, Entity, Flood, Notice, PlayerId, PlayerState, Projectile, Resource, SimEvent, Sink, Strike, Ultimate, Unit, Wall,
@@ -37,6 +38,8 @@ export interface SimOptions {
   physics?: PhysicsMode;
   /** Relaxation time of the ground-water flux in days, for `pde2d`. */
   tauQ?: number;
+  /** Can every side choose one of its two branches? */
+  branches?: boolean;
 }
 
 const freshStats = () => ({
@@ -67,6 +70,8 @@ export class Sim {
   projectiles: Projectile[] = [];
   ultimates: Ultimate[] = [];
   strikes: Strike[] = [];
+  /** Second stage of the factions; null in a match without it. */
+  readonly traits: Traits | null;
   readonly players: [PlayerState, PlayerState];
   readonly fog: [FogMap, FogMap] = [new FogMap(), new FogMap()];
   readonly hash = new SpatialHash<Unit>();
@@ -78,6 +83,7 @@ export class Sim {
 
   constructor(opts: SimOptions) {
     this.rng = new Prng(opts.seed);
+    this.traits = opts.branches ? new Traits(this, opts.seed) : null;
     this.layout = createLayout(opts.map);
     this.nav = new NavGrid(this.layout.terrain);
     const [f0, f1] = opts.factions ?? ['analyticals', 'numerics'];
@@ -135,6 +141,7 @@ export class Sim {
       holdFire: false, delayed: 0, solving: false, recompile: 0, squad: null, push: null, noisyUntil: 0, resetUntil: 0, air: 0, mark: null, pit: 0, exposed: false, cargo: null, lastResource: 0, dead: false,
     };
     this.units.set(u.id, u);
+    this.traits?.born(u);
     return u;
   }
 
@@ -170,6 +177,7 @@ export class Sim {
     const pending = this.queue;
     this.queue = [];
     for (const c of pending) applyCommand(this, c);
+    this.traits?.step();
     stepUltimates(this);
     stepStrikes(this);
 
@@ -183,6 +191,7 @@ export class Sim {
     this.regenShields();
     this.removeDead();
     stepDetection(this);
+    this.traits?.detect();
     if (this.tick % 4 === 0) this.updateFog();
     this.checkVictory();
   }
@@ -198,6 +207,8 @@ export class Sim {
   bdef(b: Building): BuildingDef { return BUILDINGS[b.type]; }
 
   weapon(u: Unit): WeaponDef {
+    const changed = this.traits?.weapon(u);
+    if (changed) return changed;
     const d = UNITS[u.type];
     return u.mode === 'siege' && d.siege ? d.siege.weapon : d.weapon;
   }
@@ -215,10 +226,12 @@ export class Sim {
     if (rooted(u) || u.modeTimer > 0 || u.stun > 0 || u.runaway > 0 || u.air > 0 || u.pit > 0 || u.push?.swept) return 0;
     let s = speedPerTick(u.squad?.core === u.id ? SQUAD.coreSpeed : d.speed);
     if (u.mode === 'implicit' && d.implicit) s *= d.implicit.speedFactor;
-    if (d.armor === 'heavy' && this.nav.terrainAt(u.x, u.y) === Terrain.CLAY) s *= 0.7;
+    const clay = d.armor === 'heavy' && this.nav.terrainAt(u.x, u.y) === Terrain.CLAY ? 0.7 : 1;
     // Sunken and compacted ground do not add up: the slower one counts.
     const sunken = this.physics.sunken(this, u.x, u.y) ? SUBSIDENCE.speedFactor : 1;
-    return s * (compacted(this, u) ? Math.min(sunken, THM.speedFactor) : sunken) * swiftness(this, u);
+    const soft = compacted(this, u) ? Math.min(sunken, THM.speedFactor) : sunken;
+    if (this.traits) return s * this.traits.pace(u, clay * soft) * swiftness(this, u);
+    return s * clay * soft * swiftness(this, u);
   }
 
   /** Distance from a point to the edge of an entity, px. */
@@ -234,12 +247,13 @@ export class Sim {
 
   canSee(player: PlayerId, e: Entity): boolean {
     return e.owner === player || (e.kind === 'unit'
-      ? this.fog[player].visibleAt(e.x, e.y) && (e.mode !== 'burrowed' || e.exposed)
+      ? this.fog[player].visibleAt(e.x, e.y) && (e.mode !== 'burrowed' || e.exposed) && !this.traits?.hides(e)
       : this.fog[player].rectVisible(e.tx, e.ty, e.w, e.h));
   }
 
   /** Head of a well as far as a player knows: the last value seen, or a full well. */
   knownHead(p: PlayerId, r: Resource): number {
+    if (this.traits?.masked(p, r)) return AQUIFER.full;
     return this.fog[p].rectVisible(r.tx, r.ty, r.w, r.h) ? r.head : this.fog[p].heads.get(r.id) ?? AQUIFER.full;
   }
 
@@ -254,10 +268,17 @@ export class Sim {
     let used = 0;
     for (const u of this.units.values()) if (u.owner === p && !u.squad) used += this.def(u).bandwidth;
     for (const b of this.buildings.values()) {
-      if (b.owner === p) for (const q of b.queue) used += orderBandwidth(UNITS[q.type]);
+      if (b.owner === p) for (const q of b.queue) used += this.orderSize(p, q.type);
     }
     return used;
   }
+
+  /** Bandwidth and price of one order, as the side has it. */
+  orderSize(p: PlayerId, type: UnitType): number {
+    const d = UNITS[type];
+    return this.traits ? orderBandwidth(d) + d.bandwidth * this.traits.brood(p, type) : orderBandwidth(d);
+  }
+  cost(p: PlayerId, points: number): number { return this.traits ? this.traits.cost(p, points) : points; }
 
   has(p: PlayerId, type: BuildingType): boolean {
     for (const b of this.buildings.values()) if (b.owner === p && b.type === type && b.done) return true;
@@ -305,7 +326,7 @@ export class Sim {
         if (r.tx < tx + d.w + m && r.tx + r.w > tx - m && r.ty < ty + d.h + m && r.ty + r.h > ty - m) return 'tooCloseToWells';
       }
     }
-    if (d.needsField && !this.inField(p, tx, ty, d.w, d.h)) return 'needField';
+    if (d.needsField && !this.inField(p, tx, ty, d.w, d.h) && !this.traits?.siteFree(p, type)) return 'needField';
     return null;
   }
 
@@ -377,7 +398,7 @@ export class Sim {
   }
 
   private removeDead(): void {
-    for (const u of this.units.values()) if (u.dead) this.units.delete(u.id);
+    for (const u of this.units.values()) if (u.dead) { this.units.delete(u.id); this.traits?.gone(u); }
     for (const b of this.buildings.values()) if (b.dead) this.buildings.delete(b.id);
   }
 
@@ -387,7 +408,7 @@ export class Sim {
       if (this.tick > 0) fog.now = this.tick;
       fog.beginUpdate();
       for (const u of this.units.values()) if (u.owner === p) fog.reveal(u.x, u.y, this.def(u).sight);
-      for (const b of this.buildings.values()) if (b.owner === p) fog.reveal(b.x, b.y, b.done ? this.bdef(b).sight : 3);
+      for (const b of this.buildings.values()) if (b.owner === p) fog.reveal(b.x, b.y, b.done ? this.traits?.lookout(p, b.type, this.bdef(b).sight) ?? this.bdef(b).sight : 3);
       for (const f of this.ultimates) {
         if (f.k !== 'enkf' || f.owner !== p) continue;
         for (const w of this.wells) if (f.wells.includes(w.id)) fog.reveal(w.x, w.y, ENKF.reveal);
@@ -422,6 +443,7 @@ export class Sim {
       sinks: this.sinks, cracks: this.cracks, flood: this.flood, gateAt: this.gateAt, ultimates: this.ultimates, strikes: this.strikes,
       // Left out where there is nothing to tell.
       physics: this.physics.trace(),
+      traits: this.traits?.trace(),
       walls: this.walls.map((w) => [w.id, w.x, w.y, w.hp, w.until]),
       projectiles: this.projectiles.map((p) => [p.id, p.x, p.y, p.age]),
     });

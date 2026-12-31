@@ -43,7 +43,7 @@ export function stepAgent(sim: Sim, u: Unit): boolean {
     return true;
   }
   if (anchor || !drifting(sim, u)) u.ood = Math.max(0, u.ood - OOD.cool * DT);
-  else u.ood = Math.min(OOD.max, u.ood + OOD.gain * DT);
+  else u.ood = Math.min(OOD.max, u.ood + OOD.gain * DT * (sim.traits?.drift(u) ?? 1));
   if (u.ood < OOD.max) return false;
   startRunaway(sim, u);
   return true;

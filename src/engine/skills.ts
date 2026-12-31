@@ -10,6 +10,8 @@ import { atan2, cos, sin } from './exact';
 export function castSkill(sim: Sim, u: Unit, x: number, y: number): boolean {
   const s = UNITS[u.type].skill!, chosen = s.kind === 'graph' ? markable(sim, u.owner, x, y) : null;
   if (s.kind === 'graph' && !chosen) return false;
+  const bent = s.kind === 'graph' ? null : sim.traits?.bend(u.owner, x, y);
+  if (bent) { x = bent.x; y = bent.y; }
   u.abilityCd = secs(s.cooldown);
   u.turret = u.facing = atan2(y - u.y, x - u.x);
   u.lastCombat = sim.tick;
@@ -142,7 +144,7 @@ function flow(sim: Sim, s: Strike): void {
 
 /** Skills hit whole groups, so whoever is hard to catch with splash is hard to catch with them. */
 function hurt(sim: Sim, s: Strike, e: Entity, damage: number): void {
-  applyDamage(sim, e, damage * ((e.kind === 'unit' ? UNITS[e.type].splashTaken : undefined) ?? 1), 'normal', s.by, s.owner);
+  applyDamage(sim, e, damage * ((e.kind === 'unit' ? UNITS[e.type].splashTaken : undefined) ?? 1), 'normal', s.by, s.owner, undefined, true);
 }
 
 /** Enemies whose body reaches into a circle. */

@@ -9,6 +9,8 @@ const NODE = buildingFor('stochastics', 'supply'), POOL = buildingFor('stochasti
 
 /** Nodes carry the field this share of the way to the enemy, one step at a time. */
 const FORWARD = { limit: 0.3, after: 270, step: 6 };
+/** With kriging every node is a front of its own: further out, and more of them. */
+const SURVEY = { limit: 0.5, step: 8 };
 /** Melee has to get there first: how much stronger the swarm wants to be before it meets an enemy away from home. */
 const ODDS = 1;
 /** Smallest swarm that charges when it is shelled. */
@@ -41,8 +43,10 @@ export class StochasticsAI extends AiPlayer {
   }
 
   private nextNode(sim: Sim, buildings: Building[], halls: Building[]): Site | null {
-    return this.forwardSite(sim, NODE, this.posts(buildings, halls), FORWARD.step, FORWARD.limit);
+    const { step, limit } = this.reach(sim);
+    return this.forwardSite(sim, NODE, this.posts(buildings, halls), step, limit);
   }
+  private reach(sim: Sim): { limit: number; step: number } { return this.pilot.has(sim, 'kriging') ? SURVEY : FORWARD; }
 
   protected override supplySite(sim: Sim, def: BuildingDef, buildings: Building[], halls: Building[]): Site | null {
     const ready = buildings.some((b) => BUILDINGS[b.type].role === 'barracks');
@@ -59,7 +63,7 @@ export class StochasticsAI extends AiPlayer {
     }, {
       def: NODE, site: () => this.nextNode(sim, buildings, halls),
       when: nodes.every((b) => b.done) && buildings.filter((b) => BUILDINGS[b.type].role === 'barracks').length > 1 && buildings.some((b) => BUILDINGS[b.type].role === 'extractor')
-        && sim.tick > sec(FORWARD.after) && this.phase !== 'defend' && (this.frontOf(sim, this.posts(buildings, halls))?.share ?? 1) < FORWARD.limit - 0.08,
+        && sim.tick > sec(FORWARD.after) && this.phase !== 'defend' && (this.frontOf(sim, this.posts(buildings, halls))?.share ?? 1) < this.reach(sim).limit - 0.08,
     }];
   }
 

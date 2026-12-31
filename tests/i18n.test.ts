@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LAUNCH, SCRIPTS, STANDBY, paged } from '../src/comms/lines';
 import { BUILDINGS, FACTION_NAME, FIELD_NAME, ULTIMATES, UNITS } from '../src/data';
+import { BRANCHES } from '../src/data/branches';
 import { EN } from '../src/i18n/en';
 import { DATA } from '../src/i18n/en.data';
 import { LINES } from '../src/i18n/en.lines';
@@ -40,10 +41,10 @@ describe('English', () => {
   });
   it('has one translation for each sentence', () => expect(Object.keys(STORY).filter((k) => Object.hasOwn(EN, k))).toEqual([]));
   it('knows every name and description of the data, and no others', () => {
-    const shown = new Set([UNITS, BUILDINGS, ULTIMATES, FACTION_NAME, FIELD_NAME].flatMap(strings).filter((s) => HAN.test(s)));
+    const shown = new Set([UNITS, BUILDINGS, ULTIMATES, BRANCHES, FACTION_NAME, FIELD_NAME].flatMap(strings).filter((s) => HAN.test(s)));
     expect([...shown].filter((s) => !Object.hasOwn(DATA, s))).toEqual([]);
     expect(Object.keys(DATA).filter((s) => !shown.has(s))).toEqual([]);
-    for (const d of [...Object.values(UNITS), ...Object.values(BUILDINGS), ...Object.values(ULTIMATES)]) expect(strings(names.inEnglish(d)).join(' ')).not.toMatch(HAN);
+    for (const d of [...Object.values(UNITS), ...Object.values(BUILDINGS), ...Object.values(ULTIMATES), ...Object.values(BRANCHES)]) expect(strings(names.inEnglish(d)).join(' ')).not.toMatch(HAN);
   });
   it('knows every page that a unit says, and no others', () => {
     const pages = new Set([STANDBY, ...[...strings(SCRIPTS), ...strings(LAUNCH)].flatMap((s) => paged(s).pages)]);

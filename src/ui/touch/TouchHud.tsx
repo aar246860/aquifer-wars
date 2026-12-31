@@ -4,6 +4,7 @@ import { BUILDINGS, FACTION_NAME, UNITS } from '../../i18n/names';
 import { portrait } from '../../render/sprites';
 import type { Building, Unit } from '../../engine/types';
 import { AceTip } from '../AceSlot';
+import { BranchSlot } from '../BranchPicker';
 import type { CardButton } from '../commandCard';
 import type { Game, HudState } from '../game';
 import { Minimap, Tooltip, unitStatus } from '../Hud';
@@ -135,6 +136,7 @@ export function TouchCard({ game, hud }: Props): ReactElement {
       <div className="t-extra">
         {some && <button type="button" className="t-key t-ask" data-testid="t-ask" aria-label={t('指令說明')} aria-pressed={asking} onClick={() => { setAsking(!asking); setTip(null); }}>?</button>}
         {hud.layout === 'tablet' && hud.selected.length > 0 && <button type="button" className="t-key t-off" data-testid="t-off" aria-label={t('取消選取')} onClick={() => game.deselect()}><No size={18} /></button>}
+        {hud.branch && <BranchSlot game={game} hud={hud} state={hud.branch} small />}
         {hud.hasAce && (
           <button type="button" className={`ace-button t-ace ${ace.stage}${aiming ? ' aiming' : ''}`} data-testid="ace-button" data-stage={ace.stage} aria-label={ace.name} aria-disabled={ace.stage !== 'ready'} aria-pressed={aiming} {...press}>
             <img src={portrait(ace.building, 44)} alt="" width={44} height={44} className={locked ? 'dark' : ''} />

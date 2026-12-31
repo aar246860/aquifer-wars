@@ -171,6 +171,8 @@ export class Stage {
     this.put(n ? `${name}/${turn(angle) % n}` : name, x, y, z, flash, gain, look);
   }
   private lamp(x: number, y: number, z: number, reach: number, color: Color, power: number): void { this.steady.push({ x, y, z, reach, color: [color[0] * power, color[1] * power, color[2] * power] }); }
+  /** A light from outside, for as long as this picture. */
+  glow(x: number, y: number, z: number, reach: number, color: Color, power: number): void { this.lamp(x, y, z, reach, color, power); }
   private spot(x: number, y: number, size: number, color: Color, a: number): void { this.puffs.push(x, y, size, 0, size, PUFF.flash, 0, 0, ...color, a); }
   /** How every unit was drawn last. */
   private readonly looks = new Map<number, { at: number; sprites: number[] }>();

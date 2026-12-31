@@ -6,7 +6,7 @@ import type { MapId } from '../map/mapData';
 import { t } from '../i18n';
 
 export type { Difficulty, MapId };
-export interface MatchSetup { faction: FactionId; opponent: FactionId; map: MapId; difficulty: Difficulty; /** The computer plays both sides, and the user watches. */ spectate?: boolean; /** Left out: the rules the game was balanced with. */ physics?: 'pde2d'; /** Relaxation time of the ground-water flux, h; only with `pde2d`. */ lag?: number }
+export interface MatchSetup { /** Every hall may take one branch out of two. Left out: the classic match. */ branches?: true; faction: FactionId; opponent: FactionId; map: MapId; difficulty: Difficulty; /** The computer plays both sides, and the user watches. */ spectate?: boolean; /** Left out: the rules the game was balanced with. */ physics?: 'pde2d'; /** Relaxation time of the ground-water flux, h; only with `pde2d`. */ lag?: number }
 
 export const FACTIONS = Object.keys(FACTION_NAME) as FactionId[];
 export const MAPS: Record<MapId, { name: string; text: string }> = {
@@ -23,6 +23,10 @@ export const COMPUTED: Record<MapId, string> = {
 export const PHYSICS: Record<PhysicsMode, { name: string; text: string }> = {
   legacy: { name: t('標準模式'), text: t('原有規則，教學與戰役皆採用') },
   pde2d: { name: t('真實 PDE 水文模式'), text: t('逐格求解二維地下水流，下陷不可逆') },
+};
+export const RULES: Record<'classic' | 'branches', { name: string; text: string }> = {
+  classic: { name: t('經典對戰'), text: t('原有規則，沒有分支') },
+  branches: { name: t('進階分支對戰'), text: t('主堡升階時，兩條分支擇一') },
 };
 /** Hours: beyond this the flux would lag for half a match. */
 const LONGEST_LAG = 12;
@@ -91,6 +95,10 @@ export function parseSetup(search: string): UrlSetup {
     if (!setup.physics || !(lag <= LONGEST_LAG)) notes.push(t('網址的通量鬆弛時間無效（真實 PDE 水文模式，0 至 {0} 小時）', LONGEST_LAG));
     else if (lag > 0) setup = { ...setup, lag };
   }
+
+  const branches = q.get('branches');
+  if (branches === '1') setup = { ...setup, branches: true };
+  else if (branches !== null && branches !== '0') notes.push(t('網址指定的對戰規則不存在，改用{0}', RULES.classic.name));
 
   const mode = q.get('mode');
   if (mode === 'spectate') setup = { ...setup, spectate: true };

@@ -1,4 +1,5 @@
 import type { BuildingType, FactionId, SkillDef, UnitType } from '../data';
+import type { BranchId } from '../data/branches';
 import type { TileRect } from '../map/navGrid';
 
 export type PlayerId = 0 | 1;
@@ -199,13 +200,15 @@ export type Command =
   | (Base & { c: 'cancelTrain'; building: number; index: number })
   | (Base & { c: 'cancelBuild'; building: number })
   | (Base & { c: 'rally'; building: number; x: number; y: number; resource?: number })
-  | (Base & { c: 'ultimate'; x: number; y: number })
+  | (Base & { c: 'ultimate' | 'power'; x: number; y: number })
+  | (Base & { c: 'branch'; branch: BranchId })
   | (Base & { c: 'resign' });
 
 export type Notice =
   | 'noData' | 'noCompute' | 'noBandwidth' | 'queueFull' | 'badSite' | 'needField'
   | 'needNode' | 'enemyOnSite' | 'tooCloseToWells' | 'needTech' | 'noEnergy' | 'onCooldown'
-  | 'deployed' | 'burrowed' | 'noSeed' | 'unexplored' | 'runaway' | 'onlyOne' | 'needUltimate' | 'noCharge' | 'noTarget';
+  | 'deployed' | 'burrowed' | 'noSeed' | 'unexplored' | 'runaway' | 'onlyOne' | 'needUltimate' | 'noCharge' | 'noTarget'
+  | 'branchLocked' | 'needHall' | 'needStage' | 'needBranch';
 
 /** What happened during a tick. Audio and particles read these; the simulation never does. */
 export type SimEvent =
@@ -242,6 +245,9 @@ export type SimEvent =
   | { e: 'misfire'; id: number; x0: number; y0: number; x1: number; y1: number }
   | { e: 'distill'; owner: PlayerId; id: number; x: number; y: number; fx: number; fy: number; res: ResKind; amount: number }
   | { e: 'ultimate'; owner: PlayerId; faction: FactionId; x: number; y: number }
+  /** A side has chosen its branch, or it is in force now. Both sides hear of it. */
+  | { e: 'branch'; owner: PlayerId; branch: BranchId; ready: boolean }
+  | { e: 'power'; owner: PlayerId; branch: BranchId; x: number; y: number }
   /** Damage put off, and damage settled later (`full` without mercy). */
   | { e: 'delayed'; id: number; x: number; y: number; amount: number }
   | { e: 'settled'; id: number; x: number; y: number; amount: number; full: boolean }

@@ -1,5 +1,6 @@
 import { FEW, quality } from '../quality';
 import { BUILDINGS, FISSURE, TIDE, UNITS, type FactionId } from '../../data';
+import { BRANCHES } from '../../data/branches';
 import { TILE } from '../../engine/constants';
 import type { Sim } from '../../engine/sim';
 import type { PlayerId, SimEvent } from '../../engine/types';
@@ -125,6 +126,7 @@ export class Action {
         break;
       }
       case 'ultimate': { const [a, b] = TINT[ev.faction]; this.flash(ev.x, ev.y, 40, 320, a, 8, 0.4); this.ring(ev.x, ev.y, 10, 170, a, 0.45); this.ring(ev.x, ev.y, 10, 130, b, 0.45); this.shake(3, -Math.PI / 2); break; }
+      case 'power': { const [a, b] = TINT[BRANCHES[ev.branch].faction]; this.flash(ev.x, ev.y, 40, 300, a, 7, 0.4); this.ring(ev.x, ev.y, 10, 190, a, 0.4); this.ring(ev.x, ev.y, 10, 140, b, 0.45); this.shake(2.6, -Math.PI / 2); break; }
       case 'wave': this.flash(ev.x, ev.y, 46, 420, CYAN, 12, 0.35); this.shake(6, -Math.PI / 2); break;
       case 'waveHit': this.struck.set(ev.id, this.time); this.spray(ev.x, ev.y, 10, rnd(0, TAU), 1.8, 9, 210, CYAN); this.spray(ev.x, ev.y, 10, rnd(0, TAU), 1.8, 5, 170, GOLD); break;
       case 'mode':

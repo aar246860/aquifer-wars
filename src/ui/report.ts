@@ -1,5 +1,5 @@
 import { version } from '../../package.json';
-import { FACTION_NAME } from '../i18n/names';
+import { BRANCHES, FACTION_NAME } from '../i18n/names';
 import type { Sim } from '../engine/sim';
 import type { Stats } from '../engine/types';
 import { SIDE } from './spectate';
@@ -27,9 +27,10 @@ export function matchReport(sim: Sim, seed: number, staged: boolean, difficulty:
     watched ? t('電腦觀戰（{0}）　{1}：{2}／{3}：{4}', DIFFICULTIES[difficulty].name, SIDE[0], FACTION_NAME[me.faction], SIDE[1], FACTION_NAME[foe.faction]) : t('我方：{0}／電腦：{1}{2}', FACTION_NAME[me.faction], FACTION_NAME[foe.faction], staged ? '' : t('（{0}）', DIFFICULTIES[difficulty].name)),
     t('地圖：{0}', MAPS[sim.layout.id].name),
     ...(field ? [t('地下水：{0}', PHYSICS[mode].name)] : []),
+    ...(sim.traits ? [t('分支：{0}／{1}', ...sim.traits.stages.map((s) => (s.branch ? BRANCHES[s.branch].name : t('未選'))))] : []),
     t('結果：{0}，歷時 {1}', result, clock(Math.floor(sim.tick / 24))),
     ...statRows(me.stats, foe.stats).map(([k, x, y]) => `${k}${SAYS}${x}${english ? ' / ' : '／'}${y}`),
-    staged ? t('示範場面，不是完整對局') : t('同一局設定：?{0}faction={1}&opponent={2}&map={3}{4}&seed={5}', watched ? 'mode=spectate&' : '', me.faction, foe.faction, sim.layout.id, `${difficulty === 'standard' ? '' : `&difficulty=${difficulty}`}${water}`, seed),
+    staged ? t('示範場面，不是完整對局') : t('同一局設定：?{0}faction={1}&opponent={2}&map={3}{4}&seed={5}', watched ? 'mode=spectate&' : '', me.faction, foe.faction, sim.layout.id, `${difficulty === 'standard' ? '' : `&difficulty=${difficulty}`}${water}${sim.traits ? '&branches=1' : ''}`, seed),
     t('心得或問題：'),
   ].join('\n');
 }

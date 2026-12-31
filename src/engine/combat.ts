@@ -11,9 +11,9 @@ import { atan2, cos, sin } from './exact';
 const PROJECTILE_SPEED = { bullet: 16, shell: 13, arty: 15 } as const;
 
 /** Shield first at 100%, then the rest on the hull scaled by the armour matrix. Returns points removed. */
-export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageType, source: number, by: PlayerId, shieldBonus?: WeaponDef['shieldBonus']): number {
+export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageType, source: number, by: PlayerId, shieldBonus?: WeaponDef['shieldBonus'], area = false): number {
   if (target.dead) return 0;
-  let dmg = raw;
+  let dmg = sim.traits ? sim.traits.damage(target, raw, source, by, area) : raw;
   let armor: keyof (typeof ARMOR_MATRIX)['normal'] = 'building';
   if (target.kind === 'unit') {
     const d = UNITS[target.type];
@@ -31,6 +31,7 @@ export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageT
   target.lastCombat = sim.tick;
   sim.players[by].stats.damage += absorbed + hull;
   sim.events.push({ e: 'hit', x: target.x, y: target.y, id: target.id, shield: hull === 0, amount: absorbed + hull, ...(target.kind === 'unit' && target.air > 0 ? { air: true } : {}) });
+  sim.traits?.after(target, source, by, absorbed + hull, area);
   if (target.kind === 'building' || UNITS[target.type].role === 'worker') {
     sim.events.push({ e: 'attacked', owner: target.owner, x: target.x, y: target.y, building: target.kind === 'building' });
   }
@@ -49,7 +50,8 @@ function provoke(sim: Sim, target: Entity, source: number): void {
 
 /** A shot at a single target that goes astray: no damage, but the target knows it is under fire. */
 function astray(sim: Sim, t: Entity, source: number): boolean {
-  if (!dodges(sim, t)) return false;
+  if (sim.traits?.misses(t, source)) sim.events.push({ e: 'miss', id: t.id, x: t.x, y: t.y });
+  else if (!dodges(sim, t)) return false;
   t.lastCombat = sim.tick;
   provoke(sim, t, source);
   return true;
@@ -78,8 +80,11 @@ export function kill(sim: Sim, e: Entity, by: PlayerId): void {
   }
   const mine = sim.players[e.owner].stats, theirs = sim.players[by].stats;
   if (e.kind === 'unit') {
-    mine.unitsLost++;
-    if (by !== e.owner) theirs.unitsKilled++;
+    // A phantom was nobody.
+    if (!sim.traits?.isPhantom(e)) {
+      mine.unitsLost++;
+      if (by !== e.owner) theirs.unitsKilled++;
+    }
     sim.events.push({ e: 'death', x: e.x, y: e.y, id: e.id, unit: e.type, owner: e.owner });
   } else {
     mine.buildingsLost++;
@@ -133,7 +138,7 @@ export function engage(sim: Sim, u: Unit, t: Entity, chase: boolean): boolean {
   const aim = atan2(t.y - u.y, t.x - u.x);
   u.turret = turnTo(u.turret, aim, UNITS[u.type].turretRate);
   if (inRange(sim, u, t)) {
-    if (u.cooldown === 0 && !u.holdFire && u.recompile === 0 && Math.abs(wrapAngle(aim - u.turret)) < 0.3) fire(sim, u, t);
+    if (u.cooldown === 0 && !u.holdFire && u.recompile === 0 && !sim.traits?.quiet(u) && Math.abs(wrapAngle(aim - u.turret)) < 0.3) fire(sim, u, t);
     return true;
   }
   if (!chase || rooted(u)) return false;
@@ -145,7 +150,8 @@ export function engage(sim: Sim, u: Unit, t: Entity, chase: boolean): boolean {
 function fire(sim: Sim, u: Unit, t: Entity): void {
   const w = sim.weapon(u);
   const solving = !!UNITS[u.type].siege && solverRuns(sim, u.owner);
-  u.cooldown = secs((solving ? w.cooldown / THM.rate : w.cooldown) / (sim.tick < u.noisyUntil ? NOISE.rate : 1));
+  const noise = sim.tick < u.noisyUntil ? NOISE.rate : 1;
+  u.cooldown = secs((solving ? w.cooldown / THM.rate : w.cooldown) / (sim.traits ? sim.traits.fires(u, noise) : noise));
   u.solving ||= solving;
   u.lastCombat = sim.tick;
   u.lastShot = sim.tick;
@@ -166,10 +172,10 @@ function fire(sim: Sim, u: Unit, t: Entity): void {
     if (w.delivery === 'tool') {
       if (applyDamage(sim, t, w.damage * attackFactor(sim, u), w.type, u.id, u.owner, w.shieldBonus) > 0) { distill(sim, u, t); addNoise(sim, u, t); }
     } else {
-      const dist = Math.sqrt((t.x - mx) ** 2 + (t.y - my) ** 2);
+      const dist = Math.sqrt((t.x - mx) ** 2 + (t.y - my) ** 2), to = (w.delivery === 'arty' && sim.traits?.bend(u.owner, t.x, t.y)) || t;
       sim.projectiles.push({
         id: sim.newId(), owner: u.owner, kind: w.delivery, source: u.id, target: t.id,
-        x: mx, y: my, px: mx, py: my, sx: mx, sy: my, tx: t.x, ty: t.y,
+        x: mx, y: my, px: mx, py: my, sx: mx, sy: my, tx: to.x, ty: to.y,
         age: 0, life: Math.max(1, Math.ceil(dist / PROJECTILE_SPEED[w.delivery])),
       });
     }
@@ -304,7 +310,7 @@ function splash(sim: Sim, p: Projectile, w: WeaponDef): void {
     // Units that all think alike stand in each other's way.
     const crowded = v.kind === 'unit' && assimilating(sim, v.owner) ? ENKF.splash : 1;
     const taken = (v.kind === 'unit' ? UNITS[v.type].splashTaken : undefined) ?? 1;
-    applyDamage(sim, v, w.damage * ring.share * crowded * taken, w.type, p.source, p.owner);
+    applyDamage(sim, v, w.damage * ring.share * crowded * taken, w.type, p.source, p.owner, undefined, true);
   }
   sim.events.push({ e: 'splash', x: p.x, y: p.y, hits });
 }

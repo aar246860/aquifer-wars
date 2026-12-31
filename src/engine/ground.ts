@@ -51,7 +51,7 @@ function tread(sim: Sim, base: PlayerId): void {
   if (soft.length === 0) return;
   const on: Unit[] = [], r = (FISSURE.radius * TILE) ** 2;
   for (const u of sim.units.values()) {
-    if (u.dead || u.air > 0 || u.pit > 0 || u.mode === 'burrowed' || UNITS[u.type].role === 'worker' || !(u.moving || sim.tick - u.lastShot < secs(2))) continue;
+    if (u.dead || u.air > 0 || u.pit > 0 || u.mode === 'burrowed' || UNITS[u.type].role === 'worker' || !(u.moving || sim.tick - u.lastShot < secs(2)) || sim.traits?.footloose(u)) continue;
     if (soft.some((g) => inside(g.lens, u.x, u.y))) on.push(u);
   }
   let most = FISSURE.tread - 1, spot: Unit | null = null;
@@ -79,7 +79,7 @@ function giveWay(sim: Sim, c: Crack): void {
   sim.sinks.sort((a, b) => a.until - b.until);
   for (const u of sim.units.values()) {
     const dx = c.x - u.x, dy = c.y - u.y;
-    if (u.dead || u.air > 0 || dx * dx + dy * dy > r * r) continue;
+    if (u.dead || u.air > 0 || dx * dx + dy * dy > r * r || sim.traits?.footloose(u)) continue;
     ids.push(u.id); owners.push(u.owner);
     hurt(sim, u, FISSURE.damage);
     if (u.dead || rooted(u) || u.modeTimer > 0) continue;

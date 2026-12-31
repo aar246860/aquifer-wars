@@ -145,7 +145,7 @@ export function stepMovement(sim: Sim): void {
       u.moving = true;
       u.x += vx;
       u.y += vy;
-      u.facing = turnTo(u.facing, atan2(vy, vx), 0.28);
+      u.facing = turnTo(u.facing, atan2(vy, vx), sim.traits ? sim.traits.turnRate(u, 0.28) : 0.28);
     }
   });
 
@@ -235,7 +235,7 @@ export function formation(sim: Sim, units: Unit[], x: number, y: number): { x: n
   let fx = x - cx, fy = y - cy;
   const len = Math.sqrt(fx * fx + fy * fy);
   if (len < 1) { fx = 1; fy = 0; } else { fx /= len; fy /= len; }
-  const gap = maxR * 2 + 7;
+  const gap = Math.max(maxR * 2 + 7, sim.traits?.spacing(units[0].owner) ?? 0);
   const cols = Math.ceil(Math.sqrt(units.length * 1.5));
   const rows = Math.ceil(units.length / cols);
   const along = (u: Unit) => u.x * fx + u.y * fy;

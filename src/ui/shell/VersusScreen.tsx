@@ -3,7 +3,7 @@ import type { FactionId } from '../../data';
 import { FACTION_NAME, quote } from '../../i18n/names';
 import type { Game, HudState } from '../game';
 import { PHYSICS_MODES, type PhysicsMode } from '../../engine/physics/engine';
-import { COMPUTED, DIFFICULTIES, FACTIONS, MAPS, PHYSICS, choose, type Difficulty, type MapId } from '../setup';
+import { COMPUTED, DIFFICULTIES, FACTIONS, MAPS, PHYSICS, RULES, choose, type Difficulty, type MapId } from '../setup';
 import { FACE, answer } from './faces';
 import { Painted, Tools } from './parts';
 import { StageView, Still } from './StageView';
@@ -99,6 +99,17 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
                 <label key={k} className="pick" data-testid={`physics-${k}`}>
                   <input type="radio" name="physics" checked={(setup.physics ?? 'legacy') === k} onChange={() => pickPhysics(k)} />
                   <b>{PHYSICS[k].name}</b><span>{PHYSICS[k].text}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="choice physics rules">
+            <legend>{t('對戰規則')}</legend>
+            <div className="picks two">
+              {(['classic', 'branches'] as const).map((k) => (
+                <label key={k} className="pick" data-testid={`rules-${k}`}>
+                  <input type="radio" name="rules" checked={!!setup.branches === (k === 'branches')} onChange={() => { const { branches: _, ...rest } = setup; game.setSetup(k === 'branches' ? { ...rest, branches: true } : rest); }} />
+                  <b>{RULES[k].name}</b><span>{RULES[k].text}</span>
                 </label>
               ))}
             </div>

@@ -16,9 +16,11 @@ export function updateBuilding(sim: Sim, b: Building): void {
     return;
   }
   const q = b.queue[0];
+  if (q && sim.traits) q.left -= sim.traits.output(b);
   if (!q || --q.left > 0) return;
   b.queue.shift();
-  for (let i = 0; i < (UNITS[q.type].batch ?? 1); i++) release(sim, b, q.type);
+  const count = (UNITS[q.type].batch ?? 1) + (sim.traits?.brood(b.owner, q.type) ?? 0);
+  for (let i = 0; i < count; i++) release(sim, b, q.type);
 }
 
 function release(sim: Sim, b: Building, type: UnitType): void {

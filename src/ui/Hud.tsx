@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
-import { AQUIFER, ARMOR_MATRIX, CFL, ENKF, NOISE, OOD, SHIELD, SUBSIDENCE, VARIANCE, type BuildingType, type UnitType } from '../data';
+import { AQUIFER, ARMOR_MATRIX, CFL, ENKF, NOISE, OOD, SHIELD, SUBSIDENCE, VARIANCE, type BuildingType, type UnitType, type WeaponDef } from '../data';
 import { HYDRO } from '../data/hydrogeology';
-import { BUILDINGS, FACTION_NAME, UNITS, buildingFor } from '../i18n/names';
+import type { Sim } from '../engine/sim';
+import { BRANCHES, BUILDINGS, FACTION_NAME, UNITS, buildingFor } from '../i18n/names';
 import type { Building, Unit } from '../engine/types';
 import { clock } from './report';
 import { SIDE } from './spectate';
@@ -118,9 +119,9 @@ function Research({ of }: { of: NonNullable<(typeof UNITS)[Unit['type']]['resear
   );
 }
 
-function UnitInfo({ u, mine, sunken, leaking, tick, alias, side }: { u: Unit; mine: boolean; side?: string; sunken: boolean; leaking: boolean; tick: number; alias: Alias }): ReactElement {
+function UnitInfo({ u, mine, gun, extra, sunken, leaking, tick, alias, side }: { u: Unit; mine: boolean; /** Its weapon, where a branch has changed it. */ gun?: WeaponDef; extra: string; side?: string; sunken: boolean; leaking: boolean; tick: number; alias: Alias }): ReactElement {
   const d = UNITS[u.type];
-  const w = u.mode === 'siege' && d.siege ? d.siege.weapon : d.weapon;
+  const w = gun ?? (u.mode === 'siege' && d.siege ? d.siege.weapon : d.weapon);
   const siege = ARMOR_MATRIX.siege;
   return (
     <>
@@ -131,7 +132,7 @@ function UnitInfo({ u, mine, sunken, leaking, tick, alias, side }: { u: Unit; mi
         <Bar kind={u.hp / u.maxHp > 0.3 ? 'hp' : 'hp low'} label={t('結構')} value={u.hp} max={u.maxHp} />
         {d.wall && mine && <Bar kind="energy" label={t('能量')} value={Math.floor(u.energy)} max={d.wall.maxEnergy} />}
         {d.ood && <Bar kind={u.ood > OOD.warn || u.runaway > 0 ? 'ood hot' : 'ood'} label={t('幻覺')} value={u.runaway > 0 ? OOD.max : u.ood} max={OOD.max} />}
-        <p className="status">{mine ? unitStatus(u, tick) : t('敵方單位')}{tick < u.noisyUntil ? t('；雜訊霧，攻速 -{0}%', Math.round((1 - NOISE.rate) * 100)) : ''}{sunken ? t('；地層下陷，移速 -40%') : ''}{leaking ? t('；斷層上，護盾流失到 {0}%', Math.round(SHIELD.faultFactor * 100)) : ''}</p>
+        <p className="status">{mine ? unitStatus(u, tick) : t('敵方單位')}{tick < u.noisyUntil ? t('；雜訊霧，攻速 -{0}%', Math.round((1 - NOISE.rate) * 100)) : ''}{sunken ? t('；地層下陷，移速 -40%') : ''}{leaking ? t('；斷層上，護盾流失到 {0}%', Math.round(SHIELD.faultFactor * 100)) : ''}{extra}</p>
       </div>
       <dl className="stats">
         <div><dt>{t('攻擊')}</dt><dd>{w.damage}{d.variance ? ` ±${Math.round((VARIANCE.max - 1) * 100)}%` : ''}{w.type === 'siege' ? t(' 穿甲') : t(' 普通')}{w.splash ? t('・濺射') : ''}</dd></div>
@@ -182,17 +183,29 @@ function wellText({ head, load, full, river, clay, computed }: NonNullable<NonNu
   return `${now}${river ? t('河川補注 2.5 倍。') : ''}${clay ? t('緊鄰黏土，水位低於 {0} 會下陷。', SUBSIDENCE.below) : ''}`;
 }
 
+/** What a branch has made of it. */
+function formOf(sim: Sim, e: Unit | Building): Alias {
+  const s = e.kind === 'unit' ? sim.traits?.stages[e.owner] : undefined, form = s?.ready ? BRANCHES[s.branch!].morph : null;
+  return form?.unit === e.type ? { name: form.name } : undefined;
+}
+/** What its branch does for it right now. */
+function traitText(sim: Sim, u: Unit): string {
+  const x = sim.traits?.of(u);
+  if (!x) return '';
+  return x.phantom ? t('；殘影，即將消散') : x.hidden ? t('；導流隱匿中') : x.unsure ? t('；外推失準') : x.charge > 0 ? t('；蓄能中') : x.covered ? t('；位於網格覆蓋區') : x.support > 0 ? t('；支援域內友軍 {0}', x.support) : x.seen > 0 ? t('；注意 {0} 個敵軍', x.seen) : x.owed > 1 ? t('；延遲傷害 {0}', Math.round(x.owed)) : '';
+}
+
 /** Three rows of eleven; the last place is taken by the number of those left out. */
 const SHOWN = 32;
 
 export function SelectionPanel({ game, hud }: { game: Game; hud: HudState }): ReactElement {
   const { selected, resource, watch } = hud;
   const one = selected.length === 1 ? selected[0] : null;
-  const alias = one ? hud.campaign?.names.get(one.id) : undefined;
+  const alias = one ? hud.campaign?.names.get(one.id) ?? formOf(game.sim, one) : undefined;
   const side = one && watch ? SIDE[one.owner] : undefined, mine = one?.owner === 0 || !!watch;
   let body: ReactElement;
   if (one) {
-    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} side={side} sunken={game.sim.physics.sunken(game.sim, one.x, one.y)} leaking={one.maxShield > 0 && game.sim.onFault(one)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
+    body = one.kind === 'unit' ? <UnitInfo u={one} mine={mine} gun={game.sim.traits ? game.sim.weapon(one) : undefined} extra={mine ? traitText(game.sim, one) : ''} side={side} sunken={game.sim.physics.sunken(game.sim, one.x, one.y)} leaking={one.maxShield > 0 && game.sim.onFault(one)} tick={game.sim.tick} alias={alias} /> : <BuildingInfo b={one} mine={mine} side={side} game={game} alias={alias} />;
   } else if (selected.length > 1) {
     const counts = new Map<UnitType | BuildingType, number>();
     for (const e of selected) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);

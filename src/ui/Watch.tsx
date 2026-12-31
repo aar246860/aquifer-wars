@@ -9,7 +9,7 @@ import './watch.css';
 import { SAYS, t } from '../i18n';
 
 function Side({ side, n }: { side: SideView; n: 0 | 1 }): ReactElement {
-  const { ace } = side;
+  const { ace, branch } = side;
   return (
     <section className={`watch-side ${side.faction}`} data-side={n} data-testid={`watch-${n}`} aria-label={SIDE[n]}>
       <h2><b>{SIDE[n]}</b><span>{FACTION_NAME[side.faction]}</span></h2>
@@ -21,6 +21,10 @@ function Side({ side, n }: { side: SideView; n: 0 | 1 }): ReactElement {
           <dt>{t('王牌')}</dt><dd data-testid={`watch-ace-${n}`}>{ace.label}</dd>
           <span className="watch-track"><span style={{ width: `${Math.round(ace.progress * 100)}%` }} /></span>
         </div>
+        {branch && <div className={`watch-ace ${branch.step === 'ready' ? 'ready' : 'waiting'}`} title={branch.chosen ? `${branch.chosen.name}${SAYS}${branch.chosen.weakness}` : branch.label}>
+          <dt>{t('分支')}</dt><dd data-testid={`watch-branch-${n}`}>{branch.chosen?.short ?? t('未選')}</dd>
+          <span className="watch-track"><span style={{ width: `${Math.round(branch.progress * 100)}%` }} /></span>
+        </div>}
       </dl>
     </section>
   );

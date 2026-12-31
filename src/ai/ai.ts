@@ -6,6 +6,8 @@ import { skillReady } from '../engine/skills';
 import { rooted, type Building, type Command, type Entity, type PlayerId, type Resource, type Unit } from '../engine/types';
 import { ultimateProblem } from '../engine/ultimates';
 import { hypot } from '../engine/exact';
+import type { BranchId } from '../data/branches';
+import { Pilot } from './branches';
 
 export type AiPhase = 'opening' | 'barracks' | 'scout' | 'mass' | 'attack' | 'defend';
 
@@ -64,6 +66,8 @@ export interface AiStyle {
   ultimateFrom?: number;
   /** Bandwidth the army may take up: at the start, and more per minute. Without it the bank sets the limit. */
   army?: readonly [base: number, perMinute: number];
+  /** Takes this branch, whatever speaks for the other one. For trials. */
+  branch?: BranchId;
 }
 
 /** The place around which most points count, tried at every one of them. */
@@ -132,12 +136,15 @@ export abstract class AiPlayer {
   protected readonly hunters = new Set<number>();
   /** Do not send another builder for the same thing before the first one had time to arrive. */
   private buildAt = new Map<BuildingType, number>();
+  /** Second stage; idle in a match without it. */
+  protected readonly pilot: Pilot;
 
   constructor(me: PlayerId, seed: number, style: AiStyle = {}) {
     this.me = me;
     this.style = style;
     this.nextWaveAt = sec(style.firstWave ?? FIRST_WAVE);
     this.rng = new Prng(seed ^ 0x5eed);
+    this.pilot = new Pilot(me, seed, style.branch);
   }
 
   update(sim: Sim): void {
@@ -160,6 +167,7 @@ export abstract class AiPlayer {
     this.hunt(sim, soldiers);
     this.micro(sim, soldiers, foes);
     this.skills(sim, soldiers, foes);
+    if (sim.traits) this.pilot.update(sim, soldiers, foes, (c) => this.issue(sim, c));
     if (squad.length > 0) this.lead(sim, squad);
     const at = ultimateProblem(sim, this.me) === null ? this.aimUltimate(sim, soldiers, foes) : null;
     if (at) this.issue(sim, { c: 'ultimate', player: this.me, x: at.x, y: at.y });
@@ -266,7 +274,7 @@ export abstract class AiPlayer {
         this.issue(sim, { c: 'train', player: this.me, building: h.id, type: unitFor(p.faction, 'worker').id });
       }
     }
-    const lineType = unitFor(p.faction, 'line').id, keep = this.reserve(sim, buildings), spare = p.compute - keep.compute;
+    const lineType = unitFor(p.faction, 'line').id, keep = sim.traits ? this.pilot.keep(sim, this.reserve(sim, buildings)) : this.reserve(sim, buildings), spare = p.compute - keep.compute;
     const { heavy } = this, line0 = UNITS[lineType], gun = UNITS[heavy];
     const guns = soldiers.filter((u) => u.type === heavy).length;
     const odd = soldiers.filter((u) => u.type === this.special).length;
@@ -434,6 +442,7 @@ export abstract class AiPlayer {
     // Where extractors need a field, a tower also has to power the next one: reach for a compute node nobody covers yet.
     const node = def.field === undefined || !buildingFor(def.faction, 'extractor').needsField ? undefined : [...sim.resources.values()].find((r) =>
       r.res === 'compute' && !r.extractor && dist(r, base2px(base)) < 12 * TILE && !sim.inField(this.me, r.tx, r.ty, r.w, r.h));
+    const own = sim.traits ? [...sim.buildings.values()].filter((b) => b.owner === this.me) : [];
     let best: { tx: number; ty: number } | null = null, score = Infinity;
     for (let ty = cy - 12; ty <= cy + 12; ty++) {
       for (let tx = cx - 14; tx <= cx + 14; tx++) {
@@ -450,7 +459,8 @@ export abstract class AiPlayer {
         if (node) mining += Math.max(0, hypot(node.tx + 1 - mx, node.ty + 1 - my) - 5.5) * 8;
         const front = hypot(mx - MAP_W / 2, my - MAP_H / 2);
         const s = d + mining + front * (def.role === 'barracks' ? 0.35 : 0.1) + this.rng.next() * 0.5;
-        if (s < score) { score = s; best = { tx, ty }; }
+        const k = sim.traits ? s - this.pilot.siteBonus(sim, def, tx, ty, own) : s;
+        if (k < score) { score = k; best = { tx, ty }; }
       }
     }
     return best;

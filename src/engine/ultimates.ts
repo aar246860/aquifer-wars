@@ -26,6 +26,8 @@ export function castUltimate(sim: Sim, p: PlayerId, x: number, y: number): void 
   if (problem) { sim.notice(p, problem); return; }
   // Without a place of its own it starts from the building.
   if (everywhere) for (const b of sim.buildings.values()) if (b.owner === p && b.type === d.building && b.done) { x = b.x; y = b.y; }
+  const bent = everywhere ? null : sim.traits?.bend(p, x, y);
+  if (bent) { x = bent.x; y = bent.y; }
   me.compute -= d.compute;
   if (d.charge > 0) me.charge = 0;
   me.ultimateAt = sim.tick + secs(d.cooldown);

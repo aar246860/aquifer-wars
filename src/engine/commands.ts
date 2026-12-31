@@ -1,4 +1,4 @@
-import { BUILDINGS, ECONOMY, UNITS, orderBandwidth, unitFor } from '../data';
+import { BUILDINGS, ECONOMY, UNITS, unitFor } from '../data';
 import { secs } from './constants';
 import { kill } from './combat';
 import { clearRoute, formation } from './movement';
@@ -164,8 +164,8 @@ export function applyCommand(sim: Sim, cmd: Command): void {
       const d = UNITS[cmd.type];
       if (d.requires.some((r) => !sim.has(p, r))) { sim.notice(p, 'needTech'); return; }
       if (b.queue.length >= ECONOMY.queueLimit) { sim.notice(p, 'queueFull'); return; }
-      if (sim.bandwidthUsed(p) + orderBandwidth(d) > sim.bandwidthCap(p)) { sim.notice(p, 'noBandwidth'); return; }
-      if (!sim.spend(p, d.data, d.compute)) return;
+      if (sim.bandwidthUsed(p) + sim.orderSize(p, cmd.type) > sim.bandwidthCap(p)) { sim.notice(p, 'noBandwidth'); return; }
+      if (!sim.spend(p, sim.cost(p, d.data), sim.cost(p, d.compute))) return;
       const total = secs(d.buildTime);
       b.queue.push({ type: cmd.type, left: total, total });
       return;
@@ -175,8 +175,8 @@ export function applyCommand(sim: Sim, cmd: Command): void {
       const q = b?.queue[cmd.index];
       if (!b || !q) return;
       b.queue.splice(cmd.index, 1);
-      sim.players[p].data += UNITS[q.type].data;
-      sim.players[p].compute += UNITS[q.type].compute;
+      sim.players[p].data += sim.cost(p, UNITS[q.type].data);
+      sim.players[p].compute += sim.cost(p, UNITS[q.type].compute);
       return;
     }
     case 'cancelBuild': {
@@ -195,6 +195,8 @@ export function applyCommand(sim: Sim, cmd: Command): void {
       return;
     }
     case 'ultimate': castUltimate(sim, p, cmd.x, cmd.y); return;
+    case 'branch': sim.traits?.choose(p, cmd.branch); return;
+    case 'power': sim.traits?.call(p, cmd.x, cmd.y); return;
     case 'resign':
       for (const b of sim.buildings.values()) if (b.owner === p && !b.dead) kill(sim, b, p);
       return;
@@ -203,11 +205,11 @@ export function applyCommand(sim: Sim, cmd: Command): void {
 
 function toggleMode(sim: Sim, u: Unit): void {
   const d = UNITS[u.type];
-  if (u.modeTimer > 0 || u.stun > 0) return;
+  if (u.modeTimer > 0 || u.stun > 0 || sim.traits?.toggle(u)) return;
   if (d.implicit) u.mode = u.mode === 'implicit' ? 'normal' : 'implicit';
   else if (d.burrow) {
     u.mode = u.mode === 'burrowed' ? 'surfacing' : 'burrowing';
-    u.modeTimer = secs(d.burrow);
+    u.modeTimer = secs(d.burrow * (sim.traits?.haste(u) ?? 1));
     u.target = 0;
     clearRoute(u);
   } else if (d.siege) {

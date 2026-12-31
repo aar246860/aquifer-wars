@@ -1,3 +1,4 @@
+import type { BranchId } from '../data/branches';
 import { SiteSounds, siteCue, type SiteCue } from './construct';
 import type { Cue, Spoken, VoiceBook } from '../comms/machine';
 import type { Voice } from '../comms/bust/performer';
@@ -65,6 +66,10 @@ const CUT = 0.04;
 const LATE = 2;
 
 /** Sound is synthesised on the spot; a few recorded clips may lie on top. Without an AudioContext every call is a silent no-op. */
+const MOTIF: Readonly<Record<BranchId, readonly [number, number, number]>> = {
+  lagging: [294, 370, 440], metamaterial: [440, 370, 294], fdm: [196, 247, 294], meshless: [294, 247, 196], attention: [392, 494, 659], pinn: [659, 494, 392], kriging: [262, 330, 466], ensemble: [466, 330, 262],
+};
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -336,6 +341,24 @@ export class GameAudio {
     g.linearRampToValueAtTime(full, end + release);
   }
 
+  /** A side has chosen, or its second stage begins: heard by both. The two branches of a faction are mirror images of one motif. */
+  private branch(id: BranchId, ready: boolean): void {
+    if (!this.ready('branch', 200)) return;
+    const d = this.out('alarm', 0.45, 0), notes = MOTIF[id];
+    notes.slice(0, ready ? 3 : 2).forEach((f, i) => {
+      this.tone(d, { type: 'sine', from: f, to: f, dur: 0.5, gain: 0.3, delay: i * 0.12 });
+      this.tone(d, { type: 'triangle', from: f * 2, to: f * 2, dur: 0.25, gain: 0.1, delay: i * 0.12 });
+    });
+  }
+  /** A power of the second stage: the motif of its branch run together, over a blow. Shorter and lighter than an ultimate. */
+  private power(d: AudioNode, id: BranchId): void {
+    const [a, , b] = MOTIF[id];
+    this.tone(d, { type: 'sine', from: 130, to: 42, dur: 0.5, gain: 0.7 });
+    this.tone(d, { type: 'triangle', from: a, to: b, dur: 0.7, gain: 0.3 });
+    this.tone(d, { type: 'sine', from: a * 1.5, to: b * 1.5, dur: 0.8, gain: 0.2, delay: 0.06 });
+    this.noise(d, { filter: 'bandpass', from: a * 2, to: b * 3, dur: 0.55, gain: 0.3, q: 2 });
+  }
+
   /** Launch of an ultimate: heard by both sides at full volume, wherever it happens. */
   ultimate(faction: FactionId): void {
     if (!this.ready('ultimate', 120)) return;
@@ -516,11 +539,13 @@ export class GameAudio {
       return;
     }
     if (ev.e === 'ultimate') { this.ultimate(ev.faction); return; }
+    if (ev.e === 'branch') { this.branch(ev.branch, ev.ready); return; }
     const heard = (x: number, y: number): boolean => sim.fog[viewer ?? 0].visibleAt(x, y);
     const play = (key: string, gap: number, x: number, y: number, loud: number, make: (d: AudioNode, p: number) => void): void => {
       if (heard(x, y)) this.battle(key, gap, x, y, loud, make);
     };
     switch (ev.e) {
+      case 'power': play('power', 200, ev.x, ev.y, 0.75, (d) => this.power(d, ev.branch)); break;
       case 'beam':
         play(`beam-${ev.unit}`, 45, ev.x0, ev.y0, 0.45, (d, p) => {
           this.tone(d, { type: ev.unit === 'blackbox' ? 'square' : 'sawtooth', from: { theis: 1900, blackbox: 2400, pinn: 760 }[ev.unit as string] ?? 1200, to: 320, dur: 0.13, gain: 0.3 }, p);

@@ -1,12 +1,12 @@
-import { REPAIR, orderBandwidth, type BuildingType, type UnitType } from '../data';
-import { BUILDINGS, FACTION_NAME, FIELD_NAME, UNITS, unitFor } from '../i18n/names';
+import { REPAIR, type BuildingType, type UnitType } from '../data';
+import { BRANCHES, BUILDINGS, FACTION_NAME, FIELD_NAME, UNITS, unitFor } from '../i18n/names';
 import type { Sim } from '../engine/sim';
 import type { Building, PlayerId, Unit } from '../engine/types';
 import type { CursorMode } from './game';
 import { said } from './touch/device';
 import { LIST, NEXT, t } from '../i18n';
 
-export type Stance = 'siege' | 'implicit' | 'burrow';
+export type Stance = 'siege' | 'implicit' | 'burrow' | 'cloak';
 export type AimMode = 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast' | 'skill';
 export type CardAction =
   | { a: 'aim'; mode: AimMode }
@@ -48,11 +48,14 @@ const glyph = (id: string, name: string, hotkey: string, icon: IconName, action:
 
 /** The units of a selection that have a stance; a toggle must not touch the others. */
 export function withStance(units: readonly Unit[], stance: Stance): number[] {
+  if (stance === 'cloak') return units.filter((u) => u.type === PRISM).map((u) => u.id);
   const able = units.filter((u) => UNITS[u.type][stance]);
   // A pack that is only half dug in digs in completely first.
   const above = stance === 'burrow' ? able.filter((u) => !under(u)) : [];
   return (above.length > 0 ? above : able).map((u) => u.id);
 }
+/** The unit that gets two modes from a branch. */
+const PRISM = BRANCHES.metamaterial.morph.unit;
 const under = (u: Unit): boolean => u.mode === 'burrowed' || u.mode === 'burrowing';
 
 const CANCEL = (text: string): CardButton => glyph('cancel', t('取消'), 'Esc', 'cancel', { a: 'cancel' }, text);
@@ -79,13 +82,14 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
     const d = BUILDINGS[b.type];
     if (!b.done) { card[8] = CANCEL(t('取消施工，退回 75% 造價。')); return card; }
     d.produces.forEach((id, i) => {
-      const u = UNITS[id];
+      const u = UNITS[id], price = sim.cost(me, u.data), stage = sim.traits?.stages[me];
+      const form = stage?.ready && BRANCHES[stage.branch!].morph.unit === id ? BRANCHES[stage.branch!].morph : null;
       const locked = lock(u.requires);
       card[i] = {
-        id: `train-${id}`, name: u.name, hotkey: u.hotkey, icon: { sprite: id }, action: { a: 'train', type: id },
-        cost: { data: u.data, compute: u.compute, bandwidth: orderBandwidth(u) },
-        poor: p.data < u.data || p.compute < u.compute,
-        text: u.blurb, extra: u.counter, ...(locked ? { locked } : {}),
+        id: `train-${id}`, name: form?.name ?? u.name, hotkey: u.hotkey, icon: { sprite: id }, action: { a: 'train', type: id },
+        cost: { data: price, compute: u.compute, bandwidth: sim.orderSize(me, id) },
+        poor: p.data < price || p.compute < u.compute,
+        text: form?.text ?? u.blurb, extra: u.counter, ...(locked ? { locked } : {}),
       };
     });
     if (d.produces.length > 0) {
@@ -118,6 +122,7 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
   card[4] = glyph('patrol', t('巡邏'), 'P', 'patrol', { a: 'aim', mode: 'patrol' }, said(t('在兩點間往返並攻擊來敵。Shift 可增加折返點。'), t('在兩點間往返並攻擊來敵。')), { active: mode.m === 'patrol' });
 
   const casters = units.filter((u) => UNITS[u.type].wall);
+  const prisms = sim.traits?.branch(me)?.id === 'metamaterial' ? units.filter((u) => u.type === PRISM) : [];
   const guns = units.filter((u) => UNITS[u.type].siege);
   const infantry = units.filter((u) => UNITS[u.type].implicit);
   const combat: CardButton[] = [], work: CardButton[] = [];
@@ -128,6 +133,11 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
     combat.push(glyph('wall', t('邊界力場牆'), 'F', 'wall', { a: 'aim', mode: 'cast' },
       t('生成 {0} 格力場，阻擋行軍並吸收砲火，持續 {1} 秒。', w.tiles, w.duration),
       { active: mode.m === 'cast', poor: !ready, extra: !ready && wait > 0 ? t('能量 {0}，冷卻 {1} 秒（剩 {2} 秒）', w.energy, w.cooldown, wait) : t('能量 {0}，冷卻 {1} 秒', w.energy, w.cooldown), ...(wait > 0 ? { cooling: { seconds: wait, share: Math.min(1, ticks / (w.cooldown * 24)) } } : {}) }));
+  }
+  if (prisms.length > 0) {
+    const on = prisms.every((u) => sim.traits!.of(u).hidden);
+    combat.push(glyph('cloak', on ? t('通量聚焦') : t('導流隱匿'), 'E', on ? 'surface' : 'burrow', { a: 'toggle', stance: 'cloak' },
+      on ? t('恢復攻擊；連續命中同一目標，傷害逐次提高。') : t('隱形並加速，無法攻擊，受到的傷害加重。'), { active: on }));
   }
   const adepts = units.filter((u) => UNITS[u.type].skill);
   if (adepts.length > 0) {
