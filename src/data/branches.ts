@@ -101,7 +101,7 @@ export const BRANCHES: Record<BranchId, BranchDef> = {
     rules: [{ trait: 'HydraulicCloakDeflect', perTile: 0.045, most: 0.27, by: 'mirror', escort: 3.5 }],
     morph: {
       unit: 'mirror', trait: 'PrismModes', name: '導流稜鏡', text: '鏡像井召喚師可切換：隱匿時加速且隱形，聚焦時連續命中同一目標，傷害逐次提高。', hp: 1,
-      weapon: { damage: 12, range: 6, cooldown: 1 }, with: { found: 2.5, pace: 1.2, area: 1.35, gain: 0.22, stacks: 5 },
+      weapon: { damage: 10 }, with: { found: 2.5, pace: 1.2, area: 1.35, gain: 0.16, stacks: 5 },
     },
     power: {
       kind: 'refraction', name: '空間轉換結界', short: '轉換結界', text: '8 秒內，射向結界的直射大多偏折，砲擊與技能落點被推到圈外，圈內敵軍減速。',
@@ -155,7 +155,7 @@ export const BRANCHES: Record<BranchId, BranchDef> = {
       kind: 'focus', name: '全域權重聚焦', short: '權重聚焦', text: '6 秒內，全軍對一個目標的傷害大增，附近部隊立刻集火。',
       compute: 60, cooldown: 60, radius: 2.5, warn: 0.3, lasts: 6, with: { unit: 1.5, building: 1.35, call: 12 },
     },
-    weakness: '抽乾的井群附近與剛探到的地面會失準；敵軍少時沒有加成。',
+    weakness: '抽乾的井群附近與剛探到的地面會失準；對手的觀測節點周圍沒有加成。',
     science: '注意力權重只在訓練資料涵蓋的範圍內可靠。',
   },
   pinn: {

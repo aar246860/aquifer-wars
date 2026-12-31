@@ -291,7 +291,7 @@ describe('a whole match with branches', () => {
     for (const [i, id] of BRANCH_IDS.entries()) {
       const foe = BRANCH_IDS[(i + 3) % 8], play = (): { print: string; sim: Sim } => {
         const f = [BRANCHES[id].faction, BRANCHES[foe].faction] as const, sim = new Sim({ seed: 40 + i, factions: [...f], branches: true });
-        const bots = [createAi(f[0], 0, 1, { ...STANDARD_AI, branch: id }), createAi(f[1], 1, 2, { ...STANDARD_AI, branch: foe })];
+        const bots = [createAi(f[0], 0, 11 + i, { ...STANDARD_AI, branch: id }), createAi(f[1], 1, 1011 + i, { ...STANDARD_AI, branch: foe })];
         while (sim.winner === null && sim.tick < secs(420)) { for (const b of bots) b.update(sim); sim.step(); }
         return { print: sim.fingerprint(), sim };
       }, a = play();

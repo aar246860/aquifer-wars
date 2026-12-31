@@ -1,4 +1,4 @@
-import { BUILDINGS, UNITS, type BuildingDef } from '../data';
+import { BUILDINGS, UNITS, type BuildingDef, type FactionId } from '../data';
 import { BRANCHES, branchPair, type BranchId, type PowerKind } from '../data/branches';
 import { TILE, Terrain } from '../engine/constants';
 import { hypot } from '../engine/exact';
@@ -9,8 +9,8 @@ import { rooted, type Building, type Command, type Entity, type PlayerId, type U
 type Pt = { x: number; y: number };
 const far = (a: Pt, b: Pt): number => hypot(a.x - b.x, a.y - b.y) / TILE;
 const isUnit = (e: Entity): e is Unit => e.kind === 'unit';
-/** Seconds before a computer player spends anything on its second stage. */
-const FROM = 200;
+/** Seconds before a computer player spends anything on its second stage. A swarm that saves up any earlier has no numbers for the first clash. */
+export const FROM: Record<FactionId, number> = { analyticals: 200, numerics: 200, agents: 200, stochastics: 260 };
 
 /** What a computer player can know when it chooses: the map, the other side and its choice, and whom it has seen. */
 interface Look { foe: string; foeBranch: BranchId | null; rough: number; shooters: number; big: number; many: number }
@@ -68,7 +68,7 @@ export class Pilot {
   keep(sim: Sim, kept: { data: number; compute: number }): { data: number; compute: number } {
     const t = sim.traits!, s = t.stages[this.me], d = BRANCHES[this.goal(sim)];
     if (!s.branch) {
-      const why = sim.tick > FROM * 24 ? t.problem(this.me, d.id) : 'needStage';
+      const why = sim.tick > FROM[sim.players[this.me].faction] * 24 ? t.problem(this.me, d.id) : 'needStage';
       return why === null || why === 'noData' || why === 'noCompute' ? { data: Math.max(kept.data, sim.players[this.me].compute >= d.compute ? d.data : 0), compute: Math.max(kept.compute, d.compute) } : kept;
     }
     return s.ready && s.powerAt - sim.tick < 10 * 24 ? { data: kept.data, compute: Math.max(kept.compute, d.power.compute) } : kept;
@@ -79,7 +79,7 @@ export class Pilot {
     for (const e of foes) if (isUnit(e) && !e.squad) { const w = sim.weapon(e); this.seen.set(e.id, { shoots: w.delivery !== 'tool', big: w.damage > 12 || !!UNITS[e.type].siege }); }
     if (!t.stages[this.me].branch) {
       const id = this.goal(sim);
-      if (sim.tick > FROM * 24 && t.problem(this.me, id) === null) issue({ c: 'branch', player: this.me, branch: id });
+      if (sim.tick > FROM[sim.players[this.me].faction] * 24 && t.problem(this.me, id) === null) issue({ c: 'branch', player: this.me, branch: id });
       return;
     }
     const d = t.branch(this.me);

@@ -93,6 +93,8 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
 
   KernelSupportShare: (s) => ({
     spacing: s.spacing,
+    // Only the distance between two nodes counts, whatever lies between them.
+    unbent: true,
     refresh(t, p) {
       for (const u of t.sim.units.values()) {
         if (u.owner !== p || u.dead) continue;
@@ -135,7 +137,7 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
         const x = t.of(u);
         let n = 0;
         sim.hash.forEachNear(u.x, u.y, s.reach * TILE, (o) => { if (o.owner !== p && !o.dead && n < s.most && sim.canSee(p, o)) n++; });
-        x.seen = n;
+        x.seen = t.jammed(u, x) ? 0 : n;
         x.unsure = sim.tick - sim.fog[p].discovered(u.x, u.y) < secs(OOD.freshFor) || sim.wells.some((w) => w.head < s.dry && (w.x - u.x) ** 2 + (w.y - u.y) ** 2 <= (s.wells * TILE) ** 2);
       }
     },
@@ -157,6 +159,7 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
   }),
 
   KrigingVarianceReveal: (s, nodes: Building[] = []) => ({
+    jams: true,
     siteFree: (type) => BUILDINGS[type].role === 'supply',
     lookout: (type) => (BUILDINGS[type].role === 'supply' ? s.sight : 0),
     refresh(t, p) {

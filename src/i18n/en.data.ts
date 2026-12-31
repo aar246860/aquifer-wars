@@ -168,7 +168,7 @@ export const DATA: Record<string, string> = {
   '全域權重聚焦': 'Global Weight Focus',
   '權重聚焦': 'Focus',
   '6 秒內，全軍對一個目標的傷害大增，附近部隊立刻集火。': 'For 6 s the whole army does far more damage to one target, and troops nearby turn on it.',
-  '抽乾的井群附近與剛探到的地面會失準；敵軍少時沒有加成。': 'Misses near drained wells and on newly seen ground; no bonus against few enemies.',
+  '抽乾的井群附近與剛探到的地面會失準；對手的觀測節點周圍沒有加成。': 'Misses near drained wells and on newly seen ground; no bonus around enemy observation nodes.',
   '注意力權重只在訓練資料涵蓋的範圍內可靠。': 'Attention weights are reliable only within the range of the training data.',
   '物理資訊神經網路': 'Physics-Informed Network',
   '物理資訊網路': 'PINN',

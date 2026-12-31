@@ -79,6 +79,8 @@ export interface Trait {
   haste?(u: Unit): number;
   /** The own shot misses. */
   misses?(t: Traits, u: Unit, x: Extra): boolean;
+  /** Its own shots are not led astray by whatever bends the way between two points. */
+  unbent?: boolean;
   /** An enemy shot at an own unit misses. */
   deflects?(t: Traits, u: Unit, x: Extra, from: Unit | undefined): boolean;
 
@@ -100,6 +102,8 @@ export interface Trait {
   spacing?: number;
   /** The other side cannot read the heads of the wells around the own base. */
   masks?: boolean;
+  /** Enemies in its zones cannot bring their attention to bear. */
+  jams?: boolean;
 }
 
 /** A power at work. */

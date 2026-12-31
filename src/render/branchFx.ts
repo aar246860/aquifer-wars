@@ -3,10 +3,11 @@ import { BRANCHES, type BranchId } from '../data/branches';
 import { TICK_RATE, TILE } from '../engine/constants';
 import type { Sim } from '../engine/sim';
 import { TRAILS, type Active, type TrailKind } from '../engine/traits/hooks';
+import { gridPoint } from '../engine/traits/powers';
 import type { Building, PlayerId, Unit } from '../engine/types';
 
 type G = CanvasRenderingContext2D;
-const TAU = Math.PI * 2, INK = '#070B0E';
+const TAU = Math.PI * 2, INK = '#070B0E', HOT = '#FFF0D2';
 /** Two colours of each branch: its own, and the one that answers it. */
 export const HUE: Readonly<Record<BranchId, readonly [string, string]>> = {
   lagging: ['#4FF0DE', '#FFC95C'], metamaterial: ['#FFD37A', '#7FF5EA'], fdm: ['#FF9340', '#FFD9A8'], meshless: ['#FFE3B0', '#FF9A4C'],
@@ -18,7 +19,7 @@ export const GLOW: Readonly<Record<BranchId, readonly [number, number, number]>>
 };
 const TRAIL: Readonly<Record<TrailKind, { color: string; life: number; width: number }>> = {
   deflect: { color: '#FFD37A', life: 0.45, width: 2.5 }, share: { color: '#FFE3B0', life: 0.3, width: 1.6 }, lag: { color: '#4FF0DE', life: 0.5, width: 2 }, split: { color: '#C79BFF', life: 0.6, width: 2 },
-  ward: { color: '#58E09A', life: 0.35, width: 2.4 }, recoil: { color: '#4FF0DE', life: 0.55, width: 3 }, shell: { color: '#FFB054', life: 0.5, width: 3 }, charge: { color: '#FFC95C', life: 0.4, width: 4 },
+  ward: { color: '#58E09A', life: 0.35, width: 2.4 }, recoil: { color: '#4FF0DE', life: 0.55, width: 3 }, shell: { color: '#FFF0D2', life: 0.55, width: 4 }, charge: { color: '#FFC95C', life: 0.4, width: 4 },
 };
 
 /** Strokes the path that is open, on a dark bed so that it can be read over any ground. */
@@ -168,13 +169,19 @@ function power(g: G, a: Active, id: BranchId, r: number, now: number, time: numb
       break;
     case 'gridfire': {
       const n = a.todo >= 21 ? 4 : a.todo >= 13 ? 3 : 2, w = r * 0.86;
-      for (let i = -n; i <= n; i++) { const o = (i / n) * w; line(g, x + o, y - w * warn, x + o, y + w * warn); g.moveTo(x - w * warn, y + o); g.lineTo(x + w * warn, y + o); ink(g, i % 2 ? d : c, i === 0 ? 2.8 : 1.6, 0.85 * end); }
+      // A dark bed and a white-hot mesh: orange alone drowns among orange machines.
+      g.globalAlpha = 0.3 * end * warn; g.fillStyle = INK; g.fillRect(x - w, y - w, w * 2, w * 2);
+      for (let i = -n; i <= n; i++) { const o = (i / n) * w; line(g, x + o, y - w * warn, x + o, y + w * warn); g.moveTo(x - w * warn, y + o); g.lineTo(x + w * warn, y + o); ink(g, i === 0 || i === -n || i === n ? HOT : c, i === 0 ? 3.4 : 2.4, 0.95 * end); }
+      // The nodes: filled once their shell has come down.
+      for (let i = 0; i < a.todo; i++) { const q = gridPoint(i, a.todo), px = x + q[0] * TILE, py = y + q[1] * TILE, hit = i < a.done; g.globalAlpha = end * warn; g.fillStyle = INK; g.fillRect(px - 6, py - 6, 12, 12); g.fillStyle = hit ? HOT : c; g.fillRect(px - (hit ? 4.5 : 2.5), py - (hit ? 4.5 : 2.5), hit ? 9 : 5, hit ? 9 : 5); }
       break;
     }
     case 'reassembly':
       // Points leave their places, wander, and settle again.
-      for (let i = 0; i < 46; i++) { const q = roll(i) * TAU, w = Math.sqrt(roll(i + 50)) * r, away = Math.sin(Math.PI * (on ? t : 0)) * 26, px = x + Math.cos(q) * w + Math.cos(q * 5 + time * 3) * away, py = y + Math.sin(q) * w + Math.sin(q * 7 + time * 3) * away - away * 0.5; g.globalAlpha = 0.9 * end * warn; g.fillStyle = i % 3 ? c : d; g.fillRect(px - 2, py - 2, 4.4, 4.4); }
-      for (let i = 0; i < 2; i++) { g.beginPath(); g.arc(x, y, r * ((t + i * 0.5) % 1), 0, TAU); ink(g, d, 2.4, (1 - ((t + i * 0.5) % 1)) * 0.8 * end); }
+      for (let i = 0; i < 64; i++) { const q = roll(i) * TAU, w = Math.sqrt(roll(i + 50)) * r * 0.96, away = Math.sin(Math.PI * (on ? t : 0)) * 30, px = x + Math.cos(q) * w + Math.cos(q * 5 + time * 3) * away, py = y + Math.sin(q) * w + Math.sin(q * 7 + time * 3) * away - away * 0.5, z = i % 4 ? 6 : 9; g.globalAlpha = 0.75 * end * warn; g.fillStyle = INK; g.fillRect(px - z / 2 - 1.5, py - z / 2 - 1.5, z + 3, z + 3); g.globalAlpha = end * warn; g.fillStyle = i % 3 ? c : d; g.fillRect(px - z / 2, py - z / 2, z, z); }
+      // The reach of a few kernels, wide open while everything is apart.
+      for (let i = 0; i < 6; i++) { const q = (i / 6) * TAU + time * 0.3, w = r * 0.56; g.beginPath(); g.arc(x + Math.cos(q) * w, y + Math.sin(q) * w, r * (0.2 + 0.2 * Math.sin(Math.PI * t)), 0, TAU); ink(g, i % 2 ? d : c, 2.6, 0.85 * end * warn); }
+      for (let i = 0; i < 2; i++) { g.beginPath(); g.arc(x, y, r * ((t + i * 0.5) % 1), 0, TAU); ink(g, d, 3, (1 - ((t + i * 0.5) % 1)) * end); }
       break;
     case 'focus':
       for (let i = 0; i < 8; i++) { const q = (i / 8) * TAU + time * 0.35, from = r * 2.1 * (1 - 0.25 * warn), to = r * 0.55; line(g, x + Math.cos(q) * from, y + Math.sin(q) * from, x + Math.cos(q) * to, y + Math.sin(q) * to); ink(g, i % 2 ? d : c, 2 + 2 * Math.max(0, Math.sin(time * 6 - i)), 0.95 * end * warn); }

@@ -218,8 +218,9 @@ export class Traits {
 
   /** Factor on the speed; `slow` is what the ground makes of it. */
   pace(u: Unit, slow: number): number {
-    if (this.footloose(u)) slow = 1;
-    for (const a of this.powers) if (this.works(a)) { const f = POWERS[a.kind].pace; if (f) slow *= f(this, a, u); }
+    const free = this.footloose(u);
+    if (free) slow = 1;
+    else for (const a of this.powers) if (this.works(a)) { const f = POWERS[a.kind].pace; if (f) slow *= f(this, a, u); }
     let k = slow < 1 ? this.relief(u, slow) : slow;
     const x = this.of(u);
     for (const t of this.on[u.owner].pace) k *= t.pace!(this, u, x);
@@ -236,10 +237,19 @@ export class Traits {
   }
 
   footloose(u: Unit): boolean { for (const t of this.stages[u.owner].traits) if (t.footloose?.(u)) return true; return false; }
+  private unbent(u: Unit): boolean { for (const t of this.stages[u.owner].traits) if (t.unbent) return true; return false; }
   turnRate(u: Unit, usual: number): number { for (const t of this.stages[u.owner].traits) if (t.turnRate) usual = Math.min(usual, t.turnRate(u)); return usual; }
   drift(u: Unit): number { let k = 1; for (const t of this.stages[u.owner].traits) if (t.drift) k *= t.drift(u); return k; }
   haste(u: Unit): number { let k = 1; for (const t of this.stages[u.owner].traits) if (t.haste) k *= t.haste(u); return k; }
   toggle(u: Unit): boolean { for (const t of this.stages[u.owner].traits) if (t.toggle?.(this, u, this.of(u))) return true; return false; }
+
+  /** Stands in a zone of the other side that takes its attention away. */
+  jammed(u: Unit, x: Extra): boolean {
+    const foe = other(u.owner);
+    if (!(x.zones & (foe === 0 ? 1 : 2))) return false;
+    for (const t of this.stages[foe].traits) if (t.jams) return true;
+    return false;
+  }
 
   /** Nobody can see or hit it. */
   apart(u: Unit): boolean { return (this.extras.get(u.id)?.apart ?? 0) > this.sim.tick; }
@@ -259,7 +269,7 @@ export class Traits {
   misses(target: Entity, source: number): boolean {
     const from = this.sim.units.get(source);
     if (from && from.owner !== target.owner) for (const t of this.on[from.owner].misses) if (t.misses!(this, from, this.of(from))) return true;
-    if (target.kind !== 'unit') return false;
+    if (target.kind !== 'unit' || (from && this.unbent(from))) return false;
     const x = this.of(target);
     for (const t of this.on[target.owner].deflects) if (t.deflects!(this, target, x, from)) return true;
     for (const a of this.powers) if (this.works(a) && POWERS[a.kind].deflects?.(this, a, target, from)) return true;
