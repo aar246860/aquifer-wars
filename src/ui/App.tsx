@@ -71,6 +71,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
   };
   const { watch } = hud, layout = watch ? 'desk' : hud.layout, touch = layout !== 'desk', phone = layout === 'phone' || layout === 'upright';
   const sounds = phone && <Sounds game={game} hud={hud} />;
+  const Screens = hud.campaign?.skin?.Screens ?? CampaignScreens, Field = hud.campaign?.skin?.Field ?? FieldPanel;
   const shot = !!hud.campaign?.shot, fighting = hud.phase === 'playing' && !hud.paused, hands = touch && fighting && !hud.loading && !shot && layout !== 'upright';
   return (
     <div className={watch ? 'shell watching' : 'shell'} data-layout={touch ? layout : undefined} data-shot={touch && shot ? true : undefined} data-side={hud.phase === 'menu' && !hud.campaign ? hud.setup.faction : hud.factions[watch && hud.winner === 1 ? 1 : 0]}>
@@ -87,7 +88,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
         )}
         {hud.phase === 'playing' && !hud.paused && !hud.loading && hud.guide && <GuideStrip game={game} guide={hud.guide} small={phone} />}
         {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}
-        {hud.phase === 'playing' && !hud.paused && hud.campaign && <FieldPanel game={game} view={hud.campaign} touch={touch} folds={layout === 'phone'} />}
+        {hud.phase === 'playing' && !hud.paused && hud.campaign && <Field game={game} view={hud.campaign} touch={touch} folds={layout === 'phone'} />}
         {watch && <ZoomButtons game={game} />}
         {hud.phase === 'playing' && !hud.loading && hud.water && <WaterPanel game={game} water={hud.water} on={hud.headLines} />}
         {hands && <>
@@ -108,7 +109,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
         {!touch && hud.hasAce && <AceSlot game={game} hud={hud} />}
         {touch ? <TouchCard game={game} hud={hud} /> : <CommandCard game={game} hud={hud} />}
       </footer>}
-      {hud.campaign && hud.phase !== 'playing' && <CampaignScreens game={game} view={hud.campaign} />}
+      {hud.campaign && hud.phase !== 'playing' && <Screens game={game} view={hud.campaign} />}
       {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} onPainted={painted} onFilm={() => show('asked')} /> : <VersusScreen game={game} hud={hud} />)}
       {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} touch={touch} extra={touch && <><Quality game={game} light={hud.light} />{sounds}</>} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} guide={hud.guideOn} touch={touch} light={hud.light} sounds={sounds} />)}
       {hud.phase === 'playing' && layout === 'upright' && !hud.loading && <TurnPlease game={game} />}

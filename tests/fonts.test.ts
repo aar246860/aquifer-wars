@@ -40,13 +40,15 @@ function characters(file: string): Set<number> {
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
 const spoken = (f: string): string => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '');
 const sources = [...files('src').filter((f) => /\.tsx?$/.test(f)), 'index.html'];
+const second = files('src/campaign/bureaucracy').filter((f) => /\.(tsx?|ink)$/.test(f));
 const missing = (text: string, ...have: Set<number>[]): string => [...new Set(text)].filter((c) => c.codePointAt(0)! > 0x7e && !have.some((h) => h.has(c.codePointAt(0)!))).join('');
-const [serif, sans, story, digits] = ['serif', 'sans', 'sans-story', 'digits'].map((n) => characters(`aquifer-${n}.woff2`));
+const [serif, sans, story, arc, digits] = ['serif', 'sans', 'sans-story', 'sans-arc', 'digits'].map((n) => characters(`aquifer-${n}.woff2`));
 
 describe('typefaces', () => {
   it('hold every character that the game can show; else run scripts/fonts.py again', () => {
     expect(sans.size).toBeGreaterThan(600);
-    for (const f of sources) expect(missing(spoken(f), sans, story), f).toBe('');
+    for (const f of sources.filter((x) => !second.includes(x))) expect(missing(spoken(f), sans, story), f).toBe('');
+    for (const f of second) expect(missing(spoken(f), sans, story, arc), f).toBe('');
     // The screens themselves do without the second file.
     for (const f of sources.filter((x) => /^src.(ui|data|render)\b/.test(x))) expect(missing(spoken(f), sans), f).toBe('');
   });
@@ -54,6 +56,9 @@ describe('typefaces', () => {
     const names = [...Object.values(UNITS), ...Object.values(BUILDINGS)].map((d) => d.name).join('') + Object.values(FACE).map((f) => f.who).join('');
     const heads = sources.flatMap((f) => [...spoken(f).matchAll(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/g)].map((m) => m[1])).join('');
     const titles = files('src/campaign/missions').flatMap((f) => [...spoken(f).matchAll(/\b(?:title|victory): (?:t\()?'([^']*)'/g)].map((m) => m[1])).join('');
+    const again = second.flatMap((f) => [...spoken(f).matchAll(/\b(?:title|victory): t\('([^']*)'|^(?:- )?(.*?)\s*#\s*(?:doc|seal|note)\b/gm)].map((m) => m[1] ?? m[2])).join('');
+    expect(again.length).toBeGreaterThan(100);
+    expect(missing(again, serif)).toBe('');
     expect(titles.length).toBeGreaterThan(20);
     expect(missing(`${names}${heads}${titles}第關戰後`, serif)).toBe('');
   });
@@ -65,9 +70,12 @@ describe('typefaces', () => {
     const size = (n: string): number => statSync(join(FONTS, `aquifer-${n}.woff2`)).size;
     expect(size('serif') + size('sans') + size('digits')).toBeLessThan(350 * 1024);
     expect(size('sans-story')).toBeLessThan(130 * 1024);
-    const range = /aquifer-sans-story[^}]*unicode-range: ([^;]*);/.exec(readFileSync('src/ui/fonts.css', 'utf8'))![1].split(', ').map((u) => parseInt(u.slice(2), 16));
-    expect(new Set(range)).toEqual(new Set([...story].filter((c) => c > 0x7e)));
-    expect(range.filter((c) => sans.has(c))).toEqual([]);
+    expect(size('sans-arc')).toBeLessThan(60 * 1024);
+    for (const [name, have] of [['story', story], ['arc', arc]] as const) {
+      const range = new RegExp(`aquifer-sans-${name}[^}]*unicode-range: ([^;]*);`).exec(readFileSync('src/ui/fonts.css', 'utf8'))![1].split(', ').map((u) => parseInt(u.slice(2), 16));
+      expect(new Set(range)).toEqual(new Set([...have].filter((c) => c > 0x7e)));
+      expect(range.filter((c) => sans.has(c) || (name === 'arc' && story.has(c)))).toEqual([]);
+    }
   });
   it('are the only ones that are named, beside what stands in for them', () => {
     for (const f of [...sources, ...files('src').filter((x) => x.endsWith('.css'))]) expect(readFileSync(f, 'utf8'), f).not.toMatch(/JhengHei|正黑體|Bahnschrift|Consolas|Cascadia|fonts\.googleapis/i);
@@ -79,7 +87,7 @@ describe('notices', () => {
   it('name every font and lie beside its licence', () => {
     for (const f of readdirSync(FONTS).filter((x) => x.endsWith('.woff2'))) {
       expect(text).toContain(f);
-      const licence = join(FONTS, `${f.replace(/(-story)?\.woff2$/, '')}.LICENSE.txt`);
+      const licence = join(FONTS, `${f.replace(/(-story|-arc)?\.woff2$/, '')}.LICENSE.txt`);
       expect(existsSync(licence), licence).toBe(true);
       expect(readFileSync(licence, 'utf8')).toMatch(/SIL OPEN FONT LICENSE Version 1\.1/i);
     }

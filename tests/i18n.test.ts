@@ -5,6 +5,7 @@ import { EN } from '../src/i18n/en';
 import { DATA } from '../src/i18n/en.data';
 import { LINES } from '../src/i18n/en.lines';
 import { STORY } from '../src/i18n/en.story';
+import { ARC } from '../src/campaign/bureaucracy/en';
 import { LANG, fill, languageFor, t } from '../src/i18n';
 import * as names from '../src/i18n/names';
 
@@ -35,10 +36,15 @@ describe('language', () => {
 
 describe('English', () => {
   it('uses the same values as the Chinese sentence, and letters that the typefaces have', () => {
-    for (const [zh, en] of [...Object.entries(EN), ...Object.entries(STORY)]) expect(holes(en), zh).toEqual(holes(zh));
-    for (const table of [EN, STORY, DATA, LINES]) for (const [zh, en] of Object.entries(table)) expect(en, zh).toMatch(/^[\x20-\x7e]+$/);
+    for (const [zh, en] of [...Object.entries(EN), ...Object.entries(STORY), ...Object.entries(ARC)]) expect(holes(en), zh).toEqual(holes(zh));
+    for (const table of [EN, STORY, ARC, DATA, LINES]) for (const [zh, en] of Object.entries(table)) expect(en, zh).toMatch(/^[\x20-\x7e]+$/);
   });
-  it('has one translation for each sentence', () => expect(Object.keys(STORY).filter((k) => Object.hasOwn(EN, k))).toEqual([]));
+  it('has one translation for each sentence', () => {
+    expect(Object.keys(STORY).filter((k) => Object.hasOwn(EN, k))).toEqual([]);
+    // The second campaign brings its own table when it is opened. What both say, they say alike.
+    const first: Record<string, string> = { ...EN, ...STORY };
+    expect(Object.entries(ARC).filter(([k, en]) => Object.hasOwn(first, k) && first[k] !== en)).toEqual([]);
+  });
   it('knows every name and description of the data, and no others', () => {
     const shown = new Set([UNITS, BUILDINGS, ULTIMATES, FACTION_NAME, FIELD_NAME].flatMap(strings).filter((s) => HAN.test(s)));
     expect([...shown].filter((s) => !Object.hasOwn(DATA, s))).toEqual([]);

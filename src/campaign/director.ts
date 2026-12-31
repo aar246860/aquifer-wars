@@ -12,7 +12,7 @@ import { Storylets, type Fact, type Facts, type Storylet } from './storylets';
 export interface Goal { id: string; text: string; side?: boolean; /** Struck off when the story turned; it does not count in the end. */ past?: boolean; state: 'open' | 'done' | 'failed'; /** A figure that moves. */ live?: string }
 export interface Beacon { x: number; y: number; r: number; kind: 'strike' | 'hold' | 'go'; label: string }
 /** A reading with a line that must not be crossed, or, with `reach`, one that has to be. `note` says what it means. */
-export interface Gauge { label: string; value: number; max: number; line: number; reach?: boolean; note?: string; /** Seconds left below the line; null above it. */ grace: number | null }
+export interface Gauge { label: string; value: number; max: number; line: number; reach?: boolean; note?: string; /** Seconds left below the line; null above it. */ grace: number | null; /** What is said below it, where it is not the ground that gives way. */ warn?: string }
 /** Something of this mission alone that the player can do at any time: a button on its panel, with a key. */
 export interface Lever { id: string; label: string; hint: string; ready: boolean; run(): void }
 /** A few seconds in which the battle holds its breath and the camera shows a place. */
@@ -46,6 +46,14 @@ export interface Play {
   /** Both sides look alike: the picture tells friend from foe. */
   alike?: boolean;
   debrief(): Debrief;
+  /** Units on our side that do not take orders: the shell keeps them out of the selection. */
+  apart?: ReadonlySet<number>;
+  /** Things that are chosen one at a time: a box around others, or all of a kind, leaves them out. */
+  alone?: { has(id: number): boolean };
+  /** What the alert button says about a place, when it is not an attack. */
+  alarm?(x: number, y: number): string | undefined;
+  /** Drawn over the ground of the battle, in world pixels. */
+  paint?(g: CanvasRenderingContext2D, now: number, calm: boolean): void;
 }
 export interface Mission {
   id: string; title: string; subtitle: string; map: MapId;

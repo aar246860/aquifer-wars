@@ -34,8 +34,8 @@ export default defineConfig(({ mode }) => ({
   // The opening film lies beside the page (public/video/); the beta is one file and goes without.
   publicDir: mode === 'beta' ? false : 'public',
   base: mode === 'beta' ? './' : process.env.VITE_BASE || './',
-  // A page opened from disk may not read the files beside it, so the beta carries its clips inside the script.
-  ...(mode === 'beta' ? { build: { assetsInlineLimit: Number.MAX_SAFE_INTEGER } } : { build: { license: { fileName: 'licenses.md' } } }),
+  // A page opened from disk may not read the files beside it, so the beta carries its clips and the second campaign inside the script.
+  ...(mode === 'beta' ? { build: { assetsInlineLimit: Number.MAX_SAFE_INTEGER, rolldownOptions: { output: { codeSplitting: false } } } } : { build: { license: { fileName: 'licenses.md' } } }),
   // A second copy of the project runs beside the first with AW_PORT set to another number.
   server: { port: Number(process.env.AW_PORT ?? 5188), strictPort: true },
   preview: { port: Number(process.env.AW_PORT ?? 5188) + 1, strictPort: true },

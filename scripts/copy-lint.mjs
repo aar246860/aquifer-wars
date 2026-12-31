@@ -16,10 +16,10 @@ const SCOPE = {
 
 const SITES = {
   "aquifer-wars": {
-    read: ["index.html", "README.md", "src/ui", "src/i18n", "src/campaign/ui", "src/campaign/progress.ts", "src/render", "src/modes/corridor/words.ts", "src/modes/corridor/en.ts", "src/modes/corridor/ui"],
+    read: ["index.html", "README.md", "src/ui", "src/i18n", "src/campaign/ui", "src/campaign/progress.ts", "src/render", "src/modes/corridor/words.ts", "src/modes/corridor/en.ts", "src/modes/corridor/ui", "src/campaign/bureaucracy", "docs/bureaucracy_arc_plan.md"],
     // Rules and data of the simulation, the voices of the units and the story.
     skip: [/^src\/(engine|data|ai|map)\//, /^src\/i18n\/en\.lines\.ts$/, /PortraitPreview/],
-    tables: ["src/i18n/en.ts", "src/i18n/en.story.ts", "src/modes/corridor/en.ts"],
+    tables: ["src/i18n/en.ts", "src/i18n/en.story.ts", "src/modes/corridor/en.ts", "src/campaign/bureaucracy/en.ts"],
     // Where t() is called besides the files above.
     calls: ["src/campaign"],
     scope: ["src/i18n/en.ts"],
@@ -123,6 +123,7 @@ function sentences(file, src) {
     const body = src.slice(head).replace(/<style\b[\s\S]*?<\/style>/g, blank);
     return [...(m ? literals(m[1], 4) : []), ...literals(body, head), ...between(body, head)];
   }
+  if (file.endsWith(".ink")) return [...src.matchAll(/^[ \t]*(?![ \t]|\/\/|===|~|->|\{|\})(.*[㐀-鿿].*)$/gm)].map((m) => ({ text: m[1].replace(/\s*#.*$/, ""), at: m.index }));
   if (/\.mdx?$/.test(file)) {
     const text = src.replace(/```[\s\S]*?```/g, blank).replace(/`[^`\n]*`/g, blank).replace(/\]\([^)]*\)/g, (s) => "]" + " ".repeat(s.length - 1));
     const m = text.match(/^---\r?\n[\s\S]*?\r?\n---/), out = [];
@@ -142,7 +143,7 @@ const rel = (p) => path.relative(root, p).replace(/\\/g, "/");
 let count = 0, files = 0;
 for (const full of site.read.flatMap((p) => walk(path.join(root, p)))) {
   const file = rel(full);
-  if (!/\.(ts|tsx|astro|md|mdx|html)$/.test(file) || site.skip.some((s) => s.test(file))) continue;
+  if (!/\.(ts|tsx|astro|md|mdx|html|ink)$/.test(file) || site.skip.some((s) => s.test(file))) continue;
   files += 1;
   const src = fs.readFileSync(full, "utf8"), seen = new Set();
   if (/^draft: true\r?$/m.test(src) && /\.mdx?$/.test(file)) continue; // read once it is to be published
@@ -171,9 +172,10 @@ if (site.tables) {
   const keys = new Set(pairs.map((p) => p.zh));
   const code = [...new Set([...site.read, ...site.calls])].flatMap((p) => walk(path.join(root, p))).map(rel).filter((f) => /\.tsx?$/.test(f) && !f.startsWith("src/i18n/") && !site.tables.includes(f)).map((f) => [f, fs.readFileSync(path.join(root, f), "utf8")]);
   const all = walk(path.join(root, "src")).map(rel).filter((f) => /\.tsx?$/.test(f) && !f.startsWith("src/i18n/en") && !site.tables.includes(f)).map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
+  const script = walk(path.join(root, "src")).filter((f) => f.endsWith(".ink")).map((f) => fs.readFileSync(f, "utf8")).join("\n");
   for (const [file, text] of code) for (const m of text.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)) if (!keys.has(m[1])) { parity.missing += 1; report(E, "no English", file, text.slice(0, m.index).split("\n").length, m[1]); }
   for (const { zh, en, table, line } of pairs) {
-    if (!all.includes(`'${zh}'`)) { parity.orphaned += 1; report(E, "unused key", table, line, zh); }
+    if (!all.includes(`'${zh}'`) && !script.includes(zh)) { parity.orphaned += 1; report(E, "unused key", table, line, zh); }
     if (HAN.test(en)) { parity.leaks += 1; report(E, "Chinese in English", table, line, en); }
     const odd = [...unmatched(zh, en), ...unmatched(en, zh)];
     if (odd.length) { parity.numbers += 1; report(W, `numbers differ (${odd.join(", ")})`, table, line, `${zh} | ${en}`); }

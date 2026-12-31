@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { GAP, t } from '../../i18n';
 import type { Game } from '../../ui/game';
-import { CAST } from '../cast';
+import { CAST, type Character, type Line } from '../cast';
 import type { OnAir } from '../radio';
 import type { CampaignView } from '../session';
 import { Face } from './Face';
 
 /** Who is on the radio during a battle. The line stands there at once: in a fight nobody waits for letters. */
-function RadioPanel({ game, shot, touch }: { game: Game; shot: boolean; touch: boolean }): ReactElement | null {
+type Person = (line: Line) => Character;
+const listed: Person = (line) => CAST[line.who];
+function RadioPanel({ game, shot, touch, person }: { game: Game; shot: boolean; touch: boolean; person: Person }): ReactElement | null {
   const [now, setNow] = useState<OnAir | null>(null);
   useEffect(() => {
     let raf = 0;
@@ -16,7 +18,7 @@ function RadioPanel({ game, shot, touch }: { game: Game; shot: boolean; touch: b
     return () => cancelAnimationFrame(raf);
   }, [game]);
   if (!now) return null;
-  const { line } = now, c = CAST[line.who];
+  const { line } = now, c = person(line);
   return (
     <aside className={shot ? 'radio shot' : 'radio'} data-testid="radio" data-who={line.who} aria-live="polite">
       <div className="radio-face" style={{ borderColor: c.light }}><Face key={line.who} who={line.who} air={() => game.campaign?.director?.radio.onAir ?? null} hear={() => game.audio.hear()} /></div>
@@ -32,7 +34,7 @@ function RadioPanel({ game, shot, touch }: { game: Game; shot: boolean; touch: b
 
 const READ = 8000;
 /** Goals, the water and the clock of a mission. `folds`: on a small screen the goals fold away under their heading. */
-export function FieldPanel({ game, view, touch = false, folds = false }: { game: Game; view: CampaignView; touch?: boolean; folds?: boolean }): ReactElement {
+export function FieldPanel({ game, view, touch = false, folds = false, person = listed }: { game: Game; view: CampaignView; touch?: boolean; folds?: boolean; /** Under which name somebody is on the radio here. */ person?: Person }): ReactElement {
   const [open, setOpen] = useState(true), closed = folds && !open;
   const { goals, gauge, countdown, shot, mission, levers } = view;
   // On a small screen the goals are read once and then make room.
@@ -49,7 +51,7 @@ export function FieldPanel({ game, view, touch = false, folds = false }: { game:
           <div className={`gauge${gauge.grace !== null ? ' under' : ''}${gauge.reach ? ' reach' : ''}`} data-testid="gauge">
             <span>{gauge.label}</span><b>{Math.floor(gauge.value)}</b>
             <div className="gauge-track"><span style={{ width: `${(gauge.value / gauge.max) * 100}%` }} /><i style={{ left: `${(gauge.line / gauge.max) * 100}%` }} /></div>
-            <small>{gauge.grace !== null ? t('低於紅線，再 {0} 秒就會壓密', Math.ceil(gauge.grace)) : gauge.note ?? t('紅線 {0}', gauge.line)}</small>
+            <small>{gauge.grace !== null ? gauge.warn ?? t('低於紅線，再 {0} 秒就會壓密', Math.ceil(gauge.grace)) : gauge.note ?? t('紅線 {0}', gauge.line)}</small>
           </div>
         )}
         {!shot && !closed && <ul>
@@ -65,7 +67,7 @@ export function FieldPanel({ game, view, touch = false, folds = false }: { game:
           </button>
         ))}
       </aside>
-      <RadioPanel game={game} shot={shot} touch={touch} />
+      <RadioPanel game={game} shot={shot} touch={touch} person={person} />
     </>
   );
 }

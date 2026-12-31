@@ -5,6 +5,9 @@ import { Director, type Debrief, type Gauge, type Goal, type Lever, type Mission
 import { missionOf } from './missions';
 import { ProgressBook, type Progress } from './progress';
 import { t } from '../i18n';
+import type { ComponentType } from 'react';
+import type { Difficulty } from '../ai';
+import type { Game } from '../ui/game';
 
 export type Screen = 'select' | 'briefing' | 'field' | 'debrief' | 'lost';
 
@@ -21,6 +24,8 @@ export interface CampaignView {
   /** The turning point has been reached once: it can be tried again from there. */
   turned: boolean;
   debrief: Debrief | null;
+  /** A campaign that brings its own screens and panels. */
+  skin?: { Screens: ComponentType<{ game: Game; view: CampaignView }>; Field: ComponentType<{ game: Game; view: CampaignView; touch?: boolean; folds?: boolean }> };
 }
 
 const NOBODY: Play['names'] = new Map();
@@ -67,6 +72,7 @@ export class Campaign {
     this.screen = 'debrief';
   }
   choose(id: string): void { const c = this.result?.choices.find((q) => q.id === id); if (this.director && c) this.book.win(this.director.mission.id, c.outcome); }
+  setLevel(level: Difficulty): void { this.book.setLevel(level); }
   /** Pulls a lever of the mission. */
   pull(id?: string): boolean {
     const lever = this.director?.play.levers?.().find((l) => !id || l.id === id);

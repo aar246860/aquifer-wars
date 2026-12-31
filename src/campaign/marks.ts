@@ -41,8 +41,10 @@ export function drawMarks(g: G, d: Director, look: Look, now: number, calm: bool
   g.save();
   g.setTransform(scale, 0, 0, scale, -camX * scale, -camY * scale);
   if (d.play.alike) sides(g, d, look);
+  d.play.paint?.(g, now, calm);
+  g.globalAlpha = 1;
   // While the story is told, nothing tells yet what comes out of it.
-  const edge: { x: number; y: number }[] = [];
+  const edge: { x: number; y: number }[] = [], inside: { x: number; y: number }[] = [];
   for (const b of d.shot ? [] : d.play.beacons()) {
     const color = INK[b.kind];
     if (b.x > camX - b.r && b.x < camX + w + b.r && b.y > camY - b.r && b.y < camY + h + b.r) {
@@ -54,6 +56,7 @@ export function drawMarks(g: G, d: Director, look: Look, now: number, calm: bool
       }
       cased(g, ring, color, 3, 0.95);
       label(g, b.label, b.x, b.y - b.r - 14, color);
+      inside.push({ x: b.x, y: b.y - b.r - 14 });
       continue;
     }
     const x = Math.max(camX + 60, Math.min(camX + w - 60, b.x)), y = Math.max(camY + 40, Math.min(camY + h - 40, b.y)), a = Math.atan2(b.y - y, b.x - x), arrow = new Path2D();
@@ -65,7 +68,8 @@ export function drawMarks(g: G, d: Director, look: Look, now: number, calm: bool
     arrow.lineTo(x + 12 * Math.cos(a - 0.7), y + 12 * Math.sin(a - 0.7));
     arrow.closePath();
     g.globalAlpha = 1; g.fillStyle = color; g.fill(arrow);
-    label(g, b.label, x - 22 * Math.cos(a), y - 22 * Math.sin(a), color, look);
+    const lx = x - 22 * Math.cos(a), ly = y - 22 * Math.sin(a), close = inside.find((q) => Math.abs(q.x - lx) < 150 && Math.abs(q.y - ly) < 22);
+    label(g, b.label, lx, close ? close.y - 24 : ly, color, look);
   }
   // Those who have a name of their own wear it. Of many who share one, only as many as there is room for: every plate stays legible.
   const named = [...d.play.names].flatMap(([id, { name }]) => { const u = d.sim.units.get(id); return u && d.sim.canSee(0, u) ? [{ u, name }] : []; });
