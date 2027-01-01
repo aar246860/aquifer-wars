@@ -167,16 +167,17 @@ export class Stage {
     return { fb, tex, w, h };
   }
 
-  /** Px of the picture. Only when the window or the quality changes. */
-  resize(w: number, h: number): void {
-    if (this.width === w && this.height === h) return;
+  /** Px of the picture. Only when the window or the quality changes. True when it has others now: the card has thrown the picture away, and whoever asked draws it again. */
+  resize(w: number, h: number): boolean {
+    if (this.width === w && this.height === h) return false;
     const { gl, canvas } = this, hdr = gl.R11F_G11F_B10F;
     if (this.width) { for (const t of [this.shadow, this.g, this.lit, ...this.bloom]) { gl.deleteFramebuffer(t.fb); for (const x of t.tex) gl.deleteTexture(x); } gl.deleteFramebuffer(this.gMark); this.bloom.length = 0; }
-    this.width = canvas.width = w; this.height = canvas.height = h;
+    if (canvas.width !== w) canvas.width = w; if (canvas.height !== h) canvas.height = h; this.width = w; this.height = h;
     this.shadow = this.target(w, h, [gl.R8]); this.g = this.target(w, h, [gl.SRGB8_ALPHA8, gl.RGBA8, gl.SRGB8_ALPHA8, gl.RGBA8]); this.lit = this.target(w, h, [hdr, hdr]);
     for (let i = 1; i <= 5; i++) this.bloom.push(this.target(Math.max(1, w >> i), Math.max(1, h >> i), [hdr]));
     this.gMark = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.gMark);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.g.tex[0], 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, this.g.tex[2], 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE, gl.COLOR_ATTACHMENT2]);
+    return true;
   }
 
   // ---- what a picture is made of -----------------------------------------------------------

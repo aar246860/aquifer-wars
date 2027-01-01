@@ -407,10 +407,11 @@ export class Action {
     if (due.length > 0) { this.next = this.next.filter((n) => n.at > this.time); for (const n of due) n.run(); }
     const alive = <T extends { life: number }>(list: T[], most: number): T[] => { const left = list.filter((p) => (p.life -= dt) > 0); return left.length > most ? left.slice(left.length - most) : left; };
     this.glows = alive(this.glows, 28); this.sparks = alive(this.sparks, quality.light ? 700 * FEW : 700); this.smoke = alive(this.smoke, quality.light ? 140 * FEW : 140); this.flares = alive(this.flares, 60); this.beams = alive(this.beams, 80); this.rings = alive(this.rings, 40); this.rows = alive(this.rows, 30); this.jets = alive(this.jets, 18); this.walls = alive(this.walls, 14); this.pools = alive(this.pools, 14);
+    const rub = 0.6 ** (dt * 60);
     for (const p of this.sparks) {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz -= p.fall * dt;
       if (p.fall > 100) { const k = Math.exp(-2.6 * dt); p.vx *= k; p.vy *= k; }
-      if (p.z < 0) { p.z = 0; p.vz *= -0.35; p.vx *= 0.6; p.vy *= 0.6; }
+      if (p.z < 0) { p.z = 0; p.vz *= -0.35; p.vx *= rub; p.vy *= rub; }
     }
     for (const p of this.smoke) { p.x += (p.vx + 6) * dt; p.y += p.vy * dt; p.z += p.vz * dt; const k = Math.exp(-1.7 * dt); p.vx *= k; p.vy *= k; p.vz *= Math.exp(-0.7 * dt); }
     this.fallen = this.fallen.filter((f) => this.time - f.at < 0.26); this.booms = this.booms.filter((b) => this.time - b.at < 0.3);

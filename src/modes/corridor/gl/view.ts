@@ -104,7 +104,7 @@ export class View {
     for (let i = 0; i < w.zones.length; i++) if (w.zones[i].live) this.zone(w.zones[i], dt);
     for (let i = STONE0; i < UNITS; i++) this.stone(w.units[i], k, dt);
     for (let i = MINION0; i < STONE0; i++) this.minion(w.units[i], k, dt);
-    this.spread(k);
+    this.spread(k, dt);
     for (let i = 0; i < HEROES; i++) this.hero(w.units[i], k, dt);
     for (let i = 0; i < w.shots.length; i++) { const s = w.shots[i]; if (this.tail[i] >= 0 && (!s.live || s.age < this.tailAge[i])) { this.ribbons.end(this.tail[i]); this.tail[i] = -1; } if (s.live) this.shot(s, k, i); this.tailAge[i] = s.age; }
     this.pointer(me, k);
@@ -216,13 +216,13 @@ export class View {
 
   /** Heroes who stand close together: the bars of those behind move up until each can be read. */
   private readonly order = new Int8Array([0, 1, 2, 3, 4, 5]); private readonly raise = new Float32Array(HEROES); private readonly barY = new Float32Array(HEROES);
-  private spread(k: number): void {
-    const { units } = this.world, { order, barY, raise } = this;
+  private spread(k: number, dt: number): void {
+    const { units } = this.world, { order, barY, raise } = this, near = 1 - 0.8 ** (dt * 60);
     for (let i = 1; i < HEROES; i++) { const a = order[i]; let j = i - 1; while (j >= 0 && units[order[j]].y < units[a].y) { order[j + 1] = order[j]; j--; } order[j + 1] = a; }
     for (let n = 0; n < HEROES; n++) {
       const u = units[order[n]]; let y = mix(u.py, u.y, k); const from = y;
       if (u.live && this.shown[u.id] > 0.1) for (let again = 0; again < 3; again++) for (let j = 0; j < n; j++) { const p = units[order[j]]; if (p.live && this.shown[p.id] > 0.1 && Math.abs(p.x - u.x) < 74 && Math.abs(barY[p.id] - y) < 15) y = barY[p.id] - 15; }
-      barY[u.id] = y; raise[u.id] += (from - y - raise[u.id]) * 0.2;
+      barY[u.id] = y; raise[u.id] += (from - y - raise[u.id]) * near;
     }
   }
 

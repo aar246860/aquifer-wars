@@ -86,10 +86,17 @@ export class Match {
   }
 
   /** Left to itself it begins with a size that an old card holds: to change it in the middle of a fight costs a long picture. */
-  fit(): void {
+  private measure(): boolean {
+    this.ratio = devicePixelRatio;
     const { canvas } = this.stage, r = canvas.parentElement!.getBoundingClientRect(), css = Math.max(1, r.width), sharp = Math.min(devicePixelRatio || 1, TIERS[this.tier].sharp), wide = Math.min(this.asked === 'auto' ? 2080 : 2560, css * sharp) * this.quality, k = wide / css;
-    this.stage.resize(Math.round(css * k), Math.round(Math.max(1, r.height) * k)); this.view.fit(css, Math.max(1, r.height), k); this.stage.figures.tier = TIERS[this.tier]; this.stage.figures.fit(this.stage.canvas.width / this.view.w);
+    const other = this.stage.resize(Math.round(css * k), Math.round(Math.max(1, r.height) * k)); this.view.fit(css, Math.max(1, r.height), k); this.stage.figures.tier = TIERS[this.tier]; this.stage.figures.fit(this.stage.canvas.width / this.view.w);
+    return other;
   }
+  /** Pixels of the display for each px of the page, as last measured. */
+  private ratio = 1;
+  /** Another size empties the canvas, and the next picture would come one frame too late: the same moment is drawn again at once. Nothing in the match moves on. */
+  fit(): void { if (this.measure() && this.run) this.picture(0); }
+  private picture(dt: number): void { this.view.draw(this.paused ? 1 : this.owed / STEP, dt, false); }
 
   start(): void { if (this.run) return; this.last = performance.now(); const go = (now: number): void => { this.run = requestAnimationFrame(go); this.frame(now); }; this.run = requestAnimationFrame(go); }
   stop(): void { cancelAnimationFrame(this.run); this.run = 0; }
@@ -105,17 +112,18 @@ export class Match {
       let steps = 0; while (this.owed >= STEP && steps < 6) { this.input.step(); this.minds.step(); this.world.step(); this.owed -= STEP; steps++; } if (steps === 6) this.owed = 0;
     }
     this.input.look(); this.sound.x = this.view.x; this.sound.y = this.view.y;
-    this.view.draw(this.paused ? 1 : this.owed / STEP, this.paused ? 0 : dt * (this.slow > 0 ? 0.35 : 1), false);
+    // Both may change the size, so they come before the picture. A move to another display changes the density, not always the size.
+    this.govern(gap); if (devicePixelRatio !== this.ratio) this.measure();
+    this.picture(this.paused ? 0 : dt * (this.slow > 0 ? 0.35 : 1));
     if ((this.tick += dt) > 0.066) { this.tick = 0; this.onTick(); }
     if (this.world.winner >= 0 && !this.ended && (this.over += dt) > 2.6) { this.ended = true; this.onEnd(); }
     this.work[this.frames % TRACE] = performance.now() - began; this.frames++;
-    this.govern(gap);
   }
   /** Too slow for a whole second: a little less sharp. It never goes back, or it would swing. */
   private govern(gap: number): void {
     if (this.steady || this.paused || gap > 200) return;
     this.sum += gap; if (++this.count < 60) return;
-    const mean = this.sum / this.count; this.sum = this.count = 0; if (this.frames > 90 && mean > 19.5 && this.quality > this.least) { this.quality = Math.max(this.least, this.quality * 0.84); if (this.asked === 'auto' && this.quality < 0.8) this.tier = this.quality < 0.65 ? 'low' : this.tier === 'low' ? 'low' : 'mid'; this.fit(); }
+    const mean = this.sum / this.count; this.sum = this.count = 0; if (this.frames > 90 && mean > 19.5 && this.quality > this.least) { this.quality = Math.max(this.least, this.quality * 0.84); if (this.asked === 'auto' && this.quality < 0.8) this.tier = this.quality < 0.65 ? 'low' : this.tier === 'low' ? 'low' : 'mid'; this.measure(); }
   }
 
   close(): void { this.stop(); this.input.close(); this.stage.canvas.remove(); }

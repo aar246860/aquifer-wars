@@ -143,10 +143,10 @@ export class Camera {
     if (this.throwX !== 0 || this.throwY !== 0) {
       if (calm) this.throwX = this.throwY = 0;
       this.pull(this.throwX * dt, this.throwY * dt);
-      const k = Math.exp(-dt / GLIDE);
+      const k = Math.exp(-dt / GLIDE), spent = k * 0.5 ** (dt * 60);
       // At the edge the throw is spent, and the edge comes back by itself.
-      this.throwX *= this.pullX === 0 ? k : k * 0.5;
-      this.throwY *= this.pullY === 0 ? k : k * 0.5;
+      this.throwX *= this.pullX === 0 ? k : spent;
+      this.throwY *= this.pullY === 0 ? k : spent;
       if (Math.hypot(this.throwX, this.throwY) < 12) this.throwX = this.throwY = 0;
     }
     if (this.pullX !== 0 || this.pullY !== 0) {

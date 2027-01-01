@@ -24,7 +24,10 @@ export function Hall({ id }: { id: HeroId }): ReactElement {
     const place = box.current!, g = bust.current!.getContext('2d')!, calm = still(), end = new AbortController(), born = performance.now(), live = new LivePortrait(drawn, 5), had = new Set<FactionId>();
     let stage: LeaderStage | null = null, raf = 0, last = -Infinity, off = false;
     window.addEventListener('pointermove', (e) => { if (!stage) return; const r = place.getBoundingClientRect(), k = (v: number): number => Math.max(-1, Math.min(1, v * 2 - 1)); stage.gaze = [k((e.clientX - r.left) / r.width), k((e.clientY - r.top) / r.height)]; }, { signal: end.signal });
-    const measure = (): void => stage?.resize(place.clientWidth, place.clientHeight, devicePixelRatio), size = new ResizeObserver(measure); size.observe(place);
+    const measure = (): boolean => stage?.resize(place.clientWidth, place.clientHeight, devicePixelRatio) ?? false;
+    const paint = (lead: FactionId, now: number): void => { for (const f of had) stage!.place(f, { x: 0, y: 0, w: f === lead ? place.clientWidth : 0, h: place.clientHeight }); stage!.choose(lead); stage!.frame(now, 0); };
+    // Another size empties the canvas: the same moment is drawn again at once.
+    const size = new ResizeObserver(() => { const lead = LEADS[wanted.current]; if (measure() && lead && place.dataset.shows === 'plates') paint(lead, last); }); size.observe(place);
     void import('../../../ui/shell/leaders/renderer').then(({ LeaderStage: Made, onCard }) => { if (end.signal.aborted || !onCard()) { off = true; return; } stage = new Made(); stage.canvas.className = 'cw-plates'; stage.calm = calm; place.append(stage.canvas); measure(); }).catch(() => { off = true; });
     const show = (kind: string): void => { if (place.dataset.shows !== kind) place.dataset.shows = kind; };
     const draw = (now: number): void => {
@@ -34,8 +37,8 @@ export function Hall({ id }: { id: HeroId }): ReactElement {
         if (!stage || stage.lost || off) { show('small'); return; }
         if (!had.has(lead)) { had.add(lead); void stage.add(lead, plates(lead)).then(() => { place.dataset[lead] = 'here'; }).catch(() => { off = true; }); }
         if (!place.dataset[lead]) { show('small'); return; }
-        for (const f of had) stage.place(f, { x: 0, y: 0, w: f === lead ? place.clientWidth : 0, h: place.clientHeight });
-        stage.choose(lead); stage.frame(now, 0); show('plates'); return;
+        if (devicePixelRatio !== stage.density) measure();
+        paint(lead, now); show('plates'); return;
       }
       const c = g.canvas, seconds = calm ? 4 : (now - born) / 1000;
       if (hero === 'shen') { if (c.width !== PICTURE.w * 4) { c.width = PICTURE.w * 4; c.height = PICTURE.h * 4; } drawObserver(g, seconds, false); show('bust'); return; }
