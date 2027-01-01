@@ -10,21 +10,21 @@ type Pt = { x: number; y: number };
 const far = (a: Pt, b: Pt): number => hypot(a.x - b.x, a.y - b.y) / TILE;
 const isUnit = (e: Entity): e is Unit => e.kind === 'unit';
 /** Seconds before a computer player spends anything on its second stage. A swarm that saves up any earlier has no numbers for the first clash. */
-export const FROM: Record<FactionId, number> = { analyticals: 200, numerics: 200, agents: 200, stochastics: 260 };
+export const FROM: Record<FactionId, number> = { analyticals: 200, numerics: 225, agents: 262, stochastics: 260 };
 
 /** What a computer player can know when it chooses: the map, the other side and its choice, and whom it has seen. */
 interface Look { foe: string; foeBranch: BranchId | null; rough: number; shooters: number; big: number; many: number }
 
 /** How much speaks for a branch. Only the difference between the two of a pair counts. */
 const APPEAL: Record<BranchId, (l: Look) => number> = {
-  lagging: (l) => 0.5 + l.big + (l.foe === 'stochastics' ? 0.6 : 0),
-  metamaterial: (l) => 0.4 + l.shooters + (l.foeBranch === 'attention' || l.foeBranch === 'meshless' ? 0.5 : 0) - (l.foeBranch === 'kriging' ? 0.8 : 0),
-  fdm: (l) => 0.8 + l.many * 0.6 - l.rough * 2 + (l.foeBranch === 'ensemble' ? 0.5 : 0),
-  meshless: (l) => 0.4 + l.big * 0.8 + l.rough * 2 + (l.foeBranch === 'lagging' ? 0.4 : 0),
-  attention: (l) => 0.5 + l.many - (l.foeBranch === 'kriging' || l.foeBranch === 'metamaterial' ? 0.5 : 0),
-  pinn: (l) => 0.5 + l.big + (l.foe === 'stochastics' ? 0.3 : 0) + (l.foeBranch === 'ensemble' ? 0.6 : 0),
-  kriging: (l) => 0.6 + l.shooters * 0.4 + (l.foeBranch === 'metamaterial' || l.foeBranch === 'attention' ? 0.7 : 0),
-  ensemble: (l) => 0.7 + l.big * 0.6 - (l.foeBranch === 'pinn' || l.foeBranch === 'fdm' ? 0.7 : 0),
+  lagging: (l) => 0.8 + l.big - (l.foeBranch === 'fdm' || l.foeBranch === 'ensemble' ? 0.4 : 0),
+  metamaterial: (l) => 0.4 + l.shooters + (l.foeBranch === 'meshless' ? 0.5 : 0) - (l.foeBranch === 'kriging' ? 0.8 : 0),
+  fdm: (l) => 0.8 + l.many * 0.6 - l.rough * 2 + (l.foeBranch === 'lagging' ? 0.5 : 0) - (l.foeBranch === 'metamaterial' ? 0.3 : 0),
+  meshless: (l) => 0.4 + l.big * 0.8 + l.rough * 2 + (l.foeBranch === 'kriging' ? 0.5 : 0) - (l.foeBranch === 'metamaterial' ? 0.3 : 0),
+  attention: (l) => 0.5 + l.many + (l.foeBranch === 'metamaterial' ? 0.3 : 0),
+  pinn: (l) => 0.5 + l.big + (l.foe === 'stochastics' ? 0.3 : 0) + (l.foeBranch === 'ensemble' ? 0.4 : 0),
+  kriging: (l) => 0.6 + l.shooters * 0.4 + (l.foeBranch === 'metamaterial' ? 0.7 : 0) - (l.foeBranch === 'meshless' ? 0.4 : 0),
+  ensemble: (l) => 0.7 + l.big * 0.6 + (l.foeBranch === 'lagging' ? 0.5 : 0) - (l.foeBranch === 'pinn' ? 0.5 : 0),
 };
 
 /** The second stage of a computer player: which branch, when, and how to play it. It sees no more than the fog lets it. */
@@ -174,6 +174,7 @@ const AIM: Record<PowerKind, (sim: Sim, me: PlayerId, soldiers: Unit[], foes: En
   },
   refraction(sim, _me, soldiers, foes, radius) {
     const at = thick(busy(sim, soldiers), radius, 3, heft);
+    // Against those who fight hand to hand the slow ground alone is not worth the price.
     return at && near(foes, at, 10).filter((e) => isUnit(e) && sim.weapon(e).delivery !== 'tool').length >= 4 ? at : null;
   },
   gridfire(sim, me, soldiers, foes, radius) {

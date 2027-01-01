@@ -601,7 +601,9 @@ export abstract class AiPlayer {
    * whoever can walk goes for the other side, or the match would never end.
    */
   private lastStand(sim: Sim, workers: Unit[], soldiers: Unit[], buildings: Building[]): boolean {
-    const cutOff = workers.length === 0 && !buildings.some((b) => ['hall', 'barracks'].includes(BUILDINGS[b.type].role));
+    // Something is in the making, or can be paid for: a worker from the hall, a soldier from the barracks.
+    const p = sim.players[this.me], pays = (role: 'worker' | 'line'): boolean => { const d = unitFor(p.faction, role); return p.data >= sim.cost(this.me, d.data) && p.compute >= sim.cost(this.me, d.compute); };
+    const cutOff = workers.length === 0 && !buildings.some((b) => b.queue.length > 0 || b.done && (BUILDINGS[b.type].role === 'hall' && pays('worker') || BUILDINGS[b.type].role === 'barracks' && pays('line')));
     if (!cutOff && (soldiers.length >= REMNANT || workers.length === 0) || workers.some((w) => w.orders.length > 0 && w.orders[0].t !== 'amove' && w.orders[0].t !== 'attack')) { this.idleSince = -1; return false; }
     if (this.idleSince < 0) this.idleSince = sim.tick;
     if (sim.tick - this.idleSince < sec(LAST_STAND)) return false;
