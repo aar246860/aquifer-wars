@@ -135,6 +135,22 @@ describe('the rules', () => {
     expect(t.of(a).support).toBe(0);
     expect(sim.cost(0, 100)).toBe(Math.round(100 * rule('meshless', 'IgnoreSubsidencePenalty').price));
   });
+  it('attention: a zone of the other side and enough phantoms mislead it, and phantoms do not count as targets', () => {
+    const sim = duel('attention', 'kriging'), t = sim.traits!, u = sim.spawnUnit(0, 'blackbox', at(20), at(24));
+    const foes = [0, 1, 2, 3].map((i) => sim.spawnUnit(1, 'swarm', at(24), at(21 + 2 * i)));
+    for (const f of [u, ...foes]) f.holdFire = true;
+    run(sim, 12);
+    sim.fog[0].reveal(u.x, u.y, 12);
+    const x = t.of(u), many = rule('attention', 'AttentionFocusStack').phantoms;
+    expect(x.seen).toBe(4 * UNITS.swarm.bandwidth);
+    foes.slice(0, many).forEach((f) => { t.of(f).phantom = true; });
+    run(sim, 12);
+    expect(x.seen).toBe((4 - many) * UNITS.swarm.bandwidth); expect(x.unsure).toBe(true);
+    for (const f of foes) f.dead = true;
+    sim.spawnBuilding(1, 'variogram', 20, 26, true);
+    run(sim, 12);
+    expect(x.zones).toBeGreaterThan(0); expect(x.seen).toBe(0); expect(x.unsure).toBe(true);
+  });
   it('attention: more enemies, more fire; on ground just seen, shots miss', () => {
     const sim = duel('attention', 'fdm'), t = sim.traits!, u = sim.spawnUnit(0, 'blackbox', at(20), at(20));
     for (let i = 0; i < 4; i++) sim.spawnUnit(1, 'upwind', at(26), at(17 + i * 2));
@@ -151,6 +167,33 @@ describe('the rules', () => {
     expect(t.pace(u, 0.5)).toBeCloseTo(eased(0.5, s.keep));
     u.hp = u.maxHp = 500;
     expect(hit(sim, u, 200)).toBeCloseTo(s.cap + (200 * s.taken - s.cap) * s.beyond);
+  });
+  it('meshless: a force wall wears down faster and throws nothing back; for the others it does', () => {
+    const shot = (own: BranchId): { wall: number; hurt: number } => {
+      const sim = duel(own, 'lagging'), u = sim.spawnUnit(0, 'upwind', at(16), at(24)), foe = sim.spawnUnit(1, 'theis', at(19), at(24));
+      foe.holdFire = true;
+      sim.walls.push({ id: 9999, owner: 1, x: at(17.5), y: at(24), tiles: [{ tx: 17, ty: 24 }, { tx: 18, ty: 24 }], hp: 500, maxHp: 500, until: 9999 });
+      run(sim, 60);
+      return { wall: 500 - sim.walls[0].hp, hurt: u.maxHp - u.hp };
+    };
+    const a = shot('meshless'), b = shot('fdm');
+    expect(b.wall).toBeGreaterThan(0); expect(b.hurt).toBeGreaterThan(0);
+    expect(a.wall / b.wall).toBeCloseTo(rule('meshless', 'KernelSupportShare').walls); expect(a.hurt).toBe(0);
+  });
+  it('lagging: a phantom it hits falls out of step', () => {
+    const sim = duel('lagging', 'ensemble'), t = sim.traits!, u = sim.spawnUnit(0, 'theis', at(16), at(24)), foe = sim.spawnUnit(1, 'swarm', at(18), at(24));
+    u.holdFire = foe.holdFire = true; foe.hp = foe.maxHp = 500;
+    hit(sim, foe, 5, u.id, 0); expect(foe.dead).toBeFalsy();
+    t.of(foe).phantom = true;
+    hit(sim, foe, 5, u.id, 0); expect(foe.dead).toBe(true);
+  });
+  it('kriging: a lurker in the ground carries a small zone, one above it does not', () => {
+    const sim = duel('kriging', 'fdm'), t = sim.traits!, s = rule('kriging', 'KrigingVarianceReveal'), u = sim.spawnUnit(0, 'lurker', at(16), at(24)), foe = sim.spawnUnit(1, 'upwind', at(16 + s.own - 0.5), at(24));
+    u.holdFire = foe.holdFire = true;
+    run(sim, 12); expect(t.of(foe).zones).toBe(0);
+    u.mode = 'burrowed';
+    run(sim, 6); expect(t.of(foe).zones).toBe(1);
+    expect(t.damage(foe, 10, 0, 0, false)).toBeCloseTo(10 * s.pierce);
   });
   it('kriging: nodes stand on any explored ground, and what is near them is hit harder and seen', () => {
     const sim = duel('kriging', 'metamaterial'), t = sim.traits!, s = rule('kriging', 'KrigingVarianceReveal');
@@ -435,5 +478,18 @@ describe('the two stances', () => {
     const sim = duel('meshless', 'lagging'), t = sim.traits!, a = sim.spawnUnit(0, 'upwind', at(20), at(20)), b = sim.spawnUnit(0, 'upwind', at(22), at(20));
     sim.issue({ c: 'toggleMode', player: 0, units: [b.id] }); run(sim, 8);
     expect(t.of(a).support).toBe(rule('meshless', 'KernelSupportShare').anchor); expect(t.of(a).mates).toBe(1); expect(t.of(b).support).toBe(1);
+  });
+});
+
+describe('a map that is used up', () => {
+  it('does not leave two computer players sitting at home: the workers go for the other side', () => {
+    const sim = new Sim({ seed: 5, empty: true, factions: ['analyticals', 'numerics'], branches: true });
+    sim.spawnBuilding(0, 'axiom', 6, 20, true); sim.spawnBuilding(1, 'command', 30, 20, true);
+    for (const p of [0, 1] as const) { sim.players[p].data = sim.players[p].compute = 0; for (let i = 0; i < 6; i++) sim.spawnUnit(p, p === 0 ? 'probe' : 'rover', at(p === 0 ? 12 : 27), at(18 + i)); }
+    sim.resources.clear();
+    const bots = [0, 1].map((p) => createAi(sim.players[p].faction, p as PlayerId, 5 + p, STANDARD_AI));
+    for (let i = 0; i < secs(200) && sim.winner === null; i++) { for (const b of bots) b.update(sim); sim.step(); }
+    const hurt = [...sim.buildings.values()].some((b) => b.hp < b.maxHp) || sim.buildings.size < 2 || sim.units.size < 12;
+    expect(hurt).toBe(true);
   });
 });

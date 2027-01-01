@@ -86,6 +86,8 @@ export interface Trait {
   misses?(t: Traits, u: Unit, x: Extra): boolean;
   /** Its own shots are not led astray by whatever bends the way between two points. */
   unbent?: boolean;
+  /** Factor on its damage to a force wall. */
+  walls?: number;
   /** An enemy shot at an own unit misses. */
   deflects?(t: Traits, u: Unit, x: Extra, from: Unit | undefined): boolean;
 

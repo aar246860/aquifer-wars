@@ -203,7 +203,7 @@ function power(g: G, a: Active, id: BranchId, r: number, now: number, time: numb
   g.globalAlpha = 1;
 }
 
-const zone = (() => { const r = BRANCHES.kriging.rules[0]; return r.trait === 'KrigingVarianceReveal' ? r.radius * TILE : 0; })();
+const [zone, own] = (() => { const r = BRANCHES.kriging.rules[0]; return r.trait === 'KrigingVarianceReveal' ? [r.radius * TILE, r.own * TILE] : [0, 0]; })();
 
 /** What the second stages look like. It reads the match and keeps nothing of its own, so there is nothing to clean up. */
 export class BranchFx {
@@ -234,10 +234,13 @@ export class BranchFx {
     for (const u of units) {
       const x = t.of(u), s = t.stages[u.owner], mine = all || u.owner === viewer;
       if (x.phantom) { g.setLineDash(FINE); g.lineDashOffset = -time * 30; g.beginPath(); g.ellipse(u.x, u.y + 4, u.r + 6, (u.r + 6) * 0.75, 0, 0, TAU); ink(g, HUE.ensemble[0], 1.8, 0.85); g.setLineDash(NONE); }
+      // A raised shield is there for everybody to see: two plates before the front.
+      if (x.alt && x.waits) for (let k = 0; k < 2; k++) { g.beginPath(); g.arc(u.x, u.y - 10, u.r + 18 + k * 7, u.turret - 0.95, u.turret + 0.95); ink(g, HUE.pinn[k], 5 - k * 2, 0.95); }
       if (!s.ready || !mine && !x.found) continue;
       if (x.hidden) { g.setLineDash(FLOW); g.lineDashOffset = -time * 40; g.beginPath(); g.ellipse(u.x, u.y + 2, u.r + 9, (u.r + 9) * 0.7, 0, 0, TAU); ink(g, HUE.metamaterial[x.found ? 0 : 1], 2.2, 0.9); g.setLineDash(NONE); }
       else if (x.charge > 6) { g.beginPath(); g.arc(u.x, u.y, u.r + 8, -TAU / 4, -TAU / 4 + TAU * Math.min(1, x.charge / 72)); ink(g, HUE.lagging[1], 3, 0.9); }
-      if (x.support > 0) for (let i = 0; i < x.support && i < x.partners.length; i++) { const o = sim.units.get(x.partners[i]); if (o && o.id > u.id) { line(g, u.x, u.y, o.x, o.y); ink(g, HUE.meshless[1], 1.1, 0.4); } }
+      if (x.support > 0) for (let i = 0; i < x.mates; i++) { const o = sim.units.get(x.partners[i]); if (o && o.id > u.id) { line(g, u.x, u.y, o.x, o.y); ink(g, HUE.meshless[1], 1.1, 0.4); } }
+      if (s.branch === 'kriging' && u.mode === 'burrowed') { g.setLineDash(FLOW); g.lineDashOffset = time * 6; g.beginPath(); g.arc(u.x, u.y, own, 0, TAU); ink(g, HUE.kriging[0], 1.6, 0.6); g.setLineDash(NONE); }
       if (x.unsure) { g.setLineDash(FINE); g.beginPath(); g.arc(u.x, u.y, u.r + 6, 0, TAU); ink(g, '#FF7A3C', 1.8, 0.8); g.setLineDash(NONE); }
     }
     for (const a of t.powers) if (all || a.owner === viewer || sim.fog[viewer].visibleAt(a.x, a.y)) power(g, a, t.stages[a.owner].branch!, t.spec(a).radius * TILE, now, time, a.owner === viewer);

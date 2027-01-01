@@ -121,7 +121,7 @@ export const POWERS: Record<PowerKind, Power> = {
         u.hp += (u.maxHp - u.hp) * numbers(t, a).heal;
       });
       // A realisation that does not satisfy the equations does not exist.
-      foes(t, a, (u) => { if (t.of(u).phantom) { u.dead = true; t.sim.events.push({ e: 'collapse', owner: u.owner, id: u.id, x: u.x, y: u.y }); } });
+      foes(t, a, (u) => { if (t.of(u).phantom) t.vanish(u); });
     },
     struck: (t, a, to, damage) => (t.inside(a, to.x, to.y) ? damage * numbers(t, a).taken : damage),
   },

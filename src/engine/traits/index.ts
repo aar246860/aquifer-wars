@@ -150,6 +150,8 @@ export class Traits {
     }
     return false;
   }
+  /** A phantom that falls together before its time. */
+  vanish(u: Unit): void { u.dead = true; this.sim.events.push({ e: 'collapse', owner: u.owner, id: u.id, x: u.x, y: u.y }); }
   isPhantom(e: Entity): boolean { return e.kind === 'unit' && (this.extras.get(e.id)?.phantom ?? false); }
 
   // ---- time ----------------------------------------------------------------------------------
@@ -256,7 +258,9 @@ export class Traits {
   }
 
   footloose(u: Unit): boolean { for (const t of this.stages[u.owner].traits) if (t.footloose?.(u)) return true; return false; }
-  private unbent(u: Unit): boolean { for (const t of this.stages[u.owner].traits) if (t.unbent) return true; return false; }
+  /** Shots of this side go straight: nothing deflects them and no wall throws them back. */
+  walls(p: PlayerId): number { let k = 1; for (const t of this.stages[p].traits) k *= t.walls ?? 1; return k; }
+  unbent(p: PlayerId): boolean { for (const t of this.stages[p].traits) if (t.unbent) return true; return false; }
   turnRate(u: Unit, usual: number): number { for (const t of this.stages[u.owner].traits) if (t.turnRate) usual = Math.min(usual, t.turnRate(u)); return usual; }
   drift(u: Unit): number { let k = 1; for (const t of this.stages[u.owner].traits) if (t.drift) k *= t.drift(u); return k; }
   haste(u: Unit): number { let k = 1; for (const t of this.stages[u.owner].traits) if (t.haste) k *= t.haste(u); return k; }
@@ -295,7 +299,7 @@ export class Traits {
   misses(target: Entity, source: number): boolean {
     const from = this.sim.units.get(source);
     if (from && from.owner !== target.owner) for (const t of this.on[from.owner].misses) if (t.misses!(this, from, this.of(from))) return true;
-    if (target.kind !== 'unit' || (from && this.unbent(from))) return false;
+    if (target.kind !== 'unit' || (from && this.unbent(from.owner))) return false;
     const x = this.of(target);
     for (const t of this.on[target.owner].deflects) if (t.deflects!(this, target, x, from)) return true;
     for (const a of this.powers) if (this.works(a) && POWERS[a.kind].deflects?.(this, a, target, from)) return true;

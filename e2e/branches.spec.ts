@@ -90,3 +90,29 @@ test('every hall wears the sign of its branch, on both sides, without a fault', 
     await expect(page.getByTestId('branch-slot')).toHaveAttribute('data-step', /ready|waiting/);
   }
 });
+
+test('the changed unit has its two stances on E, and the cards can be read again later', async ({ page }) => {
+  await open(page, 'debug&seed=1&faction=analyticals&opponent=numerics&branches=1');
+  const id = await page.evaluate(() => {
+    const g = window.__AW__, { sim } = g;
+    sim.traits!.grant(0, 'lagging'); sim.traits!.grant(1, 'fdm');
+    const hall = sim.traits!.hall(0)!, u = sim.spawnUnit(0, 'tide', hall.x + 200, hall.y);
+    g.selection.clear(); g.selection.add(u.id);
+    return u.id;
+  });
+  const second = () => page.evaluate((i) => { const { sim } = window.__AW__; return sim.traits!.second(sim.units.get(i)!); }, id);
+  await expect(page.getByRole('button', { name: /連射/ })).toBeVisible();
+  await page.keyboard.press('e');
+  await expect.poll(second).toBe(true);
+  await expect(page.getByRole('button', { name: /蓄能/ })).toBeVisible();
+
+  await page.keyboard.press('Shift+I');
+  const picker = page.getByTestId('branch-picker');
+  await expect(picker).toContainText('我方分支');
+  await expect(picker).toContainText('對手已選有限差分');
+  await expect(picker.getByText('水文原理')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await page.getByTestId('branch-button').hover();
+  await expect(page.getByTestId('branch-slot')).toContainText('對手有限差分的弱點');
+});

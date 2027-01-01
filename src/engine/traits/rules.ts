@@ -1,7 +1,7 @@
 import { BUILDINGS, OOD, UNITS } from '../../data';
 import type { RuleSpec } from '../../data/branches';
 import { TILE, Terrain, secs } from '../constants';
-import type { Building, PlayerId, Unit } from '../types';
+import type { Building, Entity, PlayerId, Unit } from '../types';
 import { PARTNERS, type Extra, type Trait } from './hooks';
 import type { Traits } from './index';
 
@@ -30,6 +30,8 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
     dealt(t, from, to) {
       if (to.kind !== 'unit') return;
       const x = t.of(to), { tick } = t.sim;
+      // A phantom lives by staying in step.
+      if (x.phantom) { t.vanish(to); return; }
       if (x.lagUntil <= tick) t.trails.add('lag', from.owner, tick, to.x, to.y, to.x, to.y);
       x.lagUntil = tick + secs(s.lag);
       x.lagRate = s.rate;
@@ -106,6 +108,7 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
     spacing: s.spacing,
     // Only the distance between two nodes counts, whatever lies between them.
     unbent: true,
+    walls: s.walls,
     refresh(t, p) {
       for (const u of t.sim.units.values()) {
         if (u.owner !== p || u.dead) continue;
@@ -135,8 +138,12 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
   },
 
   AttentionFocusStack: (s) => {
-    let me: Unit, traits: Traits, n = 0;
-    const look = (o: Unit): void => { if (n < s.most && o.owner !== me.owner && !o.dead && traits.sim.canSee(me.owner, o)) n++; };
+    let me: Unit, traits: Traits, n = 0, unreal = 0;
+    // One of a swarm weighs less than a whole unit. A phantom is no measurement: it adds nothing, and enough of them mislead.
+    const look = (o: Unit): void => {
+      if (o.owner === me.owner || o.dead || !traits.sim.canSee(me.owner, o)) return;
+      if (traits.of(o).phantom) unreal++; else n = Math.min(s.most, n + Math.min(1, UNITS[o.type].bandwidth));
+    };
     return {
     refresh(t, p) {
       const { sim } = t;
@@ -144,15 +151,16 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
       for (const u of sim.units.values()) {
         if (u.owner !== p || u.dead || !soldier(u)) continue;
         const x = t.of(u);
-        me = u; n = 0;
+        me = u; n = 0; unreal = 0;
         sim.hash.forEachNear(u.x, u.y, s.reach * TILE, look);
-        x.seen = t.jammed(u, x) ? 0 : n;
-        x.unsure = sim.tick - sim.fog[p].discovered(u.x, u.y) < secs(OOD.freshFor) || sim.wells.some((w) => w.head < s.dry && (w.x - u.x) ** 2 + (w.y - u.y) ** 2 <= (s.wells * TILE) ** 2);
+        const jammed = t.jammed(u, x);
+        x.seen = jammed ? 0 : n;
+        x.unsure = jammed || unreal >= s.phantoms || sim.tick - sim.fog[p].discovered(u.x, u.y) < secs(OOD.freshFor) || sim.wells.some((w) => w.head < s.dry && (w.x - u.x) ** 2 + (w.y - u.y) ** 2 <= (s.wells * TILE) ** 2);
       }
     },
     strike(t, _p, from, _to, damage) { return from ? damage * (1 + s.fire * t.of(from).seen) : damage; },
     fires: (_t, _u, x) => 1 + s.tempo * x.seen,
-    misses: (t, _u, x) => x.unsure && t.rng.next() < s.miss,
+    misses: (t, u, x) => x.unsure && t.rng.next() < (t.jammed(u, x) ? s.jam : s.miss),
     drift: () => s.drift,
     };
   },
@@ -168,19 +176,21 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
     },
   }),
 
-  KrigingVarianceReveal: (s, nodes: Building[] = []) => ({
+  KrigingVarianceReveal: (s, nodes: Entity[] = []) => ({
     first: true,
     jams: true,
     siteFree: (type) => BUILDINGS[type].role === 'supply',
     lookout: (type) => (BUILDINGS[type].role === 'supply' ? s.sight : 0),
     refresh(t, p) {
-      const bit = p === 0 ? 1 : 2, reach = (s.radius * TILE) ** 2;
+      const bit = p === 0 ? 1 : 2, reach = (s.radius * TILE) ** 2, close = (s.own * TILE) ** 2;
       nodes.length = 0;
       for (const b of t.sim.buildings.values()) if (b.owner === p && b.done && !b.dead && BUILDINGS[b.type].role === 'supply') nodes.push(b);
+      // A lurker in the ground measures too: a small zone that comes along with the army.
+      for (const u of t.sim.units.values()) if (u.owner === p && !u.dead && u.mode === 'burrowed') nodes.push(u);
       for (const u of t.sim.units.values()) {
         const x = t.of(u);
         let inside = false;
-        for (const b of nodes) if ((b.x - u.x) ** 2 + (b.y - u.y) ** 2 <= reach) { inside = true; break; }
+        for (const b of nodes) if ((b.x - u.x) ** 2 + (b.y - u.y) ** 2 <= (b.kind === 'unit' ? close : reach)) { inside = true; break; }
         x.zones = inside ? x.zones | bit : x.zones & ~bit;
       }
     },

@@ -14,6 +14,10 @@ export type AiPhase = 'opening' | 'barracks' | 'scout' | 'mass' | 'attack' | 'de
 export const THINK_EVERY = 12;
 /** Seconds before the first attack, and between the end of one and the start of the next. */
 const FIRST_WAVE = 240, WAVE_GAP = 60;
+/** Seconds without any work for the workers before they take up arms. */
+const LAST_STAND = 30;
+/** Fewer soldiers than this turn back at once from a late wave. */
+const REMNANT = 8;
 /** Seconds a wave that is due waits for its full size. On a drained map that size never comes, and two armies would sit at home for good. */
 const PATIENCE = 150;
 /** Tiles between the places of the search grid; every unit sees further than half of that diagonal. */
@@ -138,6 +142,8 @@ export abstract class AiPlayer {
   private buildAt = new Map<BuildingType, number>();
   /** Second stage; idle in a match without it. */
   protected readonly pilot: Pilot;
+  /** Since when no worker has had anything to do. */
+  private idleSince = -1;
 
   constructor(me: PlayerId, seed: number, style: AiStyle = {}) {
     this.me = me;
@@ -161,7 +167,7 @@ export abstract class AiPlayer {
     this.production(sim, buildings, workers, soldiers);
     this.scouting(sim, workers, soldiers, buildings);
     this.detach(sim, soldiers, buildings);
-    this.strategy(sim, soldiers, workers, buildings, halls);
+    if (!sim.traits || !this.lastStand(sim, workers, soldiers, buildings)) this.strategy(sim, soldiers, workers, buildings, halls);
     this.watch(sim);
     const foes = this.visibleFoes(sim);
     this.hunt(sim, soldiers);
@@ -588,6 +594,32 @@ export abstract class AiPlayer {
     this.attackTarget = this.nextTarget(sim, party[0]);
     for (const u of party) if (rooted(u) || u.mode === 'implicit') this.issue(sim, { c: 'toggleMode', player: this.me, units: [u.id] });
     this.issue(sim, { c: 'amove', player: this.me, units: this.army, ...this.attackTarget });
+  }
+
+  /**
+   * Every well in reach is empty and there is no army left to speak of, or nothing is left that could train or build anybody:
+   * whoever can walk goes for the other side, or the match would never end.
+   */
+  private lastStand(sim: Sim, workers: Unit[], soldiers: Unit[], buildings: Building[]): boolean {
+    const cutOff = workers.length === 0 && !buildings.some((b) => ['hall', 'barracks'].includes(BUILDINGS[b.type].role));
+    if (!cutOff && (soldiers.length >= REMNANT || workers.length === 0) || workers.some((w) => w.orders.length > 0 && w.orders[0].t !== 'amove' && w.orders[0].t !== 'attack')) { this.idleSince = -1; return false; }
+    if (this.idleSince < 0) this.idleSince = sim.tick;
+    if (sim.tick - this.idleSince < sec(LAST_STAND)) return false;
+    for (const u of soldiers) if (rooted(u) && u.modeTimer === 0 && !u.target) this.issue(sim, { c: 'toggleMode', player: this.me, units: [u.id] });
+    const all = [...workers, ...soldiers.filter((u) => !rooted(u))], idle = all.filter((u) => u.orders.length === 0 && !u.target);
+    // Workers strike only at what they are told to strike at.
+    const near = (u: Unit): Entity | undefined => {
+      let best: Entity | undefined, d = 10 * TILE;
+      for (const list of [sim.units, sim.buildings]) for (const e of list.values()) if (e.owner !== this.me && dist(e, u) < d && sim.canSee(this.me, e)) { best = e; d = dist(e, u); }
+      return best;
+    };
+    for (const u of all) {
+      if (u.orders[0]?.t === 'attack') continue;
+      const foe = near(u);
+      if (foe) this.issue(sim, { c: 'attack', player: this.me, units: [u.id], target: foe.id });
+    }
+    if (idle.length > 0 && idle.length * 2 >= all.length) this.issue(sim, { c: 'amove', player: this.me, units: idle.filter((u) => !near(u)).map((u) => u.id), ...this.nextTarget(sim, idle[0]) });
+    return true;
   }
 
   protected waveSize(wave: number): number { const [first, more] = this.style.waves ?? [7, 5]; return this.style.massBefore ?? Math.min(26, first + wave * more); }

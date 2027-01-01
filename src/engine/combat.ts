@@ -116,10 +116,10 @@ export const blockedAt = wallOnSegment;
 
 /** The wall takes it, and part of it comes back out of the mirror image. Whoever is under the ground has no image. */
 function hitWall(sim: Sim, hit: { wall: Wall; x: number; y: number }, damage: number, source: number): void {
-  hit.wall.hp -= damage;
-  sim.events.push({ e: 'wallHit', x: hit.x, y: hit.y });
   const u = sim.units.get(source);
-  if (!u || u.dead || u.owner === hit.wall.owner || u.mode === 'burrowed') return;
+  hit.wall.hp -= u && sim.traits ? damage * sim.traits.walls(u.owner) : damage;
+  sim.events.push({ e: 'wallHit', x: hit.x, y: hit.y });
+  if (!u || u.dead || u.owner === hit.wall.owner || u.mode === 'burrowed' || sim.traits?.unbent(u.owner)) return;
   sim.events.push({ e: 'reflect', x: hit.x, y: hit.y, tx: u.x, ty: u.y, id: u.id });
   applyDamage(sim, u, damage * REFLECT, 'normal', 0, hit.wall.owner);
 }
