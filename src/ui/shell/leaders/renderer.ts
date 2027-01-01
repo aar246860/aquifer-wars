@@ -86,9 +86,15 @@ export class LeaderStage {
     this.leaders.set(faction, { textures, on: 0, hover: 0, flash: 1, shown: 0, box: { x: 0, y: 0, w: 0, h: 0 } });
   }
 
-  resize(w: number, h: number, density: number): void {
-    this.scale = Math.min(2, density);
-    this.canvas.width = Math.max(1, Math.round(w * this.scale)); this.canvas.height = Math.max(1, Math.round(h * this.scale));
+  /** Pixels of the display for each px of the page, as last measured. */
+  density = 1;
+  /** True when the canvas has another size now. That has emptied it, so whoever asked draws again at once: `frame()` with the same time moves nothing on. */
+  resize(w: number, h: number, density: number): boolean {
+    this.density = density; this.scale = Math.min(2, density);
+    const { canvas } = this, W = Math.max(1, Math.round(w * this.scale)), H = Math.max(1, Math.round(h * this.scale));
+    if (canvas.width === W && canvas.height === H) return false;
+    if (canvas.width !== W) canvas.width = W; if (canvas.height !== H) canvas.height = H;
+    return true;
   }
 
   choose(f: FactionId): void {

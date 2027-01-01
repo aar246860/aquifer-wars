@@ -103,4 +103,10 @@ describe('camera', () => {
       expect(at.y).toBeCloseTo(800, 1);
     }
   });
+
+  it('loses a throw at the edge of the map in the same time at 60 and at 144 pictures a second', () => {
+    const left = (hz: number): number => { const c = view(1280, 576); c.centerOn(0, 700); c.letGo(-3000, 0); for (let i = 0; i < hz / 12; i++) c.update(1 / hz, 0, 0); return (c as unknown as { throwX: number }).throwX; };
+    expect(left(60)).toBeLessThan(-12);
+    expect(left(144) / left(60)).toBeCloseTo(1, 6);
+  });
 });

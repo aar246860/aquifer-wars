@@ -138,6 +138,8 @@ const STILL = 8;
 const HALL_HITSTOP = 0.12;
 /** ms between two pictures of the comms portrait */
 const PORTRAIT_MS = 30;
+/** What the minimap is drawn in, whatever the pixels of its canvas. */
+const MINIMAP = { w: 212, h: 159 } as const;
 /** Shorter freeze at the launch of an ultimate on screen. Only picture and clock hold; the simulation just waits. */
 const CAST_HITSTOP = 0.06;
 /** The same for a skill that has caught several at once, and ms until the next one may do it again. */
@@ -229,6 +231,7 @@ export class Game {
   private comms: Comms;
   private readonly face = new LivePortrait(new PortraitRenderer());
   private readonly calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  private miniWatch: ResizeObserver | null = null;
   private miniTerrain: HTMLCanvasElement | null = null;
   private raf = 0;
   private ratio = 1;
@@ -679,18 +682,26 @@ export class Game {
   get camY(): number { return this.camera.top; }
 
   /** The canvas has the pixels of the display, so the picture stays sharp whatever the zoom of the browser. */
-  private readonly fit = (): void => {
+  private sizeField(): boolean {
     const c = this.canvas;
-    if (!c) return;
+    if (!c) return false;
     this.ratio = devicePixelRatio;
     const most = densest(this.light, this.layout), dense = Math.min(this.light ? Math.max(1, most - this.strain.spared) : most, this.ratio);
-    c.width = Math.max(1, Math.round(c.clientWidth * dense));
-    c.height = Math.max(1, Math.round(c.clientHeight * dense));
+    const w = Math.max(1, Math.round(c.clientWidth * dense)), h = Math.max(1, Math.round(c.clientHeight * dense)), other = c.width !== w || c.height !== h;
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
     this.camera.resize(c.clientWidth, c.clientHeight, this.ratio);
     this.uncover();
     // The bars of a watched match take their places only after it has begun.
     if (this.sight && this.sim.tick < TICK_RATE) this.frameAll();
-  };
+    return other;
+  }
+  /** Another size empties the canvas, and the next picture would come one frame too late: the same moment is drawn again at once. */
+  private readonly fit = (): void => { if (this.sizeField() && this.raf && this.g && !this.covered && !this.stage?.lost) this.paint(this.g, this.last, 0); };
+  private readonly fitMinimap = (): void => { if (this.sizeMinimap() && this.raf && !this.covered) this.drawMinimap(this.last); };
+
+  /** Behind the cover and the choice of sides nobody sees the ground. */
+  private get covered(): boolean { return this.phase === 'menu' && !this.campaign; }
 
   /** The window has another size, or another kind of hand is at work. */
   private readonly measure = (): void => {
@@ -726,14 +737,14 @@ export class Game {
     if (++s.n < STRAIN_OVER) return;
     const slow = s.ms / s.n > STRAIN;
     s.n = s.ms = 0;
-    if (slow && s.spared < 0.5) { s.spared += 0.25; this.fit(); }
+    if (slow && s.spared < 0.5) { s.spared += 0.25; this.sizeField(); }
   }
 
   attach(canvas: HTMLCanvasElement): () => void {
     this.canvas = canvas;
     this.g = canvas.getContext('2d')!;
     this.measure();
-    this.fit();
+    this.sizeField();
     const ro = new ResizeObserver(this.fit);
     ro.observe(canvas);
     window.addEventListener('resize', this.measure);
@@ -756,7 +767,12 @@ export class Game {
     const f = this.canvas.getBoundingClientRect(), c = this.clear.getBoundingClientRect();
     if (c.width > 0) this.camera.cover(c.left - f.left, c.top - f.top, f.right - c.right, f.bottom - c.bottom);
   }
-  attachMinimap(c: HTMLCanvasElement | null): void { this.minimap = c; }
+  attachMinimap(c: HTMLCanvasElement | null): void {
+    this.minimap = c;
+    this.miniWatch?.disconnect();
+    this.miniWatch = c && new ResizeObserver(this.fitMinimap);
+    if (c) this.miniWatch!.observe(c);
+  }
   attachPortrait(c: HTMLCanvasElement | null): void {
     this.portrait = c?.getContext('2d') ?? null;
     this.lastPortrait = 0;
@@ -768,12 +784,11 @@ export class Game {
     this.last = now;
     if (this.curtain) this.curtain.smooth = took < CURTAIN.steady ? this.curtain.smooth + 1 : 0;
     // A move to another display changes the density, not always the size.
-    if (devicePixelRatio !== this.ratio) this.fit();
+    if (devicePixelRatio !== this.ratio) { this.sizeField(); this.fitMinimap(); }
     const running = this.phase === 'playing' && !this.paused && !this.turned;
     if (this.phase === 'playing') this.spare(took);
     this.gestures.tick(now);
-    // Behind the cover and the choice of sides nobody sees the ground.
-    const covered = this.phase === 'menu' && !this.campaign;
+    const { covered } = this;
     if (!covered) this.hello = null;
     this.audio.ambience(running && !this.curtain);
     if ((running && !this.sight) || this.campaign) this.audio.cast(this.campaign ? 'analyticals' : this.sim.players[ME].faction);
@@ -820,15 +835,20 @@ export class Game {
     this.keepAim();
     if (this.g && this.canvas) {
       this.updateHover();
-      this.renderer.render(this.g, this.seen, this.view(), this.fx, this.phase === 'playing' ? Math.min(1, this.acc / DT) : 1, fxDt);
-      if (!this.curtain) this.drawMark(this.g, now);
-      if (this.waiting.length > 0) this.drawWaiting(this.g);
-      if (this.touch) this.drawMissed(this.g, now);
+      this.paint(this.g, now, fxDt);
       if (this.siteButtons) this.placeButtons(this.siteButtons);
-      if (this.phase === 'playing' && this.campaign?.director) drawMarks(this.g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
     }
     if (this.frame++ % 3 === 0) this.drawMinimap(now);
     if (this.portrait && now - this.lastPortrait >= PORTRAIT_MS) { this.lastPortrait = now; this.face.draw(this.portrait, this.comms.view(), this.campaign?.spoken ? null : this.audio.hear(), this.calm?.matches ?? false); }
+  }
+
+  /** The field as it is at this moment. It only reads the match; `dt` is for the smoke and the sparks, and with 0 nothing moves on. */
+  private paint(g: CanvasRenderingContext2D, now: number, dt: number): void {
+    this.renderer.render(g, this.seen, this.view(), this.fx, this.phase === 'playing' ? Math.min(1, this.acc / DT) : 1, dt);
+    if (!this.curtain) this.drawMark(g, now);
+    if (this.waiting.length > 0) this.drawWaiting(g);
+    if (this.touch) this.drawMissed(g, now);
+    if (this.phase === 'playing' && this.campaign?.director) drawMarks(g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
   }
 
   /** One simulation tick plus everything that listens to it. */
@@ -2093,25 +2113,38 @@ export class Game {
     this.centerOn(x, y);
   }
 
+  /** The minimap has the pixels of the display, never fewer than it is drawn in. True when that has emptied it. */
+  private sizeMinimap(): boolean {
+    const c = this.minimap;
+    if (!c) return false;
+    const k = Math.max(1, (c.clientWidth * Math.min(2, devicePixelRatio)) / MINIMAP.w), w = Math.round(MINIMAP.w * k), h = Math.round(MINIMAP.h * k);
+    if (c.width === w && c.height === h) return false;
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
+    this.miniTerrain = null;
+    return true;
+  }
+
   private drawMinimap(now: number): void {
     const c = this.minimap;
     if (!c) return;
     const g = c.getContext('2d')!;
-    const { width: w, height: h } = c;
+    const { w, h } = MINIMAP, { width: pw, height: ph } = c;
     if (!this.miniTerrain) {
       this.miniTerrain = document.createElement('canvas');
-      this.miniTerrain.width = w;
-      this.miniTerrain.height = h;
+      this.miniTerrain.width = pw;
+      this.miniTerrain.height = ph;
       const mg = this.miniTerrain.getContext('2d')!;
       mg.imageSmoothingQuality = 'high';
-      mg.drawImage(this.stage?.plate ?? this.renderer.terrain, 0, 0, w, h);
+      mg.drawImage(this.stage?.plate ?? this.renderer.terrain, 0, 0, pw, ph);
       mg.fillStyle = this.stage ? 'rgba(14,18,30,0.22)' : 'rgba(27,31,35,0.42)';
-      mg.fillRect(0, 0, w, h);
+      mg.fillRect(0, 0, pw, ph);
     }
+    g.setTransform(pw / w, 0, 0, ph / h, 0, 0);
     const sx = w / WORLD_W, sy = h / WORLD_H;
     const sim = this.seen;
     g.imageSmoothingEnabled = false;
-    g.drawImage(this.miniTerrain, 0, 0);
+    g.drawImage(this.miniTerrain, 0, 0, w, h);
     const fog = sim.fog[ME];
     for (const r of sim.resources.values()) {
       g.fillStyle = r.res === 'data' ? (r.rich ? '#F1D27A' : '#7FC4EE') : '#A6DB5E';
