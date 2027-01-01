@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAi, STANDARD_AI } from '../src/ai';
+import { Pilot, WHIM } from '../src/ai/branches';
 import { ARMOR_MATRIX, BUILDINGS, UNITS, type BuildingType } from '../src/data';
 import { BRANCHES, BRANCH_IDS, branchPair, type BranchId, type RuleSpec } from '../src/data/branches';
 import { applyDamage } from '../src/engine/combat';
@@ -478,6 +479,23 @@ describe('the two stances', () => {
     const sim = duel('meshless', 'lagging'), t = sim.traits!, a = sim.spawnUnit(0, 'upwind', at(20), at(20)), b = sim.spawnUnit(0, 'upwind', at(22), at(20));
     sim.issue({ c: 'toggleMode', player: 0, units: [b.id] }); run(sim, 8);
     expect(t.of(a).support).toBe(rule('meshless', 'KernelSupportShare').anchor); expect(t.of(a).mates).toBe(1); expect(t.of(b).support).toBe(1);
+  });
+});
+
+describe('the choice of a computer player', () => {
+  const sim = duel(null), took = (from: number, n: number, forced?: BranchId) => Array.from({ length: n }, (_, i) => new Pilot(0, from + i * 7919, forced).goal(sim));
+  it('falls on either branch often enough to be met, in any place, and mostly on the one that more speaks for', () => {
+    for (const faction of ['analyticals', 'numerics', 'agents', 'stochastics'] as const) {
+      const own = new Sim({ seed: 1, empty: true, factions: [faction, 'numerics'], branches: true }), [a] = branchPair(faction);
+      const share = Array.from({ length: 2000 }, (_, i) => new Pilot(0, 1 + i * 7919).goal(own)).filter((id) => id === a.id).length / 2000;
+      expect(Math.min(share, 1 - share), faction).toBeGreaterThan(0.24);
+    }
+    expect(WHIM).toBeLessThan(0.5);
+  });
+  it('is the same again for the same seed, and never overrules a trial', () => {
+    expect(took(5, 50)).toEqual(took(5, 50));
+    expect(new Set(took(5, 200, 'fdm'))).toEqual(new Set(['fdm']));
+    expect(new Set(took(5, 200, 'meshless'))).toEqual(new Set(['meshless']));
   });
 });
 

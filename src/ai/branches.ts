@@ -27,16 +27,22 @@ const APPEAL: Record<BranchId, (l: Look) => number> = {
   ensemble: (l) => 0.7 + l.big * 0.6 + (l.foeBranch === 'lagging' ? 0.5 : 0) - (l.foeBranch === 'pinn' ? 0.5 : 0),
 };
 
+/** How often a computer takes the branch that less speaks for. Without it most pairings would show the same choice in every match. */
+export const WHIM = 0.28;
+
 /** The second stage of a computer player: which branch, when, and how to play it. It sees no more than the fog lets it. */
 export class Pilot {
   private readonly rng: Prng;
   private readonly seen = new Map<number, { shoots: boolean; big: boolean }>();
   private lean = 0;
+  /** In this match it goes the other way. */
+  private whim = false;
 
   constructor(private readonly me: PlayerId, seed: number, private readonly forced?: BranchId) {
     this.rng = new Prng((seed ^ 0xb4a9c) >>> 0);
     // Two computers of the same mind would always play the same match.
     this.lean = this.rng.range(-0.35, 0.35);
+    this.whim = this.rng.next() < WHIM;
   }
 
   /** The branch it has, or the one it is heading for. */
@@ -46,7 +52,7 @@ export class Pilot {
     const [a, b] = branchPair(sim.players[this.me].faction);
     if (this.forced === a.id || this.forced === b.id) return this.forced;
     const l = this.look(sim);
-    return APPEAL[a.id](l) + this.lean >= APPEAL[b.id](l) ? a.id : b.id;
+    return (APPEAL[a.id](l) + this.lean >= APPEAL[b.id](l)) !== this.whim ? a.id : b.id;
   }
   has(sim: Sim, id: BranchId): boolean { return sim.traits?.branch(this.me)?.id === id; }
 

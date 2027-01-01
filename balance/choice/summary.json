@@ -1,0 +1,288 @@
+{
+ "seeds": "30001-31728",
+ "matches": 1728,
+ "played": 2753,
+ "undecided": 0,
+ "faction": {
+  "agents": {
+   "attention": 504,
+   "none": 49,
+   "pinn": 311
+  },
+  "analyticals": {
+   "metamaterial": 344,
+   "lagging": 502,
+   "none": 18
+  },
+  "numerics": {
+   "meshless": 557,
+   "fdm": 300,
+   "none": 7
+  },
+  "stochastics": {
+   "ensemble": 524,
+   "kriging": 286,
+   "none": 54
+  }
+ },
+ "against": {
+  "agents vs analyticals": {
+   "attention": 131,
+   "pinn": 154,
+   "none": 3
+  },
+  "agents vs numerics": {
+   "none": 8,
+   "attention": 201,
+   "pinn": 79
+  },
+  "agents vs stochastics": {
+   "pinn": 78,
+   "attention": 172,
+   "none": 38
+  },
+  "analyticals vs agents": {
+   "metamaterial": 69,
+   "lagging": 201,
+   "none": 18
+  },
+  "analyticals vs numerics": {
+   "metamaterial": 204,
+   "lagging": 84
+  },
+  "analyticals vs stochastics": {
+   "lagging": 217,
+   "metamaterial": 71
+  },
+  "numerics vs agents": {
+   "meshless": 207,
+   "none": 7,
+   "fdm": 74
+  },
+  "numerics vs analyticals": {
+   "meshless": 190,
+   "fdm": 98
+  },
+  "numerics vs stochastics": {
+   "fdm": 128,
+   "meshless": 160
+  },
+  "stochastics vs agents": {
+   "kriging": 74,
+   "none": 54,
+   "ensemble": 160
+  },
+  "stochastics vs analyticals": {
+   "ensemble": 186,
+   "kriging": 102
+  },
+  "stochastics vs numerics": {
+   "ensemble": 178,
+   "kriging": 110
+  }
+ },
+ "map": {
+  "agents on fault": {
+   "pinn": 97,
+   "attention": 174,
+   "none": 17
+  },
+  "agents on river": {
+   "attention": 157,
+   "pinn": 108,
+   "none": 23
+  },
+  "agents on standard": {
+   "attention": 173,
+   "none": 9,
+   "pinn": 106
+  },
+  "analyticals on fault": {
+   "lagging": 174,
+   "metamaterial": 110,
+   "none": 4
+  },
+  "analyticals on river": {
+   "metamaterial": 115,
+   "lagging": 173
+  },
+  "analyticals on standard": {
+   "metamaterial": 119,
+   "lagging": 155,
+   "none": 14
+  },
+  "numerics on fault": {
+   "meshless": 215,
+   "fdm": 71,
+   "none": 2
+  },
+  "numerics on river": {
+   "meshless": 175,
+   "fdm": 110,
+   "none": 3
+  },
+  "numerics on standard": {
+   "meshless": 167,
+   "fdm": 119,
+   "none": 2
+  },
+  "stochastics on fault": {
+   "ensemble": 177,
+   "none": 20,
+   "kriging": 91
+  },
+  "stochastics on river": {
+   "ensemble": 178,
+   "none": 11,
+   "kriging": 99
+  },
+  "stochastics on standard": {
+   "ensemble": 169,
+   "kriging": 96,
+   "none": 23
+  }
+ },
+ "withoutWhims": {
+  "agents vs analyticals": {
+   "pinn": 199,
+   "attention": 86,
+   "none": 3
+  },
+  "agents vs numerics": {
+   "none": 8,
+   "attention": 279,
+   "pinn": 1
+  },
+  "agents vs stochastics": {
+   "attention": 239,
+   "none": 38,
+   "pinn": 11
+  },
+  "analyticals vs agents": {
+   "lagging": 270,
+   "none": 18
+  },
+  "analyticals vs numerics": {
+   "metamaterial": 284,
+   "lagging": 4
+  },
+  "analyticals vs stochastics": {
+   "lagging": 288
+  },
+  "numerics vs agents": {
+   "meshless": 283,
+   "none": 5
+  },
+  "numerics vs analyticals": {
+   "meshless": 261,
+   "fdm": 27
+  },
+  "numerics vs stochastics": {
+   "fdm": 102,
+   "meshless": 186
+  },
+  "stochastics vs agents": {
+   "ensemble": 216,
+   "none": 54,
+   "kriging": 18
+  },
+  "stochastics vs analyticals": {
+   "ensemble": 288
+  },
+  "stochastics vs numerics": {
+   "ensemble": 226,
+   "kriging": 62
+  }
+ },
+ "whim": {
+  "all": {
+   "n": 903,
+   "without": 0.5005537098560354,
+   "with": 0.4728682170542636,
+   "diff": -0.02768549280177185,
+   "range": [
+    -0.06121121277689118,
+    0.005840227173347479
+   ],
+   "overall": -0.00723379629629629,
+   "overallRange": [
+    -0.01599355472729535,
+    0.00152596213470277
+   ]
+  },
+  "analyticals": {
+   "n": 221,
+   "without": 0.5429864253393665,
+   "with": 0.38461538461538464,
+   "diff": -0.15837104072398184,
+   "range": [
+    -0.23245200848922695,
+    -0.08429007295873672
+   ],
+   "overall": -0.040509259259259245,
+   "overallRange": [
+    -0.059458210504767545,
+    -0.021560308013750945
+   ]
+  },
+  "numerics": {
+   "n": 226,
+   "without": 0.4469026548672566,
+   "with": 0.5,
+   "diff": 0.05309734513274339,
+   "range": [
+    -0.03178163689643662,
+    0.1379763271619234
+   ],
+   "overall": 0.013888888888888895,
+   "overallRange": [
+    -0.008313252243743838,
+    0.03609103002152163
+   ]
+  },
+  "agents": {
+   "n": 235,
+   "without": 0.5276595744680851,
+   "with": 0.5617021276595745,
+   "diff": 0.03404255319148941,
+   "range": [
+    0.0030746028496042854,
+    0.06501050353337454
+   ],
+   "overall": 0.009259259259259273,
+   "overallRange": [
+    0.0008362635065474619,
+    0.017682255011971085
+   ]
+  },
+  "stochastics": {
+   "n": 221,
+   "without": 0.4841628959276018,
+   "with": 0.43891402714932126,
+   "diff": -0.04524886877828055,
+   "range": [
+    -0.11029451605050315,
+    0.019796778493942055
+   ],
+   "overall": -0.011574074074074075,
+   "overallRange": [
+    -0.028211907461992126,
+    0.005063759313843974
+   ]
+  }
+ },
+ "wins": {
+  "withoutWhims": {
+   "analyticals": 0.5335648148148148,
+   "numerics": 0.47337962962962965,
+   "agents": 0.5104166666666666,
+   "stochastics": 0.4826388888888889
+  },
+  "with": {
+   "analyticals": 0.4988425925925926,
+   "numerics": 0.5092592592592593,
+   "agents": 0.5243055555555556,
+   "stochastics": 0.4675925925925926
+  }
+ }
+}
