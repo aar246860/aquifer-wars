@@ -129,7 +129,7 @@ export const DATA: Record<string, string> = {
   '區域內我方單位近幾秒承受的傷害，部分回彈給範圍內敵軍，並免去尚未結算的傷害。': 'Throws a share of what our units took in the last seconds back at the enemies in range, and cancels the damage still put off.',
   '近身攻擊會打斷蓄能；連續的小傷害不會延後。': 'Close attacks break the charge; many small hits are not put off.',
   '通量與水力梯度各有一段延遲，水頭因此晚一步才反應。': 'Flux and gradient each respond with a delay, so the head reacts a step later.',
-  '站定蓄能，一砲打重；被近身就改連射，拖慢對手。': 'Stand and charge heavy shots; rushed, switch to rapid fire and slow them down.',
+  '站定蓄能，一砲打重；被近身就改連射，拖慢對手。': 'Charge up heavy shots; when rushed, slow them with rapid fire.',
   '蓄能': 'Charge',
   '站定 3 秒後才射擊，傷害 3.6 倍；移動或近身受擊，蓄能歸零。': 'Fires only after standing still for 3 s, for 3.6 times the damage; moving or a close hit resets the charge.',
   '連射': 'Rapid Fire',

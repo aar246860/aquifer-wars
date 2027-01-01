@@ -10,7 +10,7 @@
 .sign.meshless { color: #FFE0A8; }
 .sign.attention { color: #C6F26A; }
 .sign.pinn { color: #7FE0A8; }
-.sign.kriging { color: #6EE7B7; }
+.sign.kriging { color: #A9A6FF; }
 .sign.ensemble { color: #CBA6F5; }
 
 .aces { display: flex; gap: var(--sp-8); }
@@ -23,68 +23,160 @@
 .branch-button:is(.open, .ready) { --rim: linear-gradient(180deg, #FFE7AE, #B98A3A); --fill: radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--accent) 34%, #141008), #171006); animation: ready 2.4s ease-in-out infinite; }
 .branch-button.aiming { --rim: #FFFFFF; --fill: #7A5F14; animation: none; }
 
-.branch-picker { position: absolute; z-index: 6; left: 50%; top: 50%; translate: -50% -50%; width: min(960px, calc(100% - 32px)); max-height: calc(100% - 16px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-12); padding: var(--sp-16) var(--sp-24); outline: 0; border: 2px solid transparent; border-image: var(--bolted) 16 / 16px; background: linear-gradient(180deg, rgba(13, 19, 24, 0.97), rgba(6, 9, 12, 0.97)); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7); }
-.branch-head { display: flex; align-items: center; gap: var(--sp-16); }
-.branch-head h2 { font: 700 24px/1.2 var(--epic); color: #F8F0DC; white-space: nowrap; }
-.branch-head p { flex: 1; color: var(--dim); font-size: 14px; }
-.branch-price { display: flex; gap: var(--sp-12); font-size: 16px; }
-.secondary.branch-close { display: grid; place-items: center; width: 44px; min-width: 44px; height: 44px; flex: none; padding: 0; font-size: 22px; line-height: 1; }
-.branch-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-16); min-height: 0; overflow-y: auto; }
+/* ---- the gate: two leaves over a darkened field, of which one opens ---- */
+/* Everything behind is out of reach and dimmed; the bar with the resources and the clock stays clear above it. */
+.rite { position: fixed; inset: 40px 0 0; z-index: 9; display: grid; place-items: center; padding: var(--sp-8) var(--sp-16); background: linear-gradient(180deg, transparent 76%, rgba(3, 5, 7, 0.9) 84%), radial-gradient(74% 78% at 50% 46%, rgba(7, 10, 14, 0.78), rgba(3, 5, 7, 0.97)), var(--grain); animation: rite-in 0.18s ease-out; }
+.branch-picker { position: relative; width: min(1180px, 100%); max-height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--sp-12); animation: gate-in 0.18s cubic-bezier(0.2, 0.7, 0.3, 1); }
+/* On the curtain of the match, too faint to be seen: behind it nothing would be drawn. Everything lit that may ever light up, and nothing moves. */
+.rite.faint { z-index: 21; opacity: 0.01; }
+.rite.faint, .rite.faint * { pointer-events: none; animation: none; transition: none; }
+.rite.faint .leaf::after { opacity: 0.85; }
+.branch-picker:focus { outline: 0; }
+@keyframes rite-in { from { opacity: 0; } }
+@keyframes gate-in { from { opacity: 0; transform: scale(0.975); } }
 
-.branch-card { --hue: #3FD9C8; display: grid; grid-template: 'head' auto 'list' 1fr 'take' auto / minmax(0, 1fr); gap: var(--sp-12); min-width: 0; padding: var(--sp-16); background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 13%, #0C1216), #090D11 46%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 45%, #1B232A), inset 0 3px 0 var(--hue); }
-.branch-card.metamaterial { --hue: #E8B85A; }
-.branch-card.fdm { --hue: #E07A22; }
-.branch-card.meshless { --hue: #F0C98A; }
-.branch-card.attention { --hue: #A6E22E; }
-.branch-card.pinn { --hue: #4FBF86; }
-.branch-card.kriging { --hue: #45CFA0; }
-.branch-card.ensemble { --hue: #A67BEB; }
-.branch-card.barred { opacity: 0.45; }
-.branch-card header { grid-area: head; display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--sp-12); align-items: center; }
-.branch-card h3 { font: 700 22px/1.25 var(--epic); color: #FFFFFF; }
-.branch-card header p { font-size: 15px; font-weight: 700; line-height: 1.45; color: color-mix(in srgb, var(--hue) 55%, #FFFFFF); }
-.branch-card dl { grid-area: list; display: grid; gap: var(--sp-12); align-content: start; }
-.branch-card > button { grid-area: take; min-height: 48px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: var(--sp-8); }
-.branch-card > button[aria-disabled=true] { filter: grayscale(0.8) brightness(0.75); }
-.branch-row { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: var(--sp-12); }
-.branch-row dt { font-size: 13px; line-height: 22px; color: color-mix(in srgb, var(--hue) 70%, #FFFFFF); }
-.branch-row dd { font-size: 14px; line-height: 1.55; color: #D9DFE1; }
-.branch-row dd b { display: block; font-size: 16px; line-height: 22px; color: #FFFFFF; }
-.branch-row dd img { float: right; margin-left: var(--sp-8); image-rendering: pixelated; }
-.branch-row:last-child { padding-top: var(--sp-8); border-top: 1px solid #2A343C; }
-.branch-row:last-child dt { color: #FF9C8C; }
+.branch-head { display: flex; align-items: center; gap: var(--sp-16); }
+.branch-head > div { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-16); }
+.branch-head h2 { font: 700 27px/1.2 var(--epic); color: #F8F0DC; white-space: nowrap; text-shadow: 0 2px 10px #000000; }
+.branch-head p { color: var(--dim); font-size: 14px; }
+.branch-price { display: flex; align-items: center; gap: var(--sp-16); font-size: 17px; }
+.branch-price i { font-style: normal; font-size: 13px; color: var(--dim); }
+.branch-price .lack { color: #FF9C88; }
+.branch-price small { font-size: 13px; color: var(--dim); }
+/* Phones have no bar above the gate: what is in store and the clock stand in its head instead. */
+.branch-stock, .branch-once { display: none; }
+.secondary.branch-close { display: grid; place-items: center; align-self: center; width: 44px; min-width: 44px; height: 44px; flex: none; padding: 0; font-size: 22px; line-height: 1; }
+
+/* The seam between the leaves, with the bolt in its middle. */
+.branch-pair { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-32); min-height: 0; }
+.branch-pair::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; translate: -50% 0; background: linear-gradient(180deg, transparent, var(--bronze) 16%, var(--gilt) 50%, var(--bronze) 84%, transparent); }
+.branch-pair::after { content: ''; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; translate: -50% -50%; rotate: 45deg; background: linear-gradient(135deg, #FFE7AE, #7A5522 60%, #3B2810); box-shadow: 0 0 0 3px #07090B, 0 0 0 4px var(--bronze), 0 0 18px var(--glow); }
+
+.leaf { --hue: #3FD9C8; --metal: #C79A4E; --ground: #0A1418; --art: min(21vw, 322px, calc(100dvh - 498px));
+  position: relative; isolation: isolate; min-width: 0; display: grid; grid-template-rows: minmax(0, var(--art)) 1fr auto 50px; gap: var(--sp-12); padding: 0 var(--sp-16) var(--sp-16); border: 2px solid transparent;
+  background: radial-gradient(120% 60% at 50% 100%, color-mix(in srgb, var(--hue) 12%, transparent), transparent) padding-box, var(--grain) padding-box, linear-gradient(var(--ground), var(--ground)) padding-box,
+    linear-gradient(160deg, var(--metal), #2A2F33 26%, color-mix(in srgb, var(--metal) 55%, #14181B) 52%, #23282C 76%, var(--metal)) border-box;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.7); }
+.leaf.metamaterial { --hue: #F2C766; }
+.leaf.numerics { --hue: #FF8A3C; --metal: #9A8B7C; --ground: #110F0E; }
+.leaf.meshless { --hue: #FFC46B; }
+.leaf.agents { --hue: #A6E22E; --metal: #66765A; --ground: #0A0F0C; }
+.leaf.pinn { --hue: #4FE0A0; }
+.leaf.stochastics { --hue: #A67BEB; --metal: #74688C; --ground: #0E0C14; }
+.leaf.kriging { --hue: #8C8CFF; }
+/* Four corners of light; they and the glow only change how well they can be seen, which costs nothing. */
+.leaf::before { content: ''; position: absolute; inset: -5px; z-index: 2; pointer-events: none; opacity: 0.6; transition: opacity 0.2s ease-out; --l: linear-gradient(var(--hue), var(--hue));
+  background: var(--l) 0 0 / 26px 2px, var(--l) 0 0 / 2px 26px, var(--l) 100% 0 / 26px 2px, var(--l) 100% 0 / 2px 26px, var(--l) 0 100% / 26px 2px, var(--l) 0 100% / 2px 26px, var(--l) 100% 100% / 26px 2px, var(--l) 100% 100% / 2px 26px; background-repeat: no-repeat; }
+.leaf::after { content: ''; position: absolute; inset: -2px; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.2s ease-out; box-shadow: inset 0 0 0 2px var(--hue), inset 0 0 26px color-mix(in srgb, var(--hue) 42%, transparent), 0 0 34px color-mix(in srgb, var(--hue) 50%, transparent); }
+.leaf:is(:hover, :focus-within, .taken)::before { opacity: 1; }
+.leaf:not(.barred):is(:hover, :focus-within)::after, .leaf.taken::after { opacity: 0.85; }
+
+.leaf-art { position: relative; grid-area: 1 / 1; justify-self: center; width: calc(100% + 2 * var(--sp-16)); overflow: hidden; }
+.leaf-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.leaf:not(.barred):is(:hover, :focus-within) .leaf-art img { transform: scale(1.03); }
+.leaf-art::after { content: ''; position: absolute; inset: 0 0 -1px; background: linear-gradient(180deg, transparent 46%, color-mix(in srgb, var(--ground) 62%, transparent) 72%, var(--ground)); }
+.leaf > header { grid-area: 1 / 1; position: relative; align-self: end; display: flex; align-items: center; gap: var(--sp-12); min-width: 0; }
+.leaf > header > div { min-width: 0; }
+.leaf > header .sign { filter: drop-shadow(0 0 8px #000000) drop-shadow(0 0 10px color-mix(in srgb, var(--hue) 60%, transparent)); }
+.leaf h3 { font: 700 27px/1.2 var(--epic); color: #FFFFFF; text-shadow: 0 1px 2px #000000, 0 2px 12px #000000; }
+.leaf header p { font-size: 15px; font-weight: 700; line-height: 1.4; color: color-mix(in srgb, var(--hue) 45%, #FFFFFF); text-shadow: 0 1px 3px #000000, 0 0 10px #000000; text-wrap: balance; }
+
+.cores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-8); }
+.core { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); padding: var(--sp-8) var(--sp-4); text-align: center; background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.24)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09); transition: background-color 0.15s, box-shadow 0.15s; }
+.core:is(:hover, [aria-expanded=true]) { background-color: color-mix(in srgb, var(--hue) 15%, transparent); box-shadow: inset 0 0 0 1px var(--hue); }
+.medal { position: relative; display: grid; place-items: center; width: 76px; height: 76px; background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--hue) 30%, #0B0E10), #07090B 72%); border-radius: 50%; box-shadow: 0 0 0 2px var(--metal), 0 0 0 4px #07090B, 0 0 0 5px color-mix(in srgb, var(--metal) 50%, #000000), inset 0 4px 12px rgba(0, 0, 0, 0.7); }
+.medal .sign { width: 44px; height: 44px; color: color-mix(in srgb, var(--hue) 70%, #FFFFFF); }
+.medal img { position: absolute; inset: 50% auto auto 50%; width: 102px; height: 102px; max-width: none; translate: -50% calc(-50% - 7px); }
+.core small { margin-top: var(--sp-4); font-size: 12px; line-height: 1.3; color: color-mix(in srgb, var(--hue) 65%, #FFFFFF); }
+.core b { font-size: 15px; line-height: 1.3; color: #FFFFFF; text-wrap: balance; }
+.core .line { font-size: 13px; line-height: 1.35; color: #C3CCD0; text-wrap: balance; }
+
+.weak { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; font-size: 14px; line-height: 1.35; color: #F3CFC6; }
+.weak i { flex: none; padding: 0 var(--sp-8); font-style: normal; font-size: 12px; font-weight: 700; line-height: 20px; color: #FFFFFF; background: #B23A26; clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+/* The link is a full finger high and reaches over the line, which stays as low as it was. */
+.leaf.taken .weak { height: 20px; }
+.weak span { flex: 1; min-width: 0; }
+.science { flex: none; min-height: 44px; padding: 0 var(--sp-8); font-size: 13px; color: color-mix(in srgb, var(--hue) 65%, #FFFFFF); text-decoration: underline; text-underline-offset: 3px; }
+
+.take { position: relative; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: var(--sp-8); font-size: 17px; font-weight: 700; color: #FFFFFF; text-shadow: 0 1px 2px #000000;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 52%, #14110C), color-mix(in srgb, var(--hue) 26%, #0B0A08) 55%, color-mix(in srgb, var(--hue) 36%, #0E0C0A)); box-shadow: inset 0 0 0 1px var(--hue), inset 0 1px 0 2px rgba(255, 255, 255, 0.14), 0 3px 0 #050607; clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); }
+.take:not(:disabled, [aria-disabled=true]):hover { filter: brightness(1.25); }
+.take:not(:disabled, [aria-disabled=true]):active { translate: 0 1px; }
+.take:focus-visible { outline: 0; box-shadow: inset 0 0 0 3px #FFFFFF; }
+.take:is(:disabled, [aria-disabled=true]) { color: #B5BEC3; background: linear-gradient(180deg, #20272C, #12171B); box-shadow: inset 0 0 0 1px #46535D; cursor: not-allowed; }
+.leaf.struck .take { color: #FFFFFF; background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 82%, #FFFFFF), color-mix(in srgb, var(--hue) 55%, #0B0A08)); box-shadow: inset 0 0 0 1px #FFFFFF; }
+.leaf.taken .take { color: #FFFFFF; box-shadow: inset 0 0 0 1px var(--hue); }
+.leaf.barred > :not(.take) { opacity: 0.42; }
+
+/* The whole text of one thing, over the upper part of the picture: the name of the branch stays in sight. */
+.whole[hidden] { display: none; }
+.whole { grid-area: 1 / 1; align-self: start; z-index: 3; position: relative; justify-self: center; width: calc(100% + 2 * var(--sp-8)); padding: var(--sp-12) var(--sp-16); text-align: left; background: linear-gradient(rgba(8, 11, 14, 0.97), rgba(8, 11, 14, 0.97)); box-shadow: inset 0 2px 0 var(--hue), inset 0 0 0 1px color-mix(in srgb, var(--hue) 40%, #1B232A), 0 10px 26px rgba(0, 0, 0, 0.7); pointer-events: none; animation: rite-in 0.12s ease-out; }
+.whole small { display: flex; justify-content: space-between; font-size: 12px; color: color-mix(in srgb, var(--hue) 65%, #FFFFFF); }
+.whole small i { font-style: normal; color: var(--dim); }
+.whole b { font-size: 17px; line-height: 1.4; color: #FFFFFF; }
+.whole p { font-size: 14px; line-height: 1.55; color: #DDE3E5; }
+
+/* Taken: the frame strikes once. */
+.leaf.struck::after { animation: strike 0.26s ease-out both; }
+.leaf.struck .leaf-art::before { content: ''; position: absolute; inset: 0; z-index: 1; background: radial-gradient(80% 90% at 50% 60%, color-mix(in srgb, var(--hue) 70%, #FFFFFF), transparent); mix-blend-mode: screen; animation: flare 0.26s ease-out both; }
+@keyframes strike { 0% { opacity: 1; filter: brightness(2.4); } 100% { opacity: 0.9; filter: brightness(1); } }
+@keyframes flare { from { opacity: 0.8; } to { opacity: 0; } }
+
 .branch-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-16); min-height: 24px; font-size: 14px; }
 .branch-foe { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; color: var(--dim); }
 .branch-foe b { color: #FFD9A0; white-space: nowrap; }
 .branch-why { color: #FFB3A6; font-weight: 700; }
+.branch-how { color: var(--dim); font-size: 13px; }
 
-:lang(en) .branch-row { grid-template-columns: 78px minmax(0, 1fr); }
-/* Low screens: the button moves up beside the name, so that nothing has to be scrolled for it. */
-@media (max-height: 760px) {
-  .branch-picker { width: min(1120px, calc(100% - 32px)); gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); }
-  .branch-head h2 { font-size: 20px; }
-  .branch-card { grid-template: 'sign name take' auto 'play play play' auto 'list list list' 1fr / 36px minmax(0, 1fr) auto; gap: var(--sp-4) var(--sp-12); padding: var(--sp-8) var(--sp-12); }
-  .branch-card header, .branch-card header > div { display: contents; }
-  .branch-card header .sign { grid-area: sign; align-self: center; width: 36px; height: 36px; }
-  .branch-card h3 { grid-area: name; align-self: center; font-size: 20px; }
-  .branch-card header p { grid-area: play; font-size: 14px; }
-  /* What beats it stays in sight, even where the rest has to be scrolled. */
-  .branch-row:last-child { order: -1; padding: 0 0 var(--sp-4); border-top: 0; border-bottom: 1px solid #2A343C; }
-  .branch-card dl { gap: var(--sp-4); }
-  .branch-row dd { line-height: 1.42; }
-  .branch-card > button { min-height: 44px; max-width: 180px; font-size: 14px; line-height: 1.2; }
+:lang(en) .core b { font-size: 14px; }
+:lang(en) .core .line { font-size: 12.5px; }
+/* Tablets and low windows. */
+@media (max-height: 840px) {
+  .branch-picker { gap: var(--sp-8); }
+  .branch-head h2 { font-size: 23px; }
+  .leaf { --art: min(24vw, calc(100dvh - 452px)); gap: var(--sp-8); padding-bottom: var(--sp-12); }
+  .medal { width: 64px; height: 64px; }
+  .medal .sign { width: 38px; height: 38px; }
+  .medal img { width: 88px; height: 88px; }
 }
+/* Phones on their side: the picture goes on behind the signs, and everything stands without scrolling. */
 @media (max-height: 520px) {
-  .branch-picker { gap: var(--sp-4); padding: var(--sp-8) var(--sp-12); }
-  .branch-head p, .branch-row dd img { display: none; }
-  .branch-card header p { font-size: 13px; }
-  .branch-card header .sign { width: 28px; height: 28px; }
-  .branch-head h2 { flex: 1; }
-  .branch-card { gap: var(--sp-4) var(--sp-8); padding: var(--sp-4) var(--sp-12); }
-  .branch-card dl { gap: var(--sp-4); }
-  .branch-row dd { font-size: 13px; line-height: 1.4; }
-  .branch-row dd b { font-size: 14px; line-height: 19px; }
-  .branch-row dt { line-height: 19px; }
+  .rite { inset: 0; background: linear-gradient(180deg, #030507 44px, rgba(3, 5, 7, 0.92) 90px, rgba(3, 5, 7, 0.92) calc(100% - 60px), #030507 calc(100% - 30px)), var(--grain); padding: var(--sp-4) var(--sp-12); }
+  .shell[data-layout] .rite { padding: var(--sp-4) var(--sr) var(--sp-4) var(--sl); }
+  .branch-picker { gap: var(--sp-4); }
+  .branch-head h2 { font-size: 19px; }
+  .branch-head p { display: none; }
+  .branch-picker { height: 100%; }
+  .branch-stock { display: flex; gap: var(--sp-12); font-size: 14px; color: var(--dim); }
+  .branch-price { gap: var(--sp-12); font-size: 15px; }
+  .branch-once { display: block; color: var(--dim); font-size: 12px; }
+  .branch-pair { gap: var(--sp-16); }
+  .branch-pair::after { width: 10px; height: 10px; }
+  .leaf { grid-template-rows: minmax(0, 1fr) auto auto 48px; gap: var(--sp-4); padding: 0 var(--sp-8) var(--sp-8); }
+  .leaf-art { width: calc(100% + 2 * var(--sp-8)); }
+  .leaf > header { gap: var(--sp-8); }
+  .leaf > header .sign { width: 28px; height: 28px; }
+  .leaf h3 { font-size: 20px; }
+  .leaf header p { font-size: 12.5px; line-height: 1.3; }
+  .cores { gap: var(--sp-4); }
+  .core { display: grid; grid-template: 'medal name' 36px 'line line' 1fr / 36px minmax(0, 1fr); align-items: center; gap: var(--sp-4); padding: var(--sp-4); min-height: 60px; text-align: left; }
+  .medal { grid-area: medal; width: 34px; height: 34px; box-shadow: 0 0 0 1px var(--metal), inset 0 2px 6px rgba(0, 0, 0, 0.7); }
+  .medal .sign { width: 20px; height: 20px; }
+  .medal img { width: 44px; height: 44px; translate: -50% calc(-50% - 2px); }
+  /* The order of the three is the same on every card; the room goes to what they do. Readers still hear the heading. */
+  .core small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .core b, :lang(en) .core b { grid-area: name; font-size: 12px; line-height: 1.2; }
+  :lang(en) .leaf header p, :lang(en) .weak { font-size: 12px; }
+  .core .line { grid-area: line; align-self: start; font-size: 12px; line-height: 1.25; }
+  :lang(en) .core b { font-size: 11.5px; letter-spacing: -0.02em; overflow-wrap: normal; }
+  .weak { font-size: 12.5px; line-height: 1.25; }
+  .weak i { font-size: 11px; line-height: 17px; }
+  .take { min-height: 48px; font-size: 15px; }
+  .branch-foot { min-height: 18px; font-size: 12.5px; }
+  .branch-how { font-size: 12px; }
+  .whole { padding: var(--sp-8) var(--sp-12); }
+  .whole b { font-size: 15px; }
+  .whole p { font-size: 13px; line-height: 1.45; }
 }
-@media (max-width: 700px) { .branch-pair { grid-template-columns: 1fr; } .branch-head { flex-wrap: wrap; gap: var(--sp-8); } }
-@media (prefers-reduced-motion: reduce) { .branch-button:is(.open, .ready) { animation: none; } }
+@media (max-width: 700px) { .branch-pair { grid-template-columns: 1fr; overflow-y: auto; } .branch-pair::before, .branch-pair::after { display: none; } }
+@media (prefers-reduced-motion: reduce) { .branch-button:is(.open, .ready), .rite, .branch-picker, .full, .leaf.struck::after, .leaf.struck .leaf-art::before { animation: none; } .leaf-art img { transition: none; } .leaf:not(.barred):is(:hover, :focus-within) .leaf-art img { transform: none; } }

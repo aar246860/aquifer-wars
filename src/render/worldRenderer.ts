@@ -16,6 +16,7 @@ import { HeadLayer } from './headLayer';
 import { pulseNodes, type Pt } from './fields';
 import { cased, cellBlock, concentricRings, drawFlowNet, drawdownRipples, imageWellOutline, placeNet, projectionAreas, sawtooth, siegeMesh, type Ram, type WallNet } from './groundFx';
 import type { Sprite } from './mesh';
+import { kitOf } from './stage2/kits';
 import type { Stage } from './stage2/stage';
 import { GUARD_FRAMES, NODE_FRAMES } from './agentModels';
 import { AUGER_DOWN, PROBE_COMPUTE, PROBE_LOADED } from './models';
@@ -199,7 +200,7 @@ export class WorldRenderer {
     }
     this.groundMarks(ground, sim, view, units, buildings, px, py);
     if (sim.traits) {
-      this.branches.ground(ground, sim, units, buildings, player, !!view.all, now, this.time);
+      this.branches.ground(ground, sim, units, buildings, player, !!view.all, now, this.time, !stage);
       if (stage) {
         for (const b of buildings) { const id = sim.traits.stages[b.owner].branch; if (id && b.done && BUILDINGS[b.type].role === 'hall') stage.glow(b.x, b.y - 20, 60, 260, GLOW[id], 1.1 + 0.3 * Math.sin(this.time * 1.7)); }
         for (const a of sim.traits.powers) if (view.all || a.owner === player || fog.visibleAt(a.x, a.y)) stage.glow(a.x, a.y, 50, sim.traits.spec(a).radius * TILE * 1.7, GLOW[sim.traits.stages[a.owner].branch!], 1.7 + 0.5 * Math.sin(this.time * 7));
@@ -220,7 +221,13 @@ export class WorldRenderer {
       if (!onScreen(r.x, r.y, 60) || (r.res === 'compute' && r.extractor && sim.buildings.has(r.extractor) && sim.canSee(player, sim.buildings.get(r.extractor)!))) continue;
       items.push({ y: r.y, draw: () => { if (!stage?.resource(r, sim.knownHead(player, r))) stamp(g, resourceSprite(r.res, sim.knownHead(player, r) / AQUIFER.full, r.rich), r.x, r.y); } });
     }
-    for (const b of buildings) items.push({ y: b.y, draw: () => { this.building(g, sim, b, fx, view.feel?.rim(b.id) ?? 0, sideOf(view, b.owner) === 1); if (sim.traits) this.branches.hall(g, sim, b, this.time); } });
+    for (const b of buildings) items.push({ y: b.y, draw: () => {
+      // The lit picture has built what a second stage adds; the drawn one has lines for it.
+      const stood = stage && sim.traits && b.done && BUILDINGS[b.type].role === 'hall' ? sim.traits.stages[b.owner].branch : null, foe = sideOf(view, b.owner) === 1;
+      if (stage && stood) stage.crown(b, stood, this.branches.done(sim, b.owner), true, foe);
+      this.building(g, sim, b, fx, view.feel?.rim(b.id) ?? 0, foe);
+      if (stage && stood) stage.crown(b, stood, this.branches.done(sim, b.owner), false, foe); else if (sim.traits) this.branches.hall(g, sim, b, this.time);
+    } });
     for (const ghost of fog.ghosts.values()) {
       if (fog.rectVisible(ghost.tx, ghost.ty, ghost.w, ghost.h)) continue;
       const x = (ghost.tx + ghost.w / 2) * TILE, y = (ghost.ty + ghost.h / 2) * TILE;
@@ -655,7 +662,7 @@ export class WorldRenderer {
       const small = e.kind === 'unit' && UNITS[e.type].bandwidth < 1;
       const w = e.kind === 'unit' ? (small ? 18 : Math.max(24, e.r * 2 + 6)) : e.w * TILE - 16;
       const x = Math.round((e.kind === 'unit' ? px(e) : e.x) - w / 2);
-      let y = Math.round(e.kind === 'unit' ? py(e) - (UNITS[e.type].role === 'siege' ? 46 : ['karst', 'graph', 'tide', 'braid'].includes(e.type) ? 44 : e.r + 24) - this.flight(e).z * 0.7 + this.depth(sim, e, px(e), py(e)) : e.ty * TILE - 22);
+      let y = Math.round(e.kind === 'unit' ? py(e) - (this.stage && sim.traits && kitOf(sim.traits.stages[e.owner], e.type)?.top || (UNITS[e.type].role === 'siege' ? 46 : ['karst', 'graph', 'tide', 'braid'].includes(e.type) ? 44 : e.r + 24)) - this.flight(e).z * 0.7 + this.depth(sim, e, px(e), py(e)) : e.ty * TILE - 22);
       const top = y - 1;
       const bar = (k: number, color: string, height: number): void => {
         g.fillStyle = INK;

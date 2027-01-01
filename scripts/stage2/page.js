@@ -1,10 +1,11 @@
 // The bake itself, run inside headless Chromium. Camera and light are the same for every sprite of the game.
 import * as THREE from 'three';
-import { SPRITES } from './models.js';
+import { SPRITES, STUDIES } from './models.js';
 import { surface, unturn } from './surface.js';
 
 /** Orthographic camera, 55 degrees above the ground, from the south. The picture is stretched by 1 / sin 55 afterwards: the ground stays square and one px of height moves up by cot 55 = 0.70 px. */
-const TILT = (55 * Math.PI) / 180, LIFT = 1 / Math.tan(TILT);
+let TILT = (55 * Math.PI) / 180;
+const LIFT = 1 / Math.tan(TILT);
 /** Towards the sun: upper left. In px of the world with y to the north. */
 const SUN = new THREE.Vector3(-0.55, 0.55, 0.85).normalize();
 /** Headings in a full turn, samples per atlas px and side, rays for the open sky and for the sun. */
@@ -75,7 +76,7 @@ function render(def, model, shade, hold, turn, R) {
 
   const [C, Nn, E, P] = read, diffuse = new Uint8ClampedArray(n * n * 4), normal = new Uint8ClampedArray(n * n * 4), emissive = new Uint8ClampedArray(n * n * 4), shadow = new Uint8ClampedArray(n * n * 4);
   const skySum = skyDirs.reduce((a, d) => a + d.z, 0), cos = Math.cos(-angle), sin = Math.sin(-angle), near = Math.round(0.55 * R * SS);
-  let x0 = n, y0 = n, x1 = 0, y1 = 0;
+  let x0 = n, y0 = n, x1 = 0, y1 = 0, cut = 0;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const a = [0, 0, 0], v = [0, 0, 0], e = [0, 0, 0]; let hit = 0, metal = 0, high = 0, sun = 0, under = 0, open = 0;
     for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) {
@@ -116,9 +117,11 @@ function render(def, model, shade, hold, turn, R) {
     } else { normal[o] = normal[o + 1] = 128; }
     normal[o + 3] = emissive[o + 3] = shadow[o + 3] = 255;
     shadow[o] = dark < 0.03 ? 0 : byte(dark * 255);
+    if (hit && (x < 1 || y < 1 || x > n - 2 || y > n - 2)) cut++;
     if (hit || dark >= 0.03) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1); }
   }
   // Even places, so that the shadows can be stored at half the size.
+  if (cut) console.error(`The frame of ${def.half} px cuts ${cut} px off heading ${turn}`);
   return { n, half: def.half, box: [x0 & ~1, y0 & ~1, (x1 + 1) & ~1, (y1 + 1) & ~1], maps: { diffuse, normal, emissive, shadow } };
 }
 
@@ -169,6 +172,13 @@ window.bake = (set, only, R = 2) => {
   window.maps = maps;
   return { width: WIDTH, height, scale: R, turns, sprites: table, seconds: (performance.now() - start) / 1000, gpu: renderer.getContext().getParameter(renderer.getContext().RENDERER) };
 };
+/** One thing, whole, from any height and side and at any size: for the sheets and the badges. Writes the four pictures as a bake would. */
+window.study = (name, heading, tilt, R) => {
+  const { half, build, still } = STUDIES[name], old = TILT; TILT = (tilt * Math.PI) / 180;
+  const s = render({ half }, build(), null, null, still ? 0 : heading, R); TILT = old; bleed(s); window.maps = s.maps;
+  return { n: s.n, half };
+};
+window.studies = Object.keys(STUDIES);
 /** Raw bytes in pieces, as text: the only way out of a page that is not megabytes of JSON numbers. */
 window.piece = (k, from, size) => { const b = window.maps[k].subarray(from, from + size); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(s); };
 window.lift = LIFT; window.ready = true;

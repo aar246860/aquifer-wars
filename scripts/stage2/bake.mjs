@@ -1,5 +1,5 @@
 // Bakes the sprites of stage 2 with three.js in headless Chromium: node scripts/stage2/bake.mjs [set,set] [name] [folder] [px per px of the world, 2]
-// One atlas for what every match needs and one for each faction. Each has four pictures with the same places:
+// One atlas for what every match needs, one for each faction, and one for what its second stages add (kit-). Each has four pictures with the same places:
 // _diffuse (alpha: cover), _normal (red and green: direction, blue: metal), _emissive, _shadow (half the size; red: shadow on the ground, green: height * 2, blue: sun).
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
-const ALL = ['common', 'analyticals', 'numerics', 'agents', 'stochastics'];
+const ALL = ['common', 'analyticals', 'numerics', 'agents', 'stochastics', 'kit-analyticals', 'kit-numerics', 'kit-agents', 'kit-stochastics'];
 const ROOT = new URL('../../', import.meta.url), [sets = '', only = '', folder = fileURLToPath(new URL('assets/stage2', ROOT)), scale = '2'] = process.argv.slice(2);
 const HTML = '<!doctype html><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script><script type="module" src="/scripts/stage2/page.js"></script>';
 const server = createServer((req, res) => {

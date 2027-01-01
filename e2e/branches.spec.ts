@@ -36,9 +36,17 @@ test('the choice: locked at first, then two cards of which one can be had, then 
   for (const word of ['規則改寫', '單位質變', '階段王牌', '核心弱點']) await expect(picker.getByText(word)).toHaveCount(2);
   for (const id of ['lagging', 'metamaterial']) { const b = (await page.getByTestId(`take-${id}`).boundingBox())!; expect(Math.min(b.width, b.height)).toBeGreaterThanOrEqual(44); }
   await shot(page, 'branch-picker');
+  // Nothing behind the gate can be reached, and nothing of it shows through; a text leaves the name of its branch in sight.
+  expect(await page.evaluate(() => ['.field', '.console'].map((s) => document.querySelector<HTMLElement>(s)!.inert))).toEqual([true, true]);
+  await expect(page.getByTestId('guide')).toHaveCount(0);
+  await page.getByTestId('part-lagging-unit').hover();
+  const text = (await page.locator('.leaf.lagging .whole').boundingBox())!, name = (await page.locator('.leaf.lagging h3').boundingBox())!;
+  expect(text.y + text.height).toBeLessThanOrEqual(name.y + 2);
   await page.getByTestId('take-metamaterial').click();
   await expect.poll(async () => (await stage(page)).branch).toBe('metamaterial');
   await expect(page.getByTestId('branch-slot')).toHaveAttribute('data-step', 'building');
+  await expect(picker).toHaveCount(0);
+  expect(await page.evaluate(() => document.querySelector<HTMLElement>('.field')!.inert)).toBe(false);
   await page.keyboard.press('i');
   await expect(page.getByTestId('take-lagging')).toBeDisabled();
   await expect(page.getByTestId('take-lagging')).toContainText('已鎖定');
@@ -115,4 +123,30 @@ test('the changed unit has its two stances on E, and the cards can be read again
   await expect(picker).toHaveCount(0);
   await page.getByTestId('branch-button').hover();
   await expect(page.getByTestId('branch-slot')).toContainText('對手有限差分的弱點');
+});
+
+test('a gate that is shut on the heels of the click takes nothing back', async ({ page }) => {
+  await open(page, 'debug&seed=1&faction=numerics&opponent=agents&branches=1');
+  await page.evaluate(() => {
+    const { sim } = window.__AW__, hall = [...sim.buildings.values()].find((b) => b.owner === 0)!;
+    sim.spawnBuilding(0, 'fvm', hall.tx + 6, hall.ty, true); sim.spawnBuilding(0, 'refinery', hall.tx + 6, hall.ty + 5, true); Object.assign(sim.players[0], { data: 900, compute: 600 });
+  });
+  await expect(page.getByTestId('branch-slot')).toHaveAttribute('data-step', 'open');
+  await page.keyboard.press('i');
+  await page.evaluate(() => { document.querySelector<HTMLElement>('[data-testid="take-fdm"]')!.click(); document.querySelector<HTMLElement>('[data-testid="branch-close"]')!.click(); });
+  await expect.poll(async () => (await stage(page)).branch).toBe('fdm');
+});
+
+test('the gate is drawn once under the curtain, in full size, and is gone with it', async ({ page }) => {
+  // Without this the first opening in a match stands still for a third of a second: the graphics card meets the gate for the first time.
+  await page.addInitScript(() => {
+    const seen: number[] = []; Object.assign(window, { FAINT: seen });
+    const look = (): void => { const e = document.querySelector('.rite.faint'); if (e) seen.push(e.getBoundingClientRect().width, Number(getComputedStyle(e).opacity)); requestAnimationFrame(look); };
+    requestAnimationFrame(look);
+  });
+  await page.goto('/?debug&seed=3&faction=numerics&opponent=stochastics&branches=1');
+  await page.waitForFunction(() => window.__AW__ && !window.__AW__.getSnapshot().loading, undefined, { timeout: 60_000 });
+  const [width, opacity] = await page.evaluate(() => (window as unknown as { FAINT: number[] }).FAINT);
+  expect(width).toBeGreaterThan(1000); expect(opacity).toBeLessThan(0.02);
+  await expect(page.locator('.rite')).toHaveCount(0);
 });

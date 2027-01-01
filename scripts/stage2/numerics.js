@@ -135,7 +135,7 @@ function stencil(g, at, arm, lean) {
   for (const [y, z] of [[0, 0], [arm, 0], [-arm, 0], [0, arm], [0, -arm]]) { const mid = !y && !z, k = mid ? 5.4 : 4.9; box(f, 'dark', [-0.7, y, z - k / 2 - 0.3], [2.6, k + 0.6, k + 0.6], 0.8); box(f, mid ? 'hot' : 'amber', [0.7, y, z - k / 2 + 0.3], [1.6, k - 0.8, k - 0.6], 0.5); }
   for (let i = 0; i < 4; i++) { const a = (i * TAU) / 4, b = a + TAU / 4; bar(f, 'gun', [-1.4, Math.cos(a) * r, Math.sin(a) * r], [-1.4, Math.cos(b) * r, Math.sin(b) * r], 0.6); }
 }
-function trooper(g, low) {
+function trooper(g, low, bare = false) {
   const x = low ? -5 : -3, z = low ? 7 : 9;
   box(g, 'plate', [x, 0, z], [8.4, 11, 8], 1.8, undefined, 0.92); box(g, 'orange', [x + 3.7, 0, z + 3], [1.6, 6.4, 3], 0.5); box(g, 'dark', [x - 6, 0, z + 0.8], [4.8, 9, 8], 1);
   for (const s of [1, -1]) { turned(g, 'steel', [x - 6.4, s * 2.4, z + 8], [[0, 0], [1.4, 0], [1.4, 1.2], [0, 1.8]], 16); box(g, 'orange', [x - 0.2, s * 6.6, z + 4.8], [6, 3.6, 3.6], 1.2); }
@@ -144,7 +144,7 @@ function trooper(g, low) {
   for (const s of [1, -1]) { const e = low ? [x + 6, s * 6.4, z + 1.6] : [x + 5, s * 7.4, z + 2]; bar(g, 'gun', [x + 0.4, s * 6.8, z + 5], e, 1.8, 1.6); bar(g, 'dark', e, [9, s * 3.4, low ? 12 : 13], 1.6, 1.4); }
   const y = -5, h = low ? 7.6 : 9.4;
   bar(g, 'dark', [low ? 1 : 4, y, h], [12, y, h], 1.5); bar(g, 'chrome', [11, y, h], [18.4, y, h], 1.05, 0.95); turned(g, 'orange', [18, y, h - 1.4], [[0, 0], [1.2, 0], [1.2, 2.8], [0, 2.8]], 14); box(g, 'gun', [low ? 2 : 5, y, h - 1.8], [6, 2.4, 3.6], 0.6);
-  stencil(g, [11, 0, low ? 17 : 15.4], low ? 13.4 : 12, low ? 0.7 : 0.95);
+  if (!bare) stencil(g, [11, 0, low ? 17 : 15.4], low ? 13.4 : 12, low ? 0.7 : 0.95);
 }
 
 // ---- buildings ---------------------------------------------------------------------------------
@@ -261,6 +261,9 @@ function press(g, f) {
   for (const [x, y] of corners(30, 12)) turned(g, 'gun', [x, Y + y, z + 1], [[3.7, 0], [6, 0], [6, 6], [3.7, 6], [3.7, 0]], 24);
   for (const [i, x] of [-31, 0, 31].entries()) add(g, new THREE.BoxGeometry(21.6, 0.7, 21.6), mat('ember', { pattern: 'jacobian', from: x - 10.6, span: 10, phase: f + i * 3 }), [x, -38.6, 20.6]);
 }
+
+/** What the kits of the second stage are built on. */
+export const PLAN = { crawler, boom, borer, legs, trooper, stencil, command, screens };
 
 export default {
   'mesh/body/0': { half: 40, turns: 32, build: () => group((g) => hull(g, false)), shade: () => stand(11, 12, 22) },

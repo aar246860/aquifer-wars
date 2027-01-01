@@ -173,6 +173,9 @@ function wall(g, level) {
   turned(g, 'ivory', [0, 0, 38], [[9.4, 0], [13.6, 0], [13.6, 2], [12.6, 3], [10.4, 3], [9.4, 2], [9.4, 0]], 56); torus(g, 'brass', [0, 0, 39], 13.6, 0.5);
 }
 
+/** What the second stages are built round (kit-analyticals.js). */
+export const PLAN = { tide, valve, mirror, spout, axiom, cone };
+
 export default {
   'theis/body/0': { half: 34, turns: 32, build: () => group(dial), shade: () => stand(5, 14, 6) },
   'theis/turret/0': { half: 46, turns: 32, build: () => group(fork) },

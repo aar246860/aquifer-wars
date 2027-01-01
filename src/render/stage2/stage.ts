@@ -15,6 +15,8 @@ import { Action, EMBER, HOT, TINT, WET, rnd, type Color } from './action';
 import { LIFT, fetchAhead, loadAtlas, type Atlas } from './atlas';
 import { Compositor, type Light } from './compositor';
 import { FLASH, charge, recoil } from './feel';
+import { HALL_KITS, PULSE, kitOf, kitSets } from './kits';
+import { BRANCHES, type BranchId } from '../../data/branches';
 import { MAX_PITS, PUFF, STYLE } from './shaders';
 import { landOf, type Land } from './land';
 import { WaterTable } from './waterTable';
@@ -40,6 +42,7 @@ interface Look { fade: number; edge: number; style: number; amount: number }
 const PLAIN: Look = { fade: 1, edge: 1, style: STYLE.solid, amount: 0 };
 /** Red line around whoever belongs to the other side: in a dense crowd it is all that can be seen of them besides the bars. `sure`: wide, while nothing of theirs can miss. */
 const FOE = { edge: 2, sure: 3 } as const;
+const RED: Look = { fade: 1, edge: 2, style: STYLE.solid, amount: 0 };
 /** Edge that glows in the colour of a faction, white while `light` (0-1) is high. The shader reads both from one number. */
 const lit = (faction: FactionId, light: number): number => -(2 + FACTIONS.indexOf(faction) + Math.min(0.99, light));
 /** What the renderer knows about a unit in this picture. `tear` breaks it up, 0-1; `double` is how far a loose second image stands off; `light` runs along the edge. */
@@ -88,12 +91,12 @@ export class Stage {
   private readonly scored = new Map<number, number>();
 
   /** Only where the lit picture can be had: it is several megabytes. */
-  static fetchAhead(factions: readonly FactionId[], force: boolean): void { if (Compositor.possible(force)) fetchAhead(factions); }
+  static fetchAhead(factions: readonly FactionId[], force: boolean, branches = false): void { if (Compositor.possible(force)) fetchAhead(factions, branches ? kitSets(factions) : []); }
 
   /** Null wherever the lit picture cannot be had; the drawn one stays then. `behind`: the field is out of sight, so that nothing need be done in small steps. */
   static async open(sim: Sim, calm: () => boolean, force: boolean, behind: () => boolean = () => false): Promise<Stage | null> {
     if (!Compositor.possible(force)) return null;
-    const { id } = sim.layout, atlas = await loadAtlas(factionsIn(sim)), land = lands.get(id) ?? landOf(sim.layout);
+    const { id } = sim.layout, atlas = await loadAtlas(factionsIn(sim), sim.traits ? kitSets(factionsIn(sim)) : []), land = lands.get(id) ?? landOf(sim.layout);
     if (!atlas) return null;
     lands.set(id, land);
     const made = await Compositor.create(atlas, land, force, behind);
@@ -161,9 +164,8 @@ export class Stage {
   private put(key: string, x: number, y: number, z = 0, flash = 0, gain = 1, look: Look = PLAIN): void {
     const c = this.atlas.cuts.get(key);
     if (!c) return;
-    const one = [x + c.x, y + c.y, c.w, c.h, c.u0, c.v0, c.u1, c.v1, flash, gain, z, look.fade, c.page, look.edge, look.style, look.amount];
-    this.sprites.push(...one);
-    if (this.aloft) this.flying.push(...one);
+    this.sprites.push(x + c.x, y + c.y, c.w, c.h, c.u0, c.v0, c.u1, c.v1, flash, gain, z, look.fade, c.page, look.edge, look.style, look.amount);
+    if (this.aloft) this.flying.push(x + c.x, y + c.y, c.w, c.h, c.u0, c.v0, c.u1, c.v1, flash, gain, z, look.fade, c.page, look.edge, look.style, look.amount);
   }
   /** Part that turns: the bake keeps as many headings as there are to tell apart. */
   private part(name: string, angle: number, x: number, y: number, z: number, flash: number, gain: number, look: Look): void {
@@ -218,7 +220,10 @@ export class Stage {
     if (type === 'mesh') { this.mesh(u, x, y, p, kick, ready, flash, look); return true; }
     const back = mouth.kick * (kick - 0.3 * ready), tx = x - cos * back, ty = y - sin * back, sway = type === 'theis' ? p.float : 0, up = sin < -0.3;
     const body = `${type}/body/${type === 'lurker' ? (p.alt ? 1 : 0) : p.body}`, top = `${type}/turret/${type === 'lurker' || type === 'upwind' ? (p.alt ? 1 : 0) : type === 'rover' ? (p.top >= AUGER_DOWN ? 1 : 0) : type === 'blackbox' ? p.top : 0}`;
+    // What the second stage of its side has made of it.
+    const kit = sim.traits ? kitOf(sim.traits.stages[u.owner], type) : null;
     const turret = (): void => {
+      if (kit?.instead) { this.put(kit.frames[p.alt && kit.frames.length > 1 ? 1 : 0][turn(p.turret) % TURNS], tx, ty, p.float + p.lift, flash, gain, look); return; }
       // A second image that has not made up its mind.
       if (p.double > 0) { const a = Math.floor(action.time * 9 + u.id * 0.61) * 2.4; this.part(top, p.turret, tx + Math.cos(a) * p.double, ty + Math.sin(a) * p.double, p.float + p.lift, 0, gain, { ...PLAIN, fade: 0.3, edge: 0 }); }
       this.part(top, p.turret, tx, ty, p.float + p.lift, flash, gain, look);
@@ -239,6 +244,7 @@ export class Stage {
     if (u.cargo && CARGO[type]) this.part(`cargo/${u.cargo.res}`, p.facing, x - Math.cos(p.facing) * 7, y - Math.sin(p.facing) * 7, CARGO[type]! + p.lift, flash, 1, look);
     if (!up || !mouth.low) turret();
     if (!up) bore();
+    if (kit && !kit.instead) this.put(kit.frames[p.alt && kit.frames.length > 1 ? 1 : 0][turn(kit.hull ? p.facing : p.turret) % TURNS], x, y, p.float + p.lift, flash, 1 + ready * 0.8, look);
     if (ready > 0.02) this.lamp(x + cos * mouth.reach, y + sin * mouth.reach, mouth.z, 60, color, ready * 1.1);
     if (ready > 0.05) this.spot(x + cos * mouth.reach, y + sin * mouth.reach - (mouth.z + p.float) * LIFT, 5 + ready * 6, color, ready * 0.9);
     return true;
@@ -252,6 +258,19 @@ export class Stage {
     this.part('mesh/head', p.turret, bx, by, p.lift + Math.max(high - FALL, high + ready * 5 - FALL * kick), flash, 1 + ready * 1.4, look);
     this.lamp(x + cos * 24, y + sin * 24, 30, 74, EMBER, 0.25 + ready * 1.5 + Math.max(0, kick) * 1.6);
     if (alt && u.heat > 45 && Math.random() < dt * 7) this.action.cloud(x - cos * 16, y - sin * 16, 26, 1, 5, 0, 0, 0.2);
+  }
+
+  /** One set for what fades in with the work on a second stage: no new object for every picture. */
+  private readonly growing: Look = { fade: 1, edge: 1, style: STYLE.hologram, amount: 0 };
+  /** What the second stage has built on a hall: the half behind it, or the half before it. `k`: how much of it is done, 0-1. Until then it is a drawing in light. */
+  crown(b: Building, id: BranchId, k: number, back: boolean, foe: boolean): void {
+    const { time } = this.action, [speed, depth] = PULSE[id], flash = this.hit(b.id) ? 0.5 : 0, done = k >= 1, look = done ? foe ? RED : PLAIN : this.growing, still = this.calm();
+    if (!done) { look.fade = 0.25 + 0.5 * k; look.amount = FACTIONS.indexOf(BRANCHES[id].faction); }
+    for (const p of HALL_KITS[id]) {
+      if (p.back !== back) continue;
+      const at = time * speed - p.beat, wave = id === 'fdm' ? (Math.floor(at * 2) % 2 ? 1 : -1) : Math.sin(at * TAU), lift = p.bob && !still ? Math.sin(time * 1.3 + p.beat * TAU) * p.bob : 0;
+      this.put(p.turn ? p.turn[(Math.floor((time * 0.11 + 0.5 + p.beat * 0.06) * p.turn.length) % p.turn.length)] : p.key, b.x + p.x, b.y + p.y, p.z + lift, flash, 1 + (still ? 0 : depth * wave), look);
+    }
   }
 
   /** `hand`: where somebody is building it. */

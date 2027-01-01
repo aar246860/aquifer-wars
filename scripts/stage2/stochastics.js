@@ -113,6 +113,9 @@ function helix(g, f) {
   for (const o of [0, 0.5]) { const s = (t + o) % 1, r = 38 - 24 * s; seam(g, s > 0.6 ? 'mist' : 'emerald', blob(14, r, r, 79, 0.2 * (1 - s)), 11 + s * 6, 0.95); }
 }
 
+/** What the second stages are built round (kit-stochastics.js). */
+export const PLAN = { at, crystal, splinter, haze, digger, pincers, dug, tips, prior, heart, HIVE };
+
 export default {
   ...frames('seed/body', 5, (f) => ({ half: 32, turns: 32, build: () => group((g) => seed(g, f)) })),
   'seed/turret/0': { half: 30, turns: 32, build: () => group(horn) },

@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, UNITS, type FactionId } from '../src/data';
+import { BRANCHES } from '../src/data/branches';
+import { HALL_KITS, UNIT_KITS } from '../src/render/stage2/kits';
 import { BUILDING_MODELS, WALL_LEVELS, WELL_LEVELS } from '../src/render/models';
 import { LIFT, PAGE, cutsOf, pagesOf, type Table } from '../src/render/stage2/atlas';
 import { FLASH, WIND_UP, charge, recoil, tremor } from '../src/render/stage2/feel';
@@ -8,7 +10,7 @@ import { INKS, MOODS, PROP, QUILT, landOf, quilt } from '../src/render/stage2/la
 import { createLayout } from '../src/map/mapData';
 import { MAP_W, TILE, Terrain } from '../src/engine/constants';
 
-const SETS = ['common', 'analyticals', 'numerics', 'agents', 'stochastics'] as const;
+const KITS = ['kit-analyticals', 'kit-numerics', 'kit-agents', 'kit-stochastics'] as const, SETS = ['common', 'analyticals', 'numerics', 'agents', 'stochastics', ...KITS] as const;
 const tables = Object.fromEntries(SETS.map((s) => [s, JSON.parse(readFileSync(`assets/stage2/${s}.json`, 'utf8')) as Table])) as Record<(typeof SETS)[number], Table>;
 /** Poses of the body, and of what stands on it, that the renderer may ask for. */
 const POSES: Record<keyof typeof UNITS, [number, number]> = { theis: [1, 1], probe: [7, 1], mirror: [1, 1], mesh: [2, 2], karst: [1, 1], rover: [1, 2], upwind: [1, 2], crawler: [5, 1], blackbox: [1, 2], pinn: [8, 1], graph: [8, 1], tide: [8, 1], braid: [8, 1], seed: [5, 1], swarm: [4, 1], lurker: [2, 2] };
@@ -65,9 +67,26 @@ describe('atlases of stage 2', () => {
     expect(close).toBe(0);
   });
 
+  it('hold every piece that a second stage adds to its unit and its hall', () => {
+    for (const d of Object.values(BRANCHES)) {
+      const { sprites } = tables[`kit-${d.faction}`], kit = UNIT_KITS[d.id];
+      expect(kit.type).toBe(d.morph.unit);
+      for (const key of [...kit.frames.flat(), ...HALL_KITS[d.id].flatMap((p) => p.turn ?? [p.key])]) expect(sprites[key], `${d.id}: ${key}`).toBeDefined();
+    }
+  });
+
+  it('keep what second stages add to a match under 4 MB, and the pictures of all cards under 800 KB', () => {
+    const weigh = (files: string[]): number => files.reduce((n, f) => n + statSync(f).size, 0), kits = KITS.map((k) => weigh(['diffuse.webp', 'normal.avif', 'emissive.webp', 'shadow.avif'].map((c) => `assets/stage2/${k}_${c}`))).sort((a, b) => b - a);
+    expect(kits[0]! + kits[1]!).toBeLessThan(4 * 1024 * 1024);
+    const cards = Object.keys(BRANCHES).flatMap((id) => [`assets/branches/${id}.webp`, `assets/branches/unit-${id}.webp`]);
+    expect(readdirSync('assets/branches').sort()).toEqual(cards.map((f) => f.split('/')[2]).sort());
+    expect(weigh(cards)).toBeLessThan(800 * 1024);
+    for (const id of Object.keys(BRANCHES)) expect(size(`assets/branches/${id}.webp`)).toEqual([1120, 630]);
+  });
+
   it('keep a match of two factions under 8 MB', () => {
     const bytes = (set: string): number => ['.json', '_diffuse.webp', '_normal.avif', '_emissive.webp', '_shadow.avif'].reduce((n, e) => n + readFileSync(`assets/stage2/${set}${e}`).length, 0);
-    const worst = SETS.slice(1).map(bytes).sort((a, b) => b - a);
+    const worst = SETS.slice(1, 5).map(bytes).sort((a, b) => b - a);
     expect(bytes('common') + worst[0] + worst[1]).toBeLessThan(8e6);
   });
 

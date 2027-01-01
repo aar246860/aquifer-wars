@@ -160,6 +160,9 @@ function spectrum(g, f) {
   H.forEach(([x, y]) => { bar(g, 'lime', [x, y, lift + 12.5], [x, y, lift + 23.5], 0.85, 0.85, 8); bar(g, 'ash', [x, y, lift + 24], [x * 0.1, y * 0.1, lift + 44], 0.5, 0.3, 8); bar(g, 'ash', [x, y, lift + 12], [x * 0.12, y * 0.12, lift], 0.5, 0.3, 8); }); ball(g, 'limeHi', [0, 0, lift + 45], 2.3);
 }
 
+/** What the second stages are built round (kit-agents.js). */
+export const PLAN = { octagon, facet, HEX, node, spark, guard, emitter, datalake, cloud };
+
 export default {
   ...frames('crawler/body', 5, (f) => ({ half: 32, turns: 32, build: () => group((g) => crawler(g, f)) })),
   'crawler/turret/0': { half: 30, turns: 32, build: () => group(feeler) },

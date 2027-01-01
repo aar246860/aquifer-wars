@@ -207,8 +207,8 @@ const [zone, own] = (() => { const r = BRANCHES.kriging.rules[0]; return r.trait
 
 /** What the second stages look like. It reads the match and keeps nothing of its own, so there is nothing to clean up. */
 export class BranchFx {
-  /** What lies on the ground, under everybody. `sees`: whoever looks can see this place. */
-  ground(g: G, sim: Sim, units: readonly Unit[], buildings: readonly Building[], viewer: PlayerId, all: boolean, now: number, time: number): void {
+  /** What lies on the ground, under everybody. `flat`: the drawn picture, where the halls wear lines. */
+  ground(g: G, sim: Sim, units: readonly Unit[], buildings: readonly Building[], viewer: PlayerId, all: boolean, now: number, time: number, flat: boolean): void {
     const t = sim.traits;
     if (!t) return;
     g.save();
@@ -216,7 +216,7 @@ export class BranchFx {
       const s = t.stages[b.owner];
       if (!s.branch || !b.done) continue;
       const { role } = BUILDINGS[b.type], mine = all || b.owner === viewer;
-      if (role === 'hall') crest(g, s.branch, b.x, b.y, b.w * TILE * 0.5, time, false, this.done(sim, b.owner));
+      if (flat && role === 'hall') crest(g, s.branch, b.x, b.y, b.w * TILE * 0.5, time, false, this.done(sim, b.owner));
       if (!s.ready) continue;
       if (s.branch === 'kriging' && role === 'supply') {
         const [c, d] = HUE.kriging;
@@ -248,7 +248,7 @@ export class BranchFx {
   }
 
   /** How far the second stage of a side has come, 0-1. */
-  private done(sim: Sim, p: PlayerId): number { const s = sim.traits!.stages[p]; return s.ready ? 1 : 1 - s.left / (BRANCHES[s.branch!].seconds * TICK_RATE); }
+  done(sim: Sim, p: PlayerId): number { const s = sim.traits!.stages[p]; return s.ready ? 1 : 1 - s.left / (BRANCHES[s.branch!].seconds * TICK_RATE); }
 
   /** The half of the decoration that stands before a hall. */
   hall(g: G, sim: Sim, b: Building, time: number): void {

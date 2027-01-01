@@ -1,4 +1,5 @@
 import type { FactionId } from '../../data';
+import type { BranchId } from '../../data/branches';
 
 /**
  * Pictures of the shell, from assets/shell/ (sizes and names: assets/shell/SOURCES.md). Only this file may name them. A picture
@@ -10,6 +11,11 @@ const FOUND: Record<string, string> = import.meta.env.MODE === 'beta'
 
 /** The leaders of the four sides (assets/leaders/): the plate, what is behind the figure, and the maps that give it depth. */
 const LEADERS: Record<string, string> = import.meta.env.MODE === 'beta' ? {} : import.meta.glob<string>('../../../assets/leaders/*.webp', { eager: true, query: '?url', import: 'default' });
+
+/** The cards of the second stages (assets/branches/): a wide picture of each path, and what becomes of its unit. Small enough to go into the beta as well. */
+const PATHS: Record<string, string> = import.meta.glob<string>('../../../assets/branches/*.webp', { eager: true, query: '?url', import: 'default' });
+export const branchBanner = (id: BranchId): string | undefined => PATHS[`../../../assets/branches/${id}.webp`];
+export const branchUnit = (id: BranchId): string | undefined => PATHS[`../../../assets/branches/unit-${id}.webp`];
 
 const art = (name: string): string | undefined => Object.entries(FOUND).find(([path]) => path.split('/').at(-1)!.split('.')[0] === name)?.[1];
 

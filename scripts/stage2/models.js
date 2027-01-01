@@ -4,7 +4,9 @@
 import agents from './agents.js';
 import analyticals from './analyticals.js';
 import common from './common.js';
+import { KITS, STUDIES } from './kits.js';
 import numerics from './numerics.js';
 import stochastics from './stochastics.js';
 
-export const SPRITES = { common, analyticals, numerics, agents, stochastics };
+export const SPRITES = { common, analyticals, numerics, agents, stochastics, ...KITS };
+export { STUDIES };

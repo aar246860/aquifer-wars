@@ -302,6 +302,14 @@ export class GameAudio {
   }
 
   click(): void { if (this.ready('click', 30)) this.noise(this.out('ui', 0.5, 0), { filter: 'highpass', from: 2400, to: 1600, dur: 0.03, gain: 0.5 }); }
+  /** A path is taken for good: a low bell with a hard edge, and the bolt behind it. */
+  seal(): void {
+    if (!this.ready('seal', 300)) return;
+    const d = this.out('ui', 0.62, 0);
+    this.tone(d, { type: 'triangle', from: 196, to: 147, dur: 0.5, gain: 0.5 }); this.tone(d, { type: 'sine', from: 73, to: 55, dur: 0.6, gain: 0.7 });
+    this.tone(d, { type: 'sine', from: 588, to: 586, dur: 0.34, gain: 0.16 }); this.noise(d, { filter: 'highpass', from: 3200, to: 1800, dur: 0.05, gain: 0.34 });
+    this.noise(d, { filter: 'lowpass', from: 420, to: 120, dur: 0.16, gain: 0.5, delay: 0.09 });
+  }
   place(): void {
     if (!this.ready('place', 60)) return;
     const d = this.out('ui', 0.6, 0);

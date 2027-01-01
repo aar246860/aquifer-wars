@@ -485,7 +485,7 @@ export class Game {
     if (import.meta.env.MODE === 'beta' || this.stageMode === 'off') return;
     const fresh = factions.filter((f) => !this.ahead.has(f));
     for (const f of fresh) this.ahead.add(f);
-    if (fresh.length > 0) void import('../render/stage2/stage').then(({ Stage }) => Stage.fetchAhead(fresh, this.stageMode === 'force')).catch(() => undefined);
+    if (fresh.length > 0) void import('../render/stage2/stage').then(({ Stage }) => Stage.fetchAhead(fresh, this.stageMode === 'force', !!this.setup.branches)).catch(() => undefined);
   }
   private readonly ahead = new Set<FactionId>();
 
@@ -956,7 +956,8 @@ export class Game {
   /** Both sides hear at once what the other has chosen, and what is said against it: there is time to answer. */
   private herald(owner: PlayerId, id: BranchId, ready: boolean): void {
     const { short, faction, weakness } = BRANCHES[id], mine = owner === ME && !this.sight;
-    if (mine) this.picking = false;
+    // The card that was taken stays for as long as it lights up.
+    if (mine && this.picking) { clearTimeout(this.glowing); this.glowing = window.setTimeout(() => this.closeBranches(), 260); }
     const text = this.sight ? (ready ? t('{0} 完成升階：{1}', SIDE[owner], short) : t('{0} 選定{1}', SIDE[owner], short))
       : mine ? (ready ? t('升階完成：{0}，可施放階段王牌', short) : t('我方選定{0}，30 秒後生效', short))
         : ready ? t('敵方完成升階：{0}', short) : t('敵方選定{0}。弱點：{1}', short, weakness);
@@ -966,6 +967,8 @@ export class Game {
   }
 
   private picking = false;
+  /** Timer that shuts the gate after the card has lit up. */
+  private glowing = 0;
   /** Hotkey I or the slot: the cards while there is a choice, afterwards the aim of the power. */
   useBranch(): void {
     if (this.phase !== 'playing' || this.paused || this.held) return;
@@ -980,13 +983,14 @@ export class Game {
     this.publish();
   }
   /** Both cards, also once the choice is long made. */
-  private showBranches(): void { this.picking = !this.picking; this.mode = { m: 'none' }; this.at = null; this.publish(); }
-  closeBranches(): void { this.picking = false; this.publish(); }
+  private showBranches(): void { clearTimeout(this.glowing); this.picking = !this.picking; this.mode = { m: 'none' }; this.at = null; this.publish(); }
+  closeBranches(): void { clearTimeout(this.glowing); this.picking = false; this.publish(); }
+  /** The sound of the choice, on the frame of the click. */
+  sealBranch(): void { this.audio.seal(); }
   chooseBranch(id: BranchId): void {
     const why = refusal(this.sim, ME, id);
     if (why === 'noCompute') { this.refuse(why, BRANCHES[id].compute); return; }
     if (why) { this.showNotice(NOTICE_TEXT[why]); return; }
-    this.audio.click();
     this.issue({ c: 'branch', player: ME, branch: id });
   }
 

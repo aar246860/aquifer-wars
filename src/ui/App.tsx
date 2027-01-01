@@ -7,6 +7,7 @@ import { Curtain } from './Curtain';
 import { GuideStrip } from './GuideStrip';
 import { CommandCard, Minimap, SelectionPanel, TopBar } from './Hud';
 import { BuildLine, ReportButton } from './ReportButton';
+import { clock } from './report';
 import { Intro } from './shell/Intro';
 import { ResultScreen } from './shell/ResultScreen';
 import { TitleScreen } from './shell/TitleScreen';
@@ -87,10 +88,9 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
             {hud.hint && !hud.notice && <div className="msg hint">{hud.hint}{touch && <button type="button" className="plate small" data-testid="hint-no" onClick={() => game.dropSite()}>{t('取消')}</button>}</div>}
           </div>
         )}
-        {hud.phase === 'playing' && !hud.paused && !hud.loading && hud.guide && <GuideStrip game={game} guide={hud.guide} small={phone} />}
+        {hud.phase === 'playing' && !hud.paused && !hud.loading && !hud.picking && hud.guide && <GuideStrip game={game} guide={hud.guide} small={phone} />}
         {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}
         {hud.phase === 'playing' && !hud.paused && hud.campaign && <FieldPanel game={game} view={hud.campaign} touch={touch} folds={layout === 'phone'} />}
-        {hud.phase === 'playing' && !hud.paused && hud.picking && hud.branch && <BranchPicker game={game} state={hud.branch} />}
         {watch && <ZoomButtons game={game} />}
         {hud.phase === 'playing' && !hud.loading && hud.water && <WaterPanel game={game} water={hud.water} on={hud.headLines} />}
         {hands && <>
@@ -111,6 +111,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
         {!touch && hud.hasAce && (hud.branch ? <div className="aces"><BranchSlot game={game} hud={hud} state={hud.branch} /><AceSlot game={game} hud={hud} /></div> : <AceSlot game={game} hud={hud} />)}
         {touch ? <TouchCard game={game} hud={hud} /> : <CommandCard game={game} hud={hud} />}
       </footer>}
+      {hud.phase === 'playing' && !hud.paused && !watch && (hud.picking || hud.loading) && hud.branch && <BranchPicker key={hud.loading ? 'unseen' : 'gate'} unseen={hud.loading} game={game} state={hud.branch} touch={touch} stock={phone ? { data: hud.data, compute: hud.compute, clock: clock(hud.seconds) } : undefined} />}
       {hud.campaign && hud.phase !== 'playing' && <CampaignScreens game={game} view={hud.campaign} />}
       {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} onPainted={painted} onFilm={() => show('asked')} /> : <VersusScreen game={game} hud={hud} />)}
       {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} touch={touch} extra={touch && <><Quality game={game} light={hud.light} />{sounds}</>} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} guide={hud.guideOn} touch={touch} light={hud.light} sounds={sounds} />)}

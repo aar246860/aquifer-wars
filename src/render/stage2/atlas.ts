@@ -41,15 +41,15 @@ async function picture(set: string, channel: Channel): Promise<ImageBitmap> {
 }
 
 /** While sides are still being chosen: has the browser fetch and keep the files, so that the curtain need not wait for the network. */
-export function fetchAhead(factions: Iterable<FactionId>): void {
-  const sets = ['common', ...new Set(factions)];
+export function fetchAhead(factions: Iterable<FactionId>, kits: readonly string[] = []): void {
+  const sets = ['common', ...new Set(factions), ...kits];
   for (const [path, url] of Object.entries(FOUND)) if (sets.some((s) => path.includes(`/${s}_`))) void fetch(url, { priority: 'low' }).then((r) => r.blob()).catch(() => undefined);
 }
 
-/** All or nothing: null when a file is missing or cannot be read. */
-export async function loadAtlas(factions: Iterable<FactionId>): Promise<Atlas | null> {
+/** All or nothing: null when a file is missing or cannot be read. `kits`: what second stages add. */
+export async function loadAtlas(factions: Iterable<FactionId>, kits: readonly string[] = []): Promise<Atlas | null> {
   try {
-    const loaded = await Promise.all(['common', ...new Set(factions)].map(async (set) => {
+    const loaded = await Promise.all(['common', ...new Set(factions), ...kits].map(async (set) => {
       const table = Object.entries(TABLES).find(([path]) => path.endsWith(`/${set}.json`))?.[1];
       if (!table) throw new Error(set);
       const [t, ...images] = await Promise.all([table(), ...CHANNELS.map((c) => picture(set, c))]);
