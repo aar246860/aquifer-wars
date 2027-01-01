@@ -30,7 +30,7 @@ export const CHAPTERS: readonly Chapter[] = [
   {
     id: 'exemption', title: t('豁免護盾'), subtitle: t('第 2 章'), map: 'river', victory: t('橋還在'), build: exemption,
     orders: [{ text: t('橋頭閘控站不得失守') }, { text: t('接完四件緊急任務，保住配合度'), side: true }, { text: t('派側錄車到第七保留站外錄滿三份'), side: true }],
-    place: { place: t('上游橋頭'), note: t('第七保留站負載：表報 0'), marks: [{ x: 24, y: 12, label: t('老周的橋') }, { x: 48, y: 8, label: t('第七保留站') }] },
+    place: { place: t('上游橋頭'), note: t('第七保留站負載：申報 0'), marks: [{ x: 24, y: 12, label: t('老周的橋') }, { x: 48, y: 8, label: t('第七保留站') }] },
   },
   {
     id: 'boomerang', title: t('認證日'), subtitle: t('第 3 章'), map: 'standard', victory: t('認證通過'), build: boomerang,

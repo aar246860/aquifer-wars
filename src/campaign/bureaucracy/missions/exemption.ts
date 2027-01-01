@@ -186,7 +186,7 @@ export function exemption(d: Director, room: Room, level: Difficulty): ArcPlay {
         if (i !== tapping) return;
         // A probe line to the station, along which the figures come.
         g.save(); g.setLineDash([6, 8]); g.lineDashOffset = calm ? 0 : now / 30; g.strokeStyle = bad ? RED : CYAN; g.lineWidth = 2.5; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(seven.x, seven.y); g.stroke(); g.restore();
-        plate(g, bad ? t('巡邏靠近，側錄暫停') : t('表報 0　實測 {0}%', 38 + Math.round(26 * p.part)), p.x, p.y - 42, bad ? RED : CYAN, 15);
+        plate(g, bad ? t('巡邏靠近，側錄暫停') : t('申報 0　實測 {0}%', 38 + Math.round(26 * p.part)), p.x, p.y - 42, bad ? RED : CYAN, 15);
       });
       floats(g, s);
     },
