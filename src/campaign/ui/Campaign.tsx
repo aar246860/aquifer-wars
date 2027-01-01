@@ -58,7 +58,7 @@ function Select({ game, view }: Props): ReactElement {
             ))}
           </div>
         </fieldset>
-        <div className="actions"><button className="secondary" data-testid="campaign-back" onClick={() => game.leaveCampaign()}>{t('回主選單')}</button></div>
+        <div className="actions"><button className="primary" data-testid="open-arc" onClick={() => void game.openArc()}>{t('進階戰役：流域議會的暗流')}</button><button className="secondary" data-testid="campaign-back" onClick={() => game.leaveCampaign()}>{t('回主選單')}</button></div>
       </div>
     </div>
   );

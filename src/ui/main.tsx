@@ -30,6 +30,7 @@ if (!corridor && (!preview || battle)) requestAnimationFrame(() => setTimeout(()
   if (stage === 'off' || stage === 'force') game.stageMode = stage;
   if (chapter !== null) game.startLesson(/^[1-9]$/.test(chapter) && Number(chapter) <= CHAPTER_COUNT ? Number(chapter) - 1 : 0);
   else if (params.has('campaign')) { const id = params.get('campaign'); if (id) game.openMission(id); else game.openCampaign(); }
+  else if (params.has('arc')) void game.openArc(params.get('arc') || undefined);
   else if (Object.hasOwn(SCENARIOS, scenario)) game.loadScenario(scenario as ScenarioId, setup.faction);
   else if (direct) game.startDirect(notes);
   else game.noteInMenu(notes);

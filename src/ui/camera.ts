@@ -89,6 +89,9 @@ export class Camera {
 
   centerOn(x: number, y: number): void { const { middle, now } = this; this.x = x + (this.width / 2 - middle.x) / now; this.y = y + (this.height / 2 - middle.y) / now; this.throwX = this.throwY = this.pullX = this.pullY = 0; }
 
+  /** Part `k` of the way to a place, counted from the middle that centerOn() aims at: beside the plates of a phone that is not the middle of the screen. */
+  glideTo(x: number, y: number, k: number): void { const { middle: m } = this, at = this.toWorld(m.x, m.y); this.centerOn(at.x + (x - at.x) * k, at.y + (y - at.y) * k); }
+
   /** As much of the map as there is room for, at once. */
   overview(): void { this.chosen = this.least / this.standard; this.now = this.goal; }
 

@@ -555,6 +555,14 @@ export class Game {
     this.publish();
   }
 
+  /** The second campaign, which is only loaded when somebody wants it; with a name, one of its chapters at once. */
+  async openArc(id?: string): Promise<void> {
+    const { arc } = await import('../campaign/bureaucracy');
+    if (!this.campaign) this.seedBefore = this.seed;
+    this.campaign = arc();
+    if (id) this.openMission(id); else this.openCampaign();
+  }
+
   /** Sets a mission up. It begins with its briefing, or at once where it turned the last time. */
   openMission(id: string, fromTurn = false): void {
     if (!this.campaign) this.openCampaign(); else this.audio.click();
@@ -586,7 +594,9 @@ export class Game {
     this.publish();
   }
 
-  setCampaignLevel(level: MatchSetup['difficulty']): void { this.campaign?.book.setLevel(level); this.publish(); }
+  /** The campaign has changed something by itself. */
+  refresh(): void { this.publish(); }
+  setCampaignLevel(level: MatchSetup['difficulty']): void { this.campaign?.setLevel(level); this.publish(); }
   answerSpeaker(id: string): void { this.audio.click(); this.campaign?.choose(id); this.publish(); }
   /** What only this mission lets one do; without a name the first one. */
   pullLever(id?: string): void { if (this.phase === 'playing' && !this.paused && this.campaign?.pull(id)) { this.audio.click(); this.publish(); } }
@@ -606,8 +616,7 @@ export class Game {
     campaign.listen(this.audio);
     const { shot } = d;
     if (shot) {
-      const x = this.camX + this.camera.w / 2, y = this.camY + this.camera.h / 2, k = this.calm?.matches ? 1 : 1 - Math.exp(-dt / PAN_EASE);
-      this.centerOn(x + (shot.x - x) * k, y + (shot.y - y) * k);
+      this.camera.glideTo(shot.x, shot.y, this.calm?.matches ? 1 : 1 - Math.exp(-dt / PAN_EASE));
     } else if (d.outcome !== 'running' && this.overIn < 0 && !d.radio.busy) this.overIn = 0.8;
   }
 
@@ -855,7 +864,8 @@ export class Game {
       this.audio.consume(this.seen, this.sight ? null : ME);
     }
     // Whoever is gone leaves the panel, and so does an enemy that burrowed or walked into the fog.
-    for (const id of this.selection) { const e = this.sim.entity(id); if (!e || !this.seen.canSee(ME, e)) this.selection.delete(id); }
+    const apart = this.campaign?.director?.play.apart;
+    for (const id of this.selection) { const e = this.sim.entity(id); if (!e || !this.seen.canSee(ME, e) || apart?.has(id)) this.selection.delete(id); }
     if (!this.sight) {
       this.comms.observe(this.sim, this.selected(), this.sim.events);
       this.radio(present);
@@ -1119,9 +1129,9 @@ export class Game {
   }
 
   private raiseAlert(x: number, y: number, building: boolean, whose = ''): void {
-    const now = performance.now();
-    if (now - this.alert.last < 9000) { this.alert.x = x; this.alert.y = y; return; }
-    this.alert = { text: whose + (building ? t('基地遇襲') : t('工兵遇襲')), until: now + 4200, x, y, last: now };
+    const now = performance.now(), called = this.campaign?.director?.play.alarm?.(x, y);
+    if (!called && now - this.alert.last < 9000) { this.alert.x = x; this.alert.y = y; return; }
+    this.alert = { text: called ?? whose + (building ? t('基地遇襲') : t('工兵遇襲')), until: now + 4200, x, y, last: now };
   }
 
   togglePause(): void { if (this.phase === 'playing' && !this.curtain) { this.paused = !this.paused; this.audio.click(); this.publish(); } }
@@ -1199,9 +1209,9 @@ export class Game {
     this.audio.tap('pick');
     if (e.kind === 'resource') { this.select([]); this.look(e); return; }
     if (sameType && e.owner === ME) {
-      const view = this.view();
-      const same = e.kind === 'unit'
-        ? [...this.sim.units.values()].filter((u) => u.owner === ME && u.type === e.type && u.x > view.camX && u.x < view.camX + view.w && u.y > view.camY && u.y < view.camY + view.h)
+      const view = this.view(), alone = this.campaign?.director?.play.alone;
+      const same = e.kind === 'unit' && !alone?.has(e.id)
+        ? [...this.sim.units.values()].filter((u) => u.owner === ME && u.type === e.type && !alone?.has(u.id) && u.x > view.camX && u.x < view.camX + view.w && u.y > view.camY && u.y < view.camY + view.h)
         : [e];
       this.select(same.map((u) => u.id), shift, e.id);
       return;
@@ -1216,8 +1226,8 @@ export class Game {
   /** Whoever a box takes in: units of the player, or else one building. */
   private inBox(d: { x0: number; y0: number; x1: number; y1: number }): number[] {
     const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
-    const units = [...this.sim.units.values()].filter((u) =>
-      u.owner === ME && u.x + u.r > x0 && u.x - u.r < x1 && u.y + u.r > y0 && u.y - u.r - 8 < y1);
+    const alone = this.campaign?.director?.play.alone, units = [...this.sim.units.values()].filter((u) =>
+      u.owner === ME && !alone?.has(u.id) && u.x + u.r > x0 && u.x - u.r < x1 && u.y + u.r > y0 && u.y - u.r - 8 < y1);
     if (units.length > 0) return units.map((u) => u.id);
     const b = [...this.sim.buildings.values()].find((k) =>
       k.owner === ME && (k.tx + k.w) * TILE > x0 && k.tx * TILE < x1 && (k.ty + k.h) * TILE > y0 && k.ty * TILE < y1);
@@ -1855,7 +1865,7 @@ export class Game {
     this.publish();
   }
 
-  private army(): Unit[] { return [...this.sim.units.values()].filter((u) => u.owner === ME && UNITS[u.type].role !== 'worker'); }
+  private army(): Unit[] { const alone = this.campaign?.director?.play.alone; return [...this.sim.units.values()].filter((u) => u.owner === ME && !alone?.has(u.id) && UNITS[u.type].role !== 'worker'); }
   private take(all: readonly Unit[]): void { if (all.length > 0 && !this.held) { this.audio.tap('pick'); this.select(all.map((u) => u.id)); } }
   /** Once more, and the picture goes to where most of them are. */
   selectArmy(): void {

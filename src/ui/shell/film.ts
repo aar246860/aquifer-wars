@@ -15,7 +15,7 @@ export const introSeen = (): boolean => { try { return localStorage.getItem(SEEN
 export const markIntroSeen = (): void => { try { localStorage.setItem(SEEN, '1'); } catch { /* refused */ } };
 
 /** An address with one of these leads somewhere, and the film would stand in the way. */
-const LEADS = ['mode', 'faction', 'opponent', 'map', 'difficulty', 'seed', 'tutorial', 'campaign', 'scenario', 'battle', 'debug'];
+const LEADS = ['mode', 'faction', 'opponent', 'map', 'difficulty', 'seed', 'tutorial', 'campaign', 'arc', 'scenario', 'battle', 'debug'];
 
 /** Whether the film plays by itself. `intro=1` asks for it, whatever has been seen; an address that leads elsewhere comes first. */
 export function introPlays(search: string, seen: boolean, calm: boolean): boolean {

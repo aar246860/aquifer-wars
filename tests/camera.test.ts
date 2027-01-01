@@ -91,4 +91,16 @@ describe('camera', () => {
     expect(edgePush(1015, 1000, 24)).toBe(1);
     expect(edgePush(500, 1000, 24)).toBe(0);
   });
+
+  it('glides to a place and arrives there, also where plates cover part of the screen', () => {
+    for (const plates of [[0, 0, 0, 0], [292, 44, 0, 0]] as const) {
+      const c = view(844, 390, 2);
+      c.cover(plates[0], plates[1], plates[2], plates[3]);
+      c.centerOn(1100, 700);
+      for (let i = 0; i < 300; i++) c.glideTo(900, 800, 0.05);
+      const { middle } = c, at = c.toWorld(middle.x, middle.y);
+      expect(at.x).toBeCloseTo(900, 1);
+      expect(at.y).toBeCloseTo(800, 1);
+    }
+  });
 });

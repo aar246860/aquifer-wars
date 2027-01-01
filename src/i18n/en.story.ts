@@ -33,6 +33,7 @@ export const STORY = {
   '敵方人數較少，時限較寬': 'Fewer enemies, more time',
   '敵方滿編': 'Enemy at full strength',
   '回主選單': 'Main menu',
+  '進階戰役：流域議會的暗流': 'Advanced campaign: Undertow of the Basin Council',
   '{0}　{1}': '{0}: {1}',
   '看任務目標': 'See objectives',
   '次要': 'Optional',

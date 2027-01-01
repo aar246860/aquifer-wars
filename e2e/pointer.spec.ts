@@ -69,7 +69,7 @@ test('whoever wants less motion keeps the pointers of the system', async ({ page
   expect(await page.evaluate(() => getComputedStyle(document.body).cursor)).toBe('auto');
 });
 
-test('the second file of the sans is fetched only when the story speaks', async ({ page }) => {
+test('the further files of the letters are fetched only when the two campaigns speak', async ({ page }) => {
   const fonts: string[] = [];
   page.on('request', (r) => { if (r.resourceType() === 'font') fonts.push(r.url().replace(/.*\/|\?.*/g, '')); });
   await open(page, 'debug&seed=1');
@@ -79,4 +79,7 @@ test('the second file of the sans is fetched only when the story speaks', async 
   expect(fonts).not.toContain('aquifer-sans-story.woff2');
   await open(page, 'debug&campaign=ideal');
   await expect.poll(() => fonts.includes('aquifer-sans-story.woff2')).toBe(true);
+  expect(fonts).not.toContain('aquifer-serif-arc.woff2');
+  await open(page, 'debug&arc=');
+  await expect.poll(() => fonts.includes('aquifer-serif-arc.woff2')).toBe(true);
 });
