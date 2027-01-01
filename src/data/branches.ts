@@ -89,15 +89,15 @@ const PRICE = { requires: REQUIRES, data: 125, compute: 75, seconds: 30 } as con
 export const BRANCHES: Record<BranchId, BranchDef> = {
   lagging: {
     id: 'lagging', faction: 'analyticals', excludes: 'metamaterial', name: '延遲理論', short: '延遲理論', play: '站定蓄能，一砲打重；被近身就改連射，拖慢對手。', ...PRICE,
-    rule: { name: '相位延遲', text: '重擊的四成延後 4 秒結算，並減去一部分；被我方擊中的敵軍，攻速與技能恢復變慢。' },
-    rules: [{ trait: 'PhaseLagDamageBuffer', over: 10, held: 0.4, settled: 0.88, seconds: 4, lag: 2, rate: 0.8 }],
+    rule: { name: '相位延遲', text: '重擊的四成延後 4 秒結算，並減去一部分；被我方擊中的敵軍，攻速與技能恢復變慢；殘影被擊中就消散。' },
+    rules: [{ trait: 'PhaseLagDamageBuffer', over: 10, held: 0.4, settled: 0.88, seconds: 4, lag: 2, rate: 0.86 }],
     morph: {
-      unit: 'tide', trait: 'ChargedCannon', name: '蓄能延遲砲', text: '水頭延遲機射程增為 7.5 格，可切換。蓄能：站定 3 秒才射擊，傷害 3.6 倍；連射：每 1.4 秒一發。', hp: 1,
+      unit: 'tide', trait: 'ChargedCannon', name: '蓄能延遲砲', text: '水頭延遲機射程增為 7.5 格，可切換。蓄能：站定 3 秒才射擊，傷害 3 倍；連射：每 1.4 秒一發。', hp: 1,
       weapon: { damage: 18, range: 7.5, cooldown: 3 }, with: { seconds: 3, gain: 2, breaks: 3 },
-      stance: { first: { name: '蓄能', text: '站定 3 秒後才射擊，傷害 3.6 倍；移動或近身受擊，蓄能歸零。', icon: 'deploy' }, second: { name: '連射', text: '每 1.4 秒一發，不必站定；傷害低，用來拖慢敵軍。', icon: 'fire' }, weapon: { cooldown: 1.4 } },
+      stance: { first: { name: '蓄能', text: '站定 3 秒後才射擊，傷害 3 倍；移動或近身受擊，蓄能歸零。', icon: 'deploy' }, second: { name: '連射', text: '每 1.4 秒一發，不必站定；傷害低，用來拖慢敵軍。', icon: 'fire' }, weapon: { cooldown: 1.4 } },
     },
     power: {
-      kind: 'inversion', name: '記憶核反演', short: '記憶核反演', text: '區域內我方單位近幾秒承受的傷害，部分回彈給範圍內敵軍，並免去尚未結算的傷害。',
+      kind: 'inversion', name: '記憶核反演', short: '記憶核反演', text: '區域內我方單位近幾秒承受的傷害，平分回彈給範圍內敵軍，並免去尚未結算的傷害。',
       compute: 60, cooldown: 60, radius: 5, warn: 0.6, lasts: 0.6, with: { share: 1.15, each: 60, memory: 4 },
     },
     weakness: '近身攻擊會打斷蓄能；連續的小傷害不會延後。',
@@ -106,15 +106,15 @@ export const BRANCHES: Record<BranchId, BranchDef> = {
   metamaterial: {
     id: 'metamaterial', faction: 'analyticals', excludes: 'lagging', name: '水力超材料', short: '水力超材料', play: '隱形繞到側面，集中打一個目標。', ...PRICE,
     rule: { name: '水力隱形罩', text: '邊界塔力場內與稜鏡周圍，遠處射來的直射會偏折；敵方看不到我方井群的洩降。' },
-    rules: [{ trait: 'HydraulicCloakDeflect', perTile: 0.05, most: 0.3, by: 'mirror', escort: 2.75, masks: 12 }],
+    rules: [{ trait: 'HydraulicCloakDeflect', perTile: 0.057, most: 0.34, by: 'mirror', escort: 2.75, masks: 12 }],
     morph: {
       unit: 'mirror', trait: 'PrismModes', name: '導流稜鏡', text: '鏡像井召喚師可切換。隱匿：隱形並加速，消耗能量，不能攻擊；聚焦：連續命中同一目標，傷害逐次提高。', hp: 1,
-      weapon: { damage: 15 }, with: { found: 2.5, pace: 1.2, area: 1.35, gain: 0.07, stacks: 5, drain: 6, least: 15, calm: 2 },
+      weapon: { damage: 15 }, with: { found: 2.5, pace: 1.2, area: 1.35, gain: 0.15, stacks: 5, drain: 6, least: 15, calm: 2 },
       stance: { first: { name: '通量聚焦', text: '恢復攻擊；連續命中同一目標，傷害逐次提高。', icon: 'surface' }, second: { name: '導流隱匿', text: '隱形並加速，每秒消耗 6 點能量；無法攻擊，也不再掩護友軍。交戰中不能使用。', icon: 'burrow' } },
     },
     power: {
-      kind: 'refraction', name: '空間轉換結界', short: '轉換結界', text: '8 秒內，射向結界的直射大多偏折，砲擊與技能落點被推到圈外，圈內敵軍減速。',
-      compute: 60, cooldown: 60, radius: 5, warn: 0.4, lasts: 8, with: { deflect: 0.5, pace: 0.75 },
+      kind: 'refraction', name: '空間轉換結界', short: '轉換結界', text: '8 秒內，射向結界的直射四成會偏折，砲擊與技能落點被推到圈外，圈內敵軍減速。',
+      compute: 60, cooldown: 60, radius: 5, warn: 0.4, lasts: 8, with: { deflect: 0.4, pace: 0.75 },
     },
     weakness: '濺射、技能、近戰與無網格法不受偏折；隱匿時怕範圍攻擊。',
     science: '異向性的水力傳導係數能讓水流繞過一塊區域，像沒有那塊區域一樣。',
@@ -124,7 +124,7 @@ export const BRANCHES: Record<BranchId, BranchDef> = {
     rule: { name: 'CFL 穩定鎖定', text: '建築對齊格點相鄰即鎖定，減傷並加快生產；網格覆蓋區內的單位減傷。' },
     rules: [{ trait: 'OrthogonalGridCFLBonus', gap: 1, armour: [1, 0.8, 0.7, 0.65], output: 10, most: 3, cover: 6, shelter: 0.75, by: 'karst', patch: 3 }],
     morph: {
-      unit: 'karst', trait: 'FrontalArmour', name: '網格推進裝甲', text: '湧水鑽機正面大幅減傷，並用一小塊網格掩護附近友軍；轉向慢，後方受傷加重。', hp: 1.2,
+      unit: 'karst', trait: 'FrontalArmour', name: '網格推進裝甲', text: '湧水鑽機正面大幅減傷，並用一小塊網格掩護附近友軍；轉向慢，後方受傷加重。', hp: 1.17,
       weapon: { damage: 15 }, with: { front: 0.57, rear: 1.3, half: 1.05, turn: 0.06 },
     },
     power: {
@@ -136,13 +136,13 @@ export const BRANCHES: Record<BranchId, BranchDef> = {
   },
   meshless: {
     id: 'meshless', faction: 'numerics', excludes: 'fdm', name: '無網格法', short: '無網格法', play: '保持間距散開打，不怕壞地形，受傷就重組。', ...PRICE,
-    rule: { name: '核函數支援域', text: '免疫下陷、斷層與地形減速，直射不受偏折；單位保持間距時，互相分攤傷害並增加火力。造價 +5%。' },
+    rule: { name: '核函數支援域', text: '免疫下陷、斷層與地形減速；直射不受偏折，也不會被力場牆反射，拆牆更快。單位保持間距時，互相分攤傷害並增加火力。造價 +8%。' },
     rules: [
       { trait: 'IgnoreSubsidencePenalty', price: 1.08 },
-      { trait: 'KernelSupportShare', near: 1.05, far: 4.5, most: 4, fire: 0.042, shared: 0.18, passed: 0.8, spacing: 1.45, walls: 3.5, anchor: 2 },
+      { trait: 'KernelSupportShare', near: 1.05, far: 4.5, most: 4, fire: 0.037, shared: 0.18, passed: 0.8, spacing: 1.45, walls: 7, anchor: 2 },
     ],
     morph: {
-      unit: 'upwind', trait: 'MeshlessSkirmisher', name: '無網格散兵', text: '迎風差分步兵移速 +20%、射程 4.5 格，受到的範圍傷害減三成；隱式穩定時成為支撐節點，給友軍的火力支援加倍。', hp: 1,
+      unit: 'upwind', trait: 'MeshlessSkirmisher', name: '無網格散兵', text: '迎風差分步兵移速 +20%、射程 4.1 格，受到的範圍傷害減一成；隱式穩定時成為支撐節點，給友軍的火力支援加倍。', hp: 0.99,
       weapon: { range: 4.1 }, with: { pace: 1.2, area: 0.9 },
       stance: { first: { name: '機動', text: '恢復移速。', icon: 'surface' }, second: { name: '支撐節點', text: '移速 -50%，受到傷害 -35%；給附近友軍的火力支援加倍。', icon: 'implicit' } },
     },
@@ -150,23 +150,23 @@ export const BRANCHES: Record<BranchId, BranchDef> = {
       kind: 'reassembly', name: '粒子重構波', short: '粒子重構', text: '範圍內重傷的我方單位拆散 1 秒後在後方重組，恢復結構，敵軍失去目標。',
       compute: 60, cooldown: 60, radius: 5.5, warn: 0.2, lasts: 1, with: { below: 0.45, heal: 0.35, back: 3 },
     },
-    weakness: '擠在一起就沒有支援；正面交戰不如有限差分。',
+    weakness: '擠在一起就沒有支援；造價較高，也怕集火。',
     science: '徑向基底函數只看節點之間的距離，不需要網格。',
   },
   attention: {
     id: 'attention', faction: 'agents', excludes: 'pinn', name: '注意力機制', short: '注意力', play: '先看見、先集火；別踏上剛探到的地面。', ...PRICE,
     rule: { name: '權重集中', text: '視野內敵軍越多，傷害與攻速越高；在剛探到的地面或水頭過低處，三成射擊失準。幻覺也累積得較快。' },
-    rules: [{ trait: 'AttentionFocusStack', reach: 8.75, most: 8, fire: 0.009, tempo: 0.025, dry: 30, wells: 5, miss: 0.3, jam: 0.45, phantoms: 2, drift: 1.15 }],
+    rules: [{ trait: 'AttentionFocusStack', reach: 8.75, most: 8, fire: 0.012, tempo: 0.033, dry: 30, wells: 5, miss: 0.3, jam: 0.45, phantoms: 2, drift: 1.15 }],
     morph: {
       unit: 'graph', trait: 'MultiHeadSniper', name: '多頭狙擊機', text: '圖神經節點射程增為 8.5 格，射擊較慢，結構較弱；可切換一次打三個目標，或全部火力打一個。', hp: 0.85,
       weapon: { damage: 24, range: 8.5, cooldown: 2.6, chain: { reach: 5, shares: [1, 0.6, 0.6] } }, with: {},
       stance: { first: { name: '多頭鎖定', text: '一次打最多三個目標，相距 5 格以內。', icon: 'fire' }, second: { name: '單頭聚焦', text: '全部火力打一個目標，適合重型單位與建築。', icon: 'deploy' }, weapon: { damage: 41, chain: { reach: 0, shares: [1] } } },
     },
     power: {
-      kind: 'focus', name: '全域權重聚焦', short: '權重聚焦', text: '6 秒內，全軍對一個目標的傷害 +35%，附近部隊立刻集火。',
+      kind: 'focus', name: '全域權重聚焦', short: '權重聚焦', text: '6 秒內，全軍對一個目標的傷害 +50%，附近部隊立刻集火。',
       compute: 60, cooldown: 60, radius: 2.5, warn: 0.3, lasts: 6, with: { unit: 1.5, building: 1.5, call: 12 },
     },
-    weakness: '抽乾的井群附近與剛探到的地面會失準；對手的觀測節點周圍沒有加成。',
+    weakness: '抽乾的井群附近與剛探到的地面會失準；對手的觀測節點與成群的殘影也會誤導它。',
     science: '注意力權重只在訓練資料涵蓋的範圍內可靠。',
   },
   pinn: {
@@ -187,15 +187,15 @@ export const BRANCHES: Record<BranchId, BranchDef> = {
   },
   kriging: {
     id: 'kriging', faction: 'stochastics', excludes: 'ensemble', name: '地質統計', short: '地質統計', play: '到處布下節點，在節點圈內開戰。', ...PRICE,
-    rule: { name: '低變異數區', text: '變異圖節點可設在已探勘的任何地方；周圍 8 格內揭露隱匿單位，我軍加速，並對敵軍破甲。' },
-    rules: [{ trait: 'KrigingVarianceReveal', radius: 6.5, own: 4.5, sight: 10, pierce: 1.92, pace: 1.28 }],
+    rule: { name: '低變異數區', text: '變異圖節點可設在已探勘的任何地方；節點近 6 格內與潛地的潛伏者近 5 格內，揭露隱匿單位，我軍加速，並對敵軍破甲。' },
+    rules: [{ trait: 'KrigingVarianceReveal', radius: 5.75, own: 4.75, sight: 10, pierce: 2.3, pace: 1.28 }],
     morph: {
       unit: 'lurker', trait: 'ConditionalAmbush', name: '條件模擬伏擊者', text: '克利金潛伏者潛地與鑽出快一倍；對低變異數區內的目標必出重擊，停火 3 秒後的第一擊最重。', hp: 1,
       with: { heavy: 1.9, first: 2.5, rest: 3, top: 60 },
     },
     power: {
       kind: 'blockade', name: '克利金反演封鎖', short: '反演封鎖', text: '鎖住滲透路徑：區內敵軍減速、無法採集與生產，隱匿失效。附近的節點越多，持續越久。',
-      compute: 60, cooldown: 60, radius: 5.5, warn: 0.5, lasts: 4.8, with: { pace: 0.5, perNode: 1.2, most: 4, reach: 16 },
+      compute: 60, cooldown: 60, radius: 5.5, warn: 0.5, lasts: 4.8, with: { pace: 0.62, perNode: 1.2, most: 4, reach: 16 },
     },
     weakness: '節點被拆，加成就消失；離開節點作戰沒有優勢。',
     science: '克利金以觀測點推估整個場，離觀測點越近，變異數越小。',
