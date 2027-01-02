@@ -166,6 +166,8 @@ export const EN = {
   '金屬材質：': 'Metal finish: ',
   '精細': 'Detailed',
   '原版': 'Original',
+  '精簡': 'Simple',
+  '自動精簡': 'Simple (automatic)',
   '雙指': 'Two fingers',
   '點一下': 'Tap',
   '點一下繼續': 'Tap to go on',

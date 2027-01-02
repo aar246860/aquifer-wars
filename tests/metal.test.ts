@@ -11,20 +11,22 @@ const SETS = ['common', 'analyticals', 'numerics', 'agents', 'stochastics', 'kit
 const size = (file: string): [number, number] => { const b = readFileSync(file), at = b.indexOf('ispe', 0, 'latin1'); return [b.readUInt32BE(at + 8), b.readUInt32BE(at + 12)]; };
 
 describe('finish of metal and stone', () => {
-  beforeEach(() => { Object.assign(quality, { light: false, metal: true, tired: false, fixed: null }); });
+  beforeEach(() => { Object.assign(quality, { light: false, metal: true, tired: 0, fixed: null }); });
 
   it('steps down with the device and with its pace, and is gone when the player wants it gone', () => {
     expect(metalLevel()).toBe(2);
-    quality.tired = true; expect(metalLevel()).toBe(1);
+    quality.tired = 1; expect(metalLevel()).toBe(1);
+    quality.tired = 2; expect(metalLevel()).toBe(0);
+    quality.tired = 1;
     quality.light = true; expect(metalLevel()).toBe(0);
-    quality.tired = false; expect(metalLevel()).toBe(1);
+    quality.tired = 0; expect(metalLevel()).toBe(1);
     quality.metal = false; expect(metalLevel()).toBe(0);
   });
 
   it('keeps the choice, and gives a tired device another chance with it', () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } });
-    quality.tired = true;
+    quality.tired = 1;
     toggleMetal(); expect([metalLevel(), kept.get('aquifer_wars_metal_v1')]).toEqual([0, 'plain']);
     toggleMetal(); expect([metalLevel(), kept.get('aquifer_wars_metal_v1')]).toEqual([2, 'worn']);
     vi.unstubAllGlobals();

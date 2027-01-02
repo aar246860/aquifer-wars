@@ -32,12 +32,12 @@ export interface Pack {
   /** Number of a sprite by its name, as `field/tower/0`, and its place in `cuts`. */
   names: Map<string, number>;
   cuts: Float32Array;
-  parts: { first: number; height: number; images: Record<Channel, ImageBitmap>; mask: ImageBitmap | null }[];
+  parts: { set: string; first: number; height: number; images: Record<Channel, ImageBitmap>; mask: ImageBitmap | null }[];
   /** The figures, in the order they were asked for. */
   suits: Suit[];
 }
 
-async function picture(set: string, channel: Channel | 'mask'): Promise<ImageBitmap> {
+export async function picture(set: string, channel: Channel | 'mask'): Promise<ImageBitmap> {
   const from = Object.entries(FOUND).find(([path]) => path.includes(`/${set}_${channel}.`))?.[1], answer = from ? await fetch(from) : null;
   if (!answer?.ok) throw new Error(`${set}_${channel}`);
   return createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -59,7 +59,7 @@ export async function loadPack(sets: readonly string[], heroes: readonly string[
       names.set(`${set}/${key}`, rows.length / CUT);
       rows.push(left, top, w / t.scale, h / t.scale, x / PAGE.w, v / PAGE.h, (x + w) / PAGE.w, (v + h) / PAGE.h, pages + page);
     }
-    parts.push({ first: pages, height: t.height, images, mask }); pages += Math.ceil(t.height / PAGE.h);
+    parts.push({ set, first: pages, height: t.height, images, mask }); pages += Math.ceil(t.height / PAGE.h);
   }
   return { pages, names, cuts: new Float32Array(rows), parts, suits: await suits };
 }

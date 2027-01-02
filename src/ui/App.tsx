@@ -20,13 +20,14 @@ import { CampaignPaused, CampaignScreens } from '../campaign/ui/Campaign';
 import { FieldPanel } from '../campaign/ui/FieldPanel';
 import { SiteButtons, Sounds, Squads, Sure, TempoFrame, TouchCard, TouchMap, TouchRail, TouchSelection, TouchTop, TurnPlease } from './touch/TouchHud';
 import { t } from '../i18n';
+import type { Worn } from '../render/quality';
 
 /** How much the device has to draw. Only where there is something to spare. */
 const Quality = ({ game, light }: { game: Game; light: boolean }): ReactElement => <button className="secondary" data-testid="quality" aria-pressed={!light} onClick={() => game.toggleQuality()}>{t('畫質：')}{light ? t('標準') : t('高')}</button>;
 /** The finish of buildings and armor. Only where the lit picture is. */
-const Metal = ({ game, metal }: { game: Game; metal: boolean | null }): ReactElement | null => metal === null ? null : <button className="secondary" data-testid="metal" aria-pressed={metal} onClick={() => game.toggleMetal()}>{t('金屬材質：')}{metal ? t('精細') : t('原版')}</button>;
+const Metal = ({ game, metal }: { game: Game; metal: Worn | null }): ReactElement | null => metal === null ? null : <button className="secondary" data-testid="metal" aria-pressed={metal !== 'plain'} onClick={() => game.toggleMetal()}>{t('金屬材質：')}{metal === 'plain' ? t('原版') : metal === 'whole' ? t('精細') : metal === 'light' ? t('精簡') : t('自動精簡')}</button>;
 
-function Paused({ game, lesson, scrollKeys, guide, touch, light, metal, sounds }: { game: Game; lesson: boolean; scrollKeys: boolean; guide: boolean; touch: boolean; light: boolean; metal: boolean | null; sounds: ReactNode }): ReactElement {
+function Paused({ game, lesson, scrollKeys, guide, touch, light, metal, sounds }: { game: Game; lesson: boolean; scrollKeys: boolean; guide: boolean; touch: boolean; light: boolean; metal: Worn | null; sounds: ReactNode }): ReactElement {
   if (lesson) {
     return (
       <div className="overlay">

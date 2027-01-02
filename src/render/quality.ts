@@ -5,17 +5,20 @@ export const quality = {
   light: false,
   /** What the player wants: worn metal, or the picture as it was before. */
   metal: kept(),
-  /** The machine could not keep up with the whole of it. Holds until the page closes or the player chooses again. */
-  tired: false,
+  /** Steps that the machine had to take down in this match. */
+  tired: 0,
   /** Fixed by the address, for comparisons. */
   fixed: null as Metal | null,
 };
 /** Finish of metal and stone: 0 as before, 1 worked out from what is there, 2 with a picture of its own. */
 export type Metal = 0 | 1 | 2;
-export const metalLevel = (): Metal => quality.fixed ?? (!quality.metal ? 0 : (2 - (quality.light ? 1 : 0) - (quality.tired ? 1 : 0)) as Metal);
+export const metalLevel = (): Metal => quality.fixed ?? (!quality.metal ? 0 : Math.max(0, 2 - (quality.light ? 1 : 0) - quality.tired) as Metal);
+/** What the player is told about it: whole, made simpler for a light device, taken down by the machine itself, or not wanted. */
+export type Worn = 'whole' | 'light' | 'eased' | 'plain';
+export const worn = (): Worn => !quality.metal ? 'plain' : quality.tired > 0 ? 'eased' : quality.light ? 'light' : 'whole';
 /** The other finish from the next picture on; the choice is kept. */
 export function toggleMetal(): void {
-  quality.metal = !quality.metal; quality.tired = false;
+  quality.metal = !quality.metal; quality.tired = 0;
   try { localStorage.setItem(KEY, quality.metal ? 'worn' : 'plain'); } catch { /* refused */ }
 }
 /** `&metal=` in the address: for comparisons side by side. */

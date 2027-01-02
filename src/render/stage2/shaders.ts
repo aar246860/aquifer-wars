@@ -257,7 +257,8 @@ void main() {
   float body = c / max(max(c, edge), .001); vec4 b = texture(B, u), s = texture(S, u); vec3 e = texture(E, u).rgb; e *= e * (e * .305 + .682) + .0125;
   vec2 n = (b.xy * 255. - 128.) / 127.; vec3 side = ghost * vec3(.9, .5, 1.) * haze + (k.y < 0. ? line * rim : k.y > 1.5 ? vec3(.95, .075, .045) * rim * (k.y - 1.2) : vec3(0.));
   oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * 1.06, 1.), body), all); oN = vec4(vec3(n, sqrt(max(0., 1. - dot(n, n)))) * .5 + .5, all); oE = vec4((e * f.y + vec3(1., .97, .9) * f.x * .9) * body + side * (1. - body), all); oM = vec4(b.b * body, s.b, (s.g * 127.5 + f.z) / 85., all);
-  if (metalOn > .5 && all > .995 && body > .9) dress(metalOn > 1.5 ? texture(R, u).rgb : guessed(b.b, oA.rgb), oA.rgb, oM.r, oN.b);
+  // Read for every px where it is read at all: how small a copy is wanted follows from the neighbors.
+  if (metalOn > .5) { vec3 worn = metalOn > 1.5 ? texture(R, u).rgb : guessed(b.b, oA.rgb); if (all > .995 && body > .9) dress(worn, oA.rgb, oM.r, oN.b); }
 }`;
 
 /** Whoever is in the air, once more above water and smoke: the sun, the sky, their own lamps and a bright line around them. */
@@ -282,7 +283,7 @@ void main() {
   if (metalOn > .5) { vec3 raw = texture(N, t).xyz; own = solid > .9 && raw.z < .497; if (own) { n.xy = raw.xy * 2. - 1.; n = normalize(vec3(n.xy, sqrt(max(.002, 1. - dot(n.xy, n.xy))))); f_ = finishOf(c, m, raw.z); } }
   if (own) {
     // Clouds go by in the metal, slowly, in broad slanting strokes; on smaller devices the sky is empty.
-    float cloud = metalOn > 1.5 ? smoothstep(.38, .62, texture(Q, vec2(dot(at, vec2(.0062, .0040)), dot(at, vec2(-.0009, .0014))) + n.xy * .21 + vec2(time * .0022, time * .0009)).r) : .5;
+    float cloud = metalOn > 1.5 ? smoothstep(.28, .72, textureLod(Q, vec2(dot(at, vec2(.0062, .0040)), dot(at, vec2(-.0009, .0014))) + n.xy * .07 + vec2(time * .0022, time * .0009), 1.).r) : .5;
     s = f_.body * mix(.58, 1.12, n.z) * mix(vec3(.13, .12, .13), mix(vec3(.25, .31, .41), skyC.rgb, .35), n.z * .5 + .5) + mirrored(f_, n, EYE, skyC.rgb, cloud) + sunlit(f_, n, SUN, mix(vec3(1.72, 1.46, 1.12), sunC.rgb * .74, .45), EYE) * q.g;
   } else if (solid > .004) {
     vec3 r = reflect(-EYE, n), sky = mix(vec3(.10, .085, .07), vec3(.32, .42, .55), smoothstep(-.35, .85, r.z));
@@ -293,7 +294,7 @@ void main() {
     float level = smoothstep(.93, .992, n.z) * mix(1., .55, smoothstep(9., 24., z)), direct = max(dot(n, low.xyz), 0.) * q.g;
     vec3 g = c * (skyC.rgb * (.62 + .42 * n.z) + bounceC.rgb * max(n.y, 0.) * smoothstep(44., 0., z)) + c * mix(sunC.rgb, mix(vec3(dot(sunC.rgb, vec3(.3, .59, .11))), sunC.rgb, .55) * .60, level) * direct;
     // A soaked bank holds the sky in broken patches, never as one sheet.
-    if (metalOn > 1.5 && m > .02 && wave.w <= 0.) { float patch_ = smoothstep(.44, .62, texture(Q, at * vec2(.0062, .0130)).b); g += m * (1. - wet) * (.25 + .75 * patch_) * skyC.rgb * .17; }
+    if (metalOn > 1.5 && m > .02 && wave.w <= 0.) { float patch_ = smoothstep(.30, .72, textureLod(Q, at * vec2(.0022, .0050), 1.).b); g += m * (1. - wet) * (.4 + .6 * patch_) * skyC.rgb * .13; }
     s = mix(mix(g, c * (.66 + .34 * q.g), wet), s, solid);
   }
   float bands = 0.; if (wet > .01) bands = smoothstep(.42, .66, texture(Q, (at - vec2(0., time * 9.)) * vec2(.0031, .0290) - vec2(time * .0038, .37)).g);

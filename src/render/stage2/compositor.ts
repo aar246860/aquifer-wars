@@ -54,6 +54,8 @@ const WIDEST = 2560;
 const NONE: readonly number[] = [], HOLES = ['pits', 'cracks', 'lens', 'dry'] as const;
 
 /** Draws ground, sprites and light with WebGL2, in this order: marks, shadows, ground, sprites, light, sparks, bloom, display. */
+/** ms that the fifth pictures stay on the card of a light device after their last use. */
+const SPARE_AFTER = 10_000;
 export class Compositor {
   readonly canvas = document.createElement('canvas');
   private readonly gl: GL;
@@ -62,6 +64,8 @@ export class Compositor {
   /** Roughness and wear of everything in the atlas. Only while the full finish is wanted; without it the finish is guessed. */
   private mask: WebGLTexture | null = null;
   private asked = false;
+  /** Time at which the fifth pictures were last of use, ms. */
+  private used = 0;
   private gone = false;
   private readonly sets: readonly Pick<Part, 'set' | 'first' | 'height'>[];
   private readonly pages: number;
@@ -164,6 +168,8 @@ export class Compositor {
       for (const { images } of atlas.parts) images[c].close();
       this.atlas.push(t);
     }
+    // What went wrong before is the business of the whole stage, and what goes wrong with the fifth pictures only costs them.
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('atlas');
     if (atlas.parts.every((p) => p.mask)) { this.asked = true; await this.wear(atlas.parts.map((p) => p.mask!), rest); } else for (const { mask } of atlas.parts) mask?.close();
     // The painting is work for the card and not for the processor: one band at a time, so that the page goes on.
     this.painting = await paint(gl, land, this.plain, step);
@@ -185,6 +191,8 @@ export class Compositor {
   private async wear(masks: readonly ImageBitmap[], rest: () => Promise<void>): Promise<void> {
     const { gl, pages } = this, kind = gl.TEXTURE_2D_ARRAY, w = PAGE.w / 2, h = PAGE.h / 2, t = this.texture(true, kind);
     gl.texStorage3D(kind, 3, gl.RGB565, w, h, pages);
+    // A card without room for it refuses here. The match goes on with the guessed finish.
+    if (gl.getError() !== gl.NO_ERROR) { gl.deleteTexture(t); for (const m of masks) m.close(); return; }
     for (const [i, { first, height }] of this.sets.entries()) {
       for (let y = 0; y < height; y += PAGE.h) {
         // Pictures may have been drawn since the last page.
@@ -192,20 +200,23 @@ export class Compositor {
         gl.texSubImage3D(kind, 0, 0, 0, first + y / PAGE.h, w, Math.floor(Math.min(PAGE.h, height - y) / 2), 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, masks[i]);
         gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
         await rest();
-        if (this.gone) return;
+        if (this.gone) { for (const m of masks) m.close(); return; }
       }
       masks[i].close();
     }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(kind, t); gl.generateMipmap(kind);
-    this.mask = t; this.bytes += this.maskBytes;
+    if (gl.getError() !== gl.NO_ERROR) { gl.deleteTexture(t); return; }
+    this.mask = t; this.used = performance.now(); this.bytes += this.maskBytes;
   }
   private get maskBytes(): number { return Math.round(this.pages * PAGE.w * PAGE.h / 4 * 2 * (4 / 3)); }
 
   /** The finish that the next picture gets: the one that is wanted, as far as its pictures are there. They come when they are needed for the first time, and go when the device has to spare. */
   get level(): Metal { const want = metalLevel(); return want === 2 && !this.mask ? 1 : want; }
   private tend(): void {
-    const want = metalLevel();
-    if (want === 1 && this.mask) { this.gl.deleteTexture(this.mask); this.mask = null; this.asked = false; this.bytes -= this.maskBytes; }
+    const want = metalLevel(), now = performance.now();
+    if (want === 2) this.used = now;
+    // A window that is low for a moment does not count: only a tired machine gives them back at once.
+    if (want < 2 && this.mask && (quality.tired > 0 || (quality.light && now - this.used > SPARE_AFTER))) { this.gl.deleteTexture(this.mask); this.mask = null; this.asked = false; this.bytes -= this.maskBytes; }
     if (want !== 2 || this.asked) return;
     this.asked = true;
     void Promise.all(this.sets.map(({ set }) => maskOf(set))).then((masks) => {

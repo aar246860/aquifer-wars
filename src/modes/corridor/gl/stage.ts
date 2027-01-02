@@ -5,7 +5,7 @@ import { DECAL_FS, DECAL_VS, DOWN_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, P
 import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../../engine/constants';
 import { quality, type Metal } from '../../../render/quality';
 import { Figures } from './figures';
-import { CUT, type Pack } from './pack';
+import { CUT, picture, type Pack } from './pack';
 import { CORNER, KNOTS, RIBBONS } from './ribbons';
 import { BAND_FS, BAND_VS, DUSK_FS, LEANING_VS, MARK_FS, MARK_VS, STRUCK_FS, TAG_FS, TAG_VS, TINTED_FS, SPARED_FS } from './shaders';
 
@@ -41,6 +41,7 @@ export class Stage {
   private readonly atlas: WebGLTexture[] = [];
   /** Roughness and wear of the field, or null: then the finish is guessed. */
   private mask: WebGLTexture | null = null;
+  private asked = false; private sets: { set: string; first: number; height: number }[] = []; private pages = 0;
   /** Most that the sharpness of the match allows for metal and stone. */
   finest: Metal = 2;
   get level(): Metal { const want = quality.fixed ?? (quality.metal ? this.finest : 0); return want === 2 && !this.mask ? 1 : want; }
@@ -140,15 +141,28 @@ export class Stage {
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
       this.atlas.push(t); tell((c + 1) / 4);
     }
-    if (pack.parts.every((p) => p.mask)) {
-      const t = this.texture(true, gl.TEXTURE_2D_ARRAY); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 3, gl.RGB565, PAGE.w / 2, PAGE.h / 2, pack.pages);
-      for (const { first, height, mask } of pack.parts) {
-        for (let y = 0; y < height; y += PAGE.h) { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y / 2); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, first + y / PAGE.h, PAGE.w / 2, Math.floor(Math.min(PAGE.h, height - y) / 2), 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, mask!); }
-        mask!.close();
-      }
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); this.mask = t;
-    }
+    this.sets = pack.parts.map(({ set, first, height }) => ({ set, first, height })); this.pages = pack.pages; this.asked = false;
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('atlas');
+    if (pack.parts.every((p) => p.mask)) { this.asked = true; this.wear(pack.parts.map((p) => p.mask!)); }
     this.cuts = new Float32Array(pack.cuts); await step(); this.figures.dress(pack.suits, who);
+  }
+
+  /** Brings the pictures of roughness and wear onto the card. Without room for them the finish is guessed. */
+  private wear(masks: readonly ImageBitmap[]): void {
+    const { gl } = this, kind = gl.TEXTURE_2D_ARRAY, t = this.texture(true, kind); gl.texStorage3D(kind, 3, gl.RGB565, PAGE.w / 2, PAGE.h / 2, this.pages);
+    for (const [i, { first, height }] of this.sets.entries()) {
+      for (let y = 0; y < height; y += PAGE.h) { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y / 2); gl.texSubImage3D(kind, 0, 0, 0, first + y / PAGE.h, PAGE.w / 2, Math.floor(Math.min(PAGE.h, height - y) / 2), 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, masks[i]); }
+      masks[i].close();
+    }
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.generateMipmap(kind); if (gl.getError() !== gl.NO_ERROR) gl.deleteTexture(t); else this.mask = t;
+  }
+  /** They come when they are wanted for the first time, and go when the match gets less sharp. */
+  tend(): void {
+    const want = quality.fixed ?? (quality.metal ? this.finest : 0);
+    if (this.finest < 2 && quality.fixed === null && this.mask) { this.gl.deleteTexture(this.mask); this.mask = null; this.asked = false; }
+    if (want !== 2 || this.asked || this.sets.length === 0) return; // The rehearsal before the first match has nothing to dress.
+    this.asked = true;
+    void Promise.all(this.sets.map(({ set }) => picture(set, 'mask'))).then((masks) => { if ((quality.fixed ?? this.finest) === 2 && !this.mask) this.wear(masks); else for (const m of masks) m.close(); }).catch(() => undefined);
   }
 
   /** What never changes is told to the programs once. */
@@ -254,7 +268,7 @@ export class Stage {
 
   render(time: number): void {
     const { gl, view, wave, width: w, height: h, shadow, g, lit, bloom } = this; let at: Program['at'];
-    this.draws = 0; const metal = this.level;
+    this.tend(); this.draws = 0; const metal = this.level;
     if (this.decals.n > 0) { this.load(this.decals); this.on('decal', this.marksOn.fb, WORLD_W, WORLD_H); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); this.many(this.decals); gl.disable(gl.BLEND); this.decals.n = 0; }
     this.sort(); this.load(this.sprites, this.sorted); this.load(this.marks); this.load(this.puffs); this.load(this.tags);
 
