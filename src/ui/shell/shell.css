@@ -140,7 +140,7 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 /* Short words beside long ones: each choice gets what its own word needs. */
 .choice:is(.format, .ceasefire, .turbo) .picks { grid-auto-columns: auto; }
 .choice:is(.format, .ceasefire, .turbo, .map, .physics, .rules, .difficulty) .pick { text-align: center; padding-inline: var(--sp-8); }
-.pick { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-4); min-height: 44px; padding: var(--sp-4) var(--sp-12); }
+.pick { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-4); min-width: 44px; min-height: 44px; padding: var(--sp-4) var(--sp-12); }
 .pick b { font-size: 14px; white-space: nowrap; }
 .pick span { font-size: 12px; line-height: 1.3; color: #C9D3D7; white-space: nowrap; }
 .pick.still { --rim: var(--gilt); --fill: linear-gradient(180deg, #17130A, #33270F); cursor: default; }
@@ -160,7 +160,7 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .digest b { font-size: 14px; color: #F3E6C4; }
 @media (max-width: 1199px) { .tactics { grid-template-columns: minmax(0, 1fr) auto; } .dossier { display: none; } .pick span { display: none; } .tactics-rows { gap: var(--sp-8) var(--sp-12); } .choice { column-gap: var(--sp-8); } .picks { gap: var(--sp-4); } }
 @media (max-width: 1100px) { .tactics { gap: var(--sp-16); padding: var(--sp-12) var(--sp-16); } .go { padding: var(--sp-12) var(--sp-16); } .pick { padding: var(--sp-4) var(--sp-8); } .pick b { font-size: 13px; } }
-@container stage (max-height: 380px) { .telemetry-mesh, .telemetry q { display: none; } .telemetry { --rise: 12px; padding: var(--sp-16) var(--sp-32) var(--sp-4); } .telemetry-who { flex-wrap: nowrap; } .telemetry-who b { flex: none; } .telemetry strong { font-size: 32px; } .ring-name { bottom: 14px; } .ring-name b, .stage-box .telemetry-who b { font-size: 16px; } .ring-name i { font-size: 13px; } }
+@container stage (max-height: 440px) { .telemetry-mesh, .telemetry q { display: none; } .telemetry { --rise: 12px; padding: var(--sp-16) var(--sp-32) var(--sp-4); } .telemetry-who { flex-wrap: nowrap; } .telemetry-who b { flex: none; } .telemetry strong { font-size: 32px; } .ring-name { bottom: 14px; } .ring-name b, .stage-box .telemetry-who b { font-size: 16px; } .ring-name i { font-size: 13px; } }
 @container stage (max-width: 1160px) { .telemetry-mesh { display: none; } }
 @media (max-height: 620px) { .versus-head h1 { font-size: 22px; } .versus { grid-template-rows: 44px minmax(0, 1fr) auto; } }
 @media (max-width: 900px) { .ring-name b { font-size: 15px; white-space: nowrap; } }
@@ -285,3 +285,7 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .telemetry { --rise: 20px; }
   .telemetry strong { font-size: 72px; }
 }
+/* Five choices side by side need the width of the description, sooner in English than in Chinese. */
+@media (min-width: 1200px) and (max-width: 1279px) { .tactics-rows { column-gap: var(--sp-8); } .choice { column-gap: var(--sp-8); } .picks { gap: var(--sp-4); } }
+@media (min-width: 1200px) and (max-width: 1365px) and (min-height: 621px) { .tactics { grid-template-columns: minmax(0, 1fr) auto; } .dossier { display: none; } }
+@media (min-width: 1200px) and (max-width: 1439px) and (min-height: 621px) { .tactics:lang(en) { grid-template-columns: minmax(0, 1fr) auto; } .dossier:lang(en) { display: none; } }

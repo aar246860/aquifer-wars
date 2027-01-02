@@ -25,7 +25,7 @@ const begin = async (page: Page, query: string): Promise<void> => {
 };
 const later = (page: Page, seconds: number): Promise<void> => page.evaluate((s) => window.__AW__.fastForward(s * 24), seconds);
 
-for (const [w, h] of [[1440, 900], [1180, 820], [844, 390]]) for (const lang of ['zh', 'en']) test(`the setup fits ${w}x${h} in ${lang}, with every preset`, async ({ page }) => {
+for (const [w, h] of [[1440, 900], [1180, 820], [844, 390], [1280, 720], [1366, 768]]) for (const lang of ['zh', 'en']) test(`the setup fits ${w}x${h} in ${lang}, with every preset`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h });
   await page.goto(`/?debug&seed=1&lang=${lang}`);
   await page.waitForFunction(() => !!window.__AW__);
@@ -66,7 +66,7 @@ test('a ceasefire counts down, refuses to attack, and ends', async ({ page }) =>
 test('four players: everybody in the bar, one falls, and the allied side wins', async ({ page }) => {
   await begin(page, 'format=teams&ally=agents&turbo=1');
   const bar = page.getByTestId('crowd');
-  await expect(bar.locator('li')).toHaveCount(4);
+  await expect(bar.locator('li[data-slot]')).toHaveCount(4);
   await expect(bar.locator('li').nth(1)).toHaveAttribute('data-side', 'ally');
   await page.evaluate(() => window.__AW__.sim.issue({ c: 'resign', player: 1 }));
   await expect(page.getByTestId('crowd-1')).toHaveAttribute('data-out', 'true');

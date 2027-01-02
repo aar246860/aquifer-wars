@@ -161,6 +161,8 @@ test('on a low window the stage gives way, and the choices and the start stay in
   await toVersus(page);
   const start = await page.getByTestId('start').boundingBox();
   expect(start!.y + start!.height).toBeLessThanOrEqual(520);
+  // The ground is set with the rest of the rules, which open over the stage here.
+  await page.getByTestId('tune').click();
   await page.getByTestId('map-fault').scrollIntoViewIfNeeded();
   await page.getByTestId('map-fault').click();
   await page.getByTestId('start').click();

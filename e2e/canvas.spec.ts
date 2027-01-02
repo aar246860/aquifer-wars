@@ -62,7 +62,7 @@ test('the basin for four is never empty after a change of size, with its barrier
   await page.getByTestId('start').click();
   await page.waitForFunction(() => { const s = window.__AW__.getSnapshot(); return s.phase === 'playing' && !s.loading; }, undefined, { timeout: 60_000 });
   // While the card learns the lit picture, the page stands still and would sleep through every change of size.
-  if (GPU) { await page.waitForFunction(() => !!window.__AW__.renderer.stage, undefined, { timeout: 60_000 }); await page.waitForTimeout(9000); }
+  if (GPU) { await page.waitForFunction(() => !!(window.__AW__ as unknown as { renderer: { stage: unknown } }).renderer.stage, undefined, { timeout: 60_000 }); await page.waitForTimeout(9000); }
   await page.evaluate(() => { const g = window.__AW__; g.fastForward(24 * 24); g.centerOn(40 * 32, 30 * 32); });
   const seen = await resize(page, WINDOWS);
   expect(seen.writes).toBeGreaterThan(5);
