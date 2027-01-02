@@ -121,19 +121,29 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .pick.agents b { color: #6CF07C; }
 .dossier.stochastics { --tone: #C29BFF; }
 .pick.stochastics b { color: #C29BFF; }
-.tactics-rows { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr); gap: var(--sp-12) var(--sp-16); min-width: 0; }
-.tactics-rows :is(.maps, .physics) { grid-column: 1 / -1; }
-.physics .pick { flex-flow: row wrap; justify-content: flex-start; align-content: center; align-items: baseline; gap: 0 var(--sp-12); }
-.physics .pick span { min-width: 0; }
-/* Low windows: two rows instead of three, or nothing is left of the stage. */
-@media (max-height: 480px) and (orientation: landscape) { .tactics-rows { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } .tactics-rows :is(.maps, .physics) { grid-column: auto; } .tactics-rows .physics { order: 1; } .physics .pick { height: 100%; } .physics .pick span { display: none; } }
-.picks { display: grid; gap: var(--sp-8); }
-.picks.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.picks.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.picks.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.pick { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-4); min-height: 36px; padding: var(--sp-4) var(--sp-12); }
+.dossier .brief { margin-top: var(--sp-8); font-size: 13px; line-height: 1.5; color: #A9B6BB; }
+.tactics-rows { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-8) var(--sp-16); min-width: 0; }
+.tuning { display: contents; }
+.tune { display: none; }
+/* The name of each choice stands beside it, so that five rows leave the stage its height. */
+.choice { grid-column: span 12; display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; column-gap: var(--sp-12); min-width: 0; border: 0; }
+.choice > :is(legend, .legend) { float: left; min-width: 72px; padding: 0; font-size: 13px; }
+.choice > .legend { font-weight: 700; color: #B9C9CF; }
+.choice.opponents { grid-column: span 8; }
+.choice.difficulty { grid-column: span 4; }
+.choice.format { grid-column: span 5; }
+.choice.ceasefire { grid-column: span 4; }
+.choice.turbo { grid-column: span 3; }
+.choice:is(.physics, .rules) { grid-column: span 6; }
+.choice:is(.difficulty, .ceasefire, .turbo, .rules) > legend { min-width: 0; }
+.picks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-8); }
+/* Short words beside long ones: each choice gets what its own word needs. */
+.choice:is(.format, .ceasefire, .turbo) .picks { grid-auto-columns: auto; }
+.choice:is(.format, .ceasefire, .turbo, .map, .physics, .rules, .difficulty) .pick { text-align: center; padding-inline: var(--sp-8); }
+.pick { display: flex; flex-direction: column; justify-content: center; gap: var(--sp-4); min-height: 44px; padding: var(--sp-4) var(--sp-12); }
 .pick b { font-size: 14px; white-space: nowrap; }
-.pick span { font-size: 13px; line-height: 1.35; color: #C9D3D7; }
+.pick span { font-size: 12px; line-height: 1.3; color: #C9D3D7; white-space: nowrap; }
+.pick.still { --rim: var(--gilt); --fill: linear-gradient(180deg, #17130A, #33270F); cursor: default; }
 .pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; }
 .pick:has(:checked) { --rim: var(--gilt); --fill: linear-gradient(180deg, #17130A, #33270F); }
 .pick:has(:focus-visible) { --rim: #FFFFFF; }
@@ -142,10 +152,11 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .go { align-items: center; min-height: 96px; padding: var(--sp-16) var(--sp-32); }
 .go b { font-size: 25px; white-space: nowrap; }
 .go small { display: none; }
+@media (max-width: 1199px) { .tactics { grid-template-columns: minmax(0, 1fr) auto; } .dossier { display: none; } .pick span { display: none; } .tactics-rows { gap: var(--sp-8) var(--sp-12); } .choice { column-gap: var(--sp-8); } .picks { gap: var(--sp-4); } }
 @media (max-width: 1100px) { .tactics { gap: var(--sp-16); padding: var(--sp-12) var(--sp-16); } .go { padding: var(--sp-12) var(--sp-16); } .pick { padding: var(--sp-4) var(--sp-8); } .pick b { font-size: 13px; } }
 @container stage (max-height: 380px) { .telemetry-mesh, .telemetry q { display: none; } .telemetry { --rise: 12px; padding: var(--sp-16) var(--sp-32) var(--sp-4); } .telemetry-who { flex-wrap: nowrap; } .telemetry-who b { flex: none; } .telemetry strong { font-size: 32px; } .ring-name { bottom: 14px; } .ring-name b, .stage-box .telemetry-who b { font-size: 16px; } .ring-name i { font-size: 13px; } }
 @container stage (max-width: 1160px) { .telemetry-mesh { display: none; } }
-@media (max-height: 620px) { .pick.tall span { display: none; } .versus-head h1 { font-size: 22px; } .versus { grid-template-rows: 44px minmax(0, 1fr) auto; } }
+@media (max-height: 620px) { .versus-head h1 { font-size: 22px; } .versus { grid-template-rows: 44px minmax(0, 1fr) auto; } }
 @media (max-width: 900px) { .ring-name b { font-size: 15px; white-space: nowrap; } }
 
 /* ---- end of a match ---- */
@@ -185,12 +196,34 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .switch label:has(:focus-visible) { --rim: #FFFFFF; }
 .side-tag { position: absolute; z-index: 4; top: 12px; left: calc(var(--lean) / 2 + 16px); padding: var(--sp-4) var(--sp-12); font-size: 14px; font-weight: 700; color: var(--ink); background: #5BF0E2; }
 
+/* Nothing on this screen is lower than a fingertip. */
+.versus-head .plate.small { min-height: 44px; }
+.versus-head .switch label { display: inline-grid; place-items: center; min-height: 44px; }
+
+/* A low window: what is changed most stays below the stage, and the rest opens over it. */
+@media (max-height: 620px) and (orientation: landscape) {
+  .tactics { position: relative; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-12); padding-block: var(--sp-8); }
+  .dossier, .pick span { display: none; }
+  .tactics-rows { grid-template-columns: minmax(0, 1fr) auto; }
+  .choice.preset { grid-column: 1 / -1; }
+  .choice.opponents { grid-column: 1; }
+  .tune { display: block; min-height: 44px; min-width: 92px; white-space: nowrap; }
+  .tuning { display: none; position: absolute; z-index: 6; left: 0; right: 0; bottom: 100%; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-8) var(--sp-12); padding: var(--sp-8) var(--sp-16); background: var(--grain), linear-gradient(180deg, #1A2229, #0A0E11); border-top: 1px solid var(--bronze); }
+  .tuning[data-open=true] { display: grid; }
+  .choice.format { grid-column: span 7; }
+  .tuning .choice.difficulty { grid-column: span 5; }
+  .choice.ceasefire { grid-column: span 7; }
+  .choice.turbo { grid-column: span 5; }
+  .go { min-height: 88px; }
+}
 @media (max-width: 899px) and (orientation: landscape) {
-  .tactics { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-12); }
-  .dossier { display: none; }
-  .pick { padding: var(--sp-4) var(--sp-8); }
-  .pick b { font-size: 12px; line-height: 16px; white-space: normal; }
+  .versus-head h1 { font-size: 18px; letter-spacing: 0; }
+  .tactics, .tuning { padding-inline: var(--sp-8); }
+  .pick b { font-size: 12px; line-height: 16px; white-space: normal; text-align: center; }
   .tactics .pick { padding-inline: var(--sp-4); }
+  .choice > :is(legend, .legend) { min-width: 0; font-size: 12px; }
+  .go { padding-inline: var(--sp-16); }
+  .go b { font-size: 20px; }
 }
 
 /* Upright phones: one column that scrolls, with the start button always in reach. */
@@ -219,10 +252,13 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .telemetry-mesh { display: none; }
   .stage-box > .setup-note { left: 12px; right: 12px; }
   .tactics { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); padding: var(--sp-12) var(--sp-12) 0; }
-  .tactics-rows { grid-template-columns: minmax(0, 1fr); }
-  .picks.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .picks.three, .physics .picks { grid-template-columns: minmax(0, 1fr); }
-  .pick { min-height: 44px; }
+  .tactics-rows { grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
+  .tactics .choice { grid-column: auto; display: block; }
+  .choice > :is(legend, .legend) { float: none; display: block; padding-bottom: var(--sp-4); }
+  .choice:is(.preset, .opponents, .map) .picks { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choice.preset .pick:first-child { grid-column: 1 / -1; }
+  .pick { text-align: center; }
+  .pick b { white-space: normal; }
   /* What is set further down is said on the button; the list fades out above it, as it goes on. */
   .go { position: sticky; bottom: 0; min-height: 58px; padding: var(--sp-4) var(--sp-8); gap: 0; box-shadow: 0 -20px 24px 8px #0A0E11; }
   .go span { display: none; }
@@ -232,17 +268,9 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .ending h1 { font-size: 34px; }
 }
 
-/* Wide but not tall: the name of each choice stands beside it, so that the stage keeps its height and what the leaders hold stays in sight. */
+/* Wide but not tall. */
 @media (min-width: 1200px) and (min-height: 621px) and (max-height: 1000px) {
-  .tactics { grid-template-columns: minmax(180px, 0.8fr) minmax(0, 3.6fr) auto; gap: var(--sp-16); }
-  .tactics-rows { gap: var(--sp-8) var(--sp-16); }
-  .tactics .choice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-12); }
-  .tactics .choice legend { float: left; min-width: 72px; padding: 0; }
-  .tactics .choice:nth-child(2) legend { width: auto; }
-  :lang(en) .tactics-rows { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); }
-  :lang(en) .tactics .pick { padding-inline: var(--sp-4); }
-  :lang(en) .tactics .pick b { font-size: 13px; }
-  :lang(en) .tactics .picks.four { grid-template-columns: 1fr 1fr 1.16fr 1fr; }
+  .tactics { grid-template-columns: minmax(180px, 0.8fr) minmax(0, 4.4fr) auto; gap: var(--sp-16); }
   .telemetry { --rise: 20px; }
   .telemetry strong { font-size: 72px; }
 }

@@ -33,7 +33,7 @@ export function castSkill(sim: Sim, u: Unit, x: number, y: number): boolean {
 export function markable(sim: Sim, owner: PlayerId, x: number, y: number): Unit | null {
   let found: Unit | null = null, best = GRAPH.grab * TILE;
   for (const o of sim.units.values()) {
-    if (o.owner === owner || o.dead || o.mark || !sim.canSee(owner, o)) continue;
+    if (!sim.foes(o.owner, owner) || o.dead || o.mark || !sim.canSee(owner, o)) continue;
     const d = sim.edgeDistance(x, y, o);
     if (d < best) { best = d; found = o; }
   }
@@ -49,7 +49,7 @@ function setMark(sim: Sim, u: Unit, owner: PlayerId, by: number, gen: number): v
 export function linked(sim: Sim, owner: PlayerId, x: number, y: number, self = 0): Unit[] {
   const reach = UNITS.graph.skill!.radius * TILE, near: { u: Unit; d: number }[] = [];
   for (const u of sim.units.values()) {
-    if (u.owner === owner || u.dead || u.id === self) continue;
+    if (!sim.foes(u.owner, owner) || u.dead || u.id === self) continue;
     const d = sim.edgeDistance(x, y, u);
     if (d <= reach) near.push({ u, d });
   }
@@ -126,7 +126,7 @@ function off(a: Arm, x: number, y: number): number {
 function flow(sim: Sim, s: Strike): void {
   const arms = s.way!.filter((a) => a.level === s.gen), { damage } = UNITS.braid.skill!;
   if (arms.length === 0) return;
-  const foes: Entity[] = [...sim.units.values(), ...sim.buildings.values()].filter((e) => e.owner !== s.owner && !e.dead), ids: number[] = [];
+  const foes: Entity[] = [...sim.units.values(), ...sim.buildings.values()].filter((e) => sim.foes(e.owner, s.owner) && !e.dead), ids: number[] = [];
   for (const e of foes) {
     const r = e.kind === 'unit' ? UNITS[e.type].radius : (Math.min(e.w, e.h) * TILE) / 2;
     const inside = !s.hit!.includes(e.id) && arms.some((a) => off(a, e.x, e.y) <= BRAID.width * TILE + r), burst = arms.some((a) => a.tip && sim.edgeDistance(a.x1, a.y1, e) <= BRAID.tip * TILE);
@@ -150,8 +150,8 @@ function hurt(sim: Sim, s: Strike, e: Entity, damage: number): void {
 /** Enemies whose body reaches into a circle. */
 function within(sim: Sim, s: Strike, radius: number): Entity[] {
   const out: Entity[] = [];
-  for (const u of sim.units.values()) if (u.owner !== s.owner && !u.dead && sim.edgeDistance(s.x, s.y, u) <= radius) out.push(u);
-  for (const b of sim.buildings.values()) if (b.owner !== s.owner && !b.dead && sim.edgeDistance(s.x, s.y, b) <= radius) out.push(b);
+  for (const u of sim.units.values()) if (sim.foes(u.owner, s.owner) && !u.dead && sim.edgeDistance(s.x, s.y, u) <= radius) out.push(u);
+  for (const b of sim.buildings.values()) if (sim.foes(b.owner, s.owner) && !b.dead && sim.edgeDistance(s.x, s.y, b) <= radius) out.push(b);
   return out;
 }
 

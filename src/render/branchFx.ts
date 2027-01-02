@@ -215,7 +215,7 @@ export class BranchFx {
     for (const b of buildings) {
       const s = t.stages[b.owner];
       if (!s.branch || !b.done) continue;
-      const { role } = BUILDINGS[b.type], mine = all || b.owner === viewer;
+      const { role } = BUILDINGS[b.type], mine = all || !sim.foes(b.owner, viewer);
       if (flat && role === 'hall') crest(g, s.branch, b.x, b.y, b.w * TILE * 0.5, time, false, this.done(sim, b.owner));
       if (!s.ready) continue;
       if (s.branch === 'kriging' && role === 'supply') {
@@ -232,7 +232,7 @@ export class BranchFx {
       }
     }
     for (const u of units) {
-      const x = t.of(u), s = t.stages[u.owner], mine = all || u.owner === viewer;
+      const x = t.of(u), s = t.stages[u.owner], mine = all || !sim.foes(u.owner, viewer);
       if (x.phantom) { g.setLineDash(FINE); g.lineDashOffset = -time * 30; g.beginPath(); g.ellipse(u.x, u.y + 4, u.r + 6, (u.r + 6) * 0.75, 0, 0, TAU); ink(g, HUE.ensemble[0], 1.8, 0.85); g.setLineDash(NONE); }
       // A raised shield is there for everybody to see: two plates before the front.
       if (x.alt && x.waits) for (let k = 0; k < 2; k++) { g.beginPath(); g.arc(u.x, u.y - 10, u.r + 18 + k * 7, u.turret - 0.95, u.turret + 0.95); ink(g, HUE.pinn[k], 5 - k * 2, 0.95); }
@@ -243,7 +243,7 @@ export class BranchFx {
       if (s.branch === 'kriging' && u.mode === 'burrowed') { g.setLineDash(FLOW); g.lineDashOffset = time * 6; g.beginPath(); g.arc(u.x, u.y, own, 0, TAU); ink(g, HUE.kriging[0], 1.6, 0.6); g.setLineDash(NONE); }
       if (x.unsure) { g.setLineDash(FINE); g.beginPath(); g.arc(u.x, u.y, u.r + 6, 0, TAU); ink(g, '#FF7A3C', 1.8, 0.8); g.setLineDash(NONE); }
     }
-    for (const a of t.powers) if (all || a.owner === viewer || sim.fog[viewer].visibleAt(a.x, a.y)) power(g, a, t.stages[a.owner].branch!, t.spec(a).radius * TILE, now, time, a.owner === viewer);
+    for (const a of t.powers) if (all || a.owner === viewer || sim.fog[viewer].visibleAt(a.x, a.y)) power(g, a, t.stages[a.owner].branch!, t.spec(a).radius * TILE, now, time, !sim.foes(a.owner, viewer));
     g.restore();
   }
 

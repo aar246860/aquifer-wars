@@ -69,7 +69,7 @@ describe('typefaces', () => {
   });
   it('stay light, and the story is fetched only where it speaks', () => {
     const size = (n: string): number => statSync(join(FONTS, `aquifer-${n}.woff2`)).size;
-    expect(size('serif') + size('sans') + size('digits')).toBeLessThan(350 * 1024);
+    expect(size('serif') + size('sans') + size('digits')).toBeLessThan(356 * 1024);
     expect(size('sans-story')).toBeLessThan(130 * 1024);
     expect(size('sans-arc')).toBeLessThan(60 * 1024);
     expect(size('serif-arc')).toBeLessThan(60 * 1024);

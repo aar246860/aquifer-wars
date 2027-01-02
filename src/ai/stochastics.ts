@@ -33,7 +33,9 @@ export class StochasticsAI extends AiPlayer {
   protected override readonly needsHeavy = false;
   raids = 0;
   private raid: { ids: number[]; until: number } | null = null;
-  private nextRaid = sec(this.style.raidFrom ?? RAID.first);
+  private nextRaid = 0;
+
+  protected override begin(sim: Sim): void { super.begin(sim); this.nextRaid = Math.max(this.when(this.style.raidFrom ?? RAID.first), sim.truce?.until ?? 0); }
   private readonly lastContact = new Map<number, number>();
 
   // ---- field -------------------------------------------------------------------------------
@@ -59,11 +61,11 @@ export class StochasticsAI extends AiPlayer {
       // The pool needs one, so the first does not wait until bandwidth runs short.
       def: NODE, site: () => this.findSite(sim, NODE, halls), when: nodes.length === 0,
     }, {
-      def: POOL, when: pools > 0 && POOLS.some((t, n) => pools <= n + 1 && sim.tick > sec(t)) && this.phase !== 'attack',
+      def: POOL, when: pools > 0 && POOLS.some((t, n) => pools <= n + 1 && sim.tick > this.when(t)) && this.phase !== 'attack',
     }, {
       def: NODE, site: () => this.nextNode(sim, buildings, halls),
       when: nodes.every((b) => b.done) && buildings.filter((b) => BUILDINGS[b.type].role === 'barracks').length > 1 && buildings.some((b) => BUILDINGS[b.type].role === 'extractor')
-        && sim.tick > sec(FORWARD.after) && this.phase !== 'defend' && (this.frontOf(sim, this.posts(buildings, halls))?.share ?? 1) < this.reach(sim).limit - 0.08,
+        && sim.tick > this.when(FORWARD.after) && this.phase !== 'defend' && (this.frontOf(sim, this.posts(buildings, halls))?.share ?? 1) < this.reach(sim).limit - 0.08,
     }];
   }
 
@@ -72,7 +74,7 @@ export class StochasticsAI extends AiPlayer {
     const nodes = [...sim.buildings.values()].filter((b) => b.owner === this.me && b.type === NODE.id && b.done);
     const front = this.frontOf(sim, nodes);
     if (!front || front.share <= 0.1) return super.rallyPoint(sim, home);
-    return { x: front.post.x, y: front.post.y + (this.me === 0 ? 2 : -2) * TILE };
+    return { x: front.post.x, y: front.post.y + 2 * this.down(sim) * TILE };
   }
 
   // ---- raids -------------------------------------------------------------------------------
@@ -91,7 +93,7 @@ export class StochasticsAI extends AiPlayer {
     }
     const { raid } = this, squad = swarm.filter((u) => raid.ids.includes(u.id)), n = squad.length;
     const middle = squad.reduce((m, u) => ({ x: m.x + u.x / n, y: m.y + u.y / n }), { x: 0, y: 0 });
-    const guards = [...sim.units.values()].filter((e) => e.owner !== this.me && UNITS[e.type].role !== 'worker' && sim.canSee(this.me, e) && dist(e, middle) < 8 * TILE);
+    const guards = [...sim.units.values()].filter((e) => sim.foes(e.owner, this.me) && UNITS[e.type].role !== 'worker' && sim.canSee(this.me, e) && dist(e, middle) < 8 * TILE);
     if (n <= raid.ids.length / 2 || strength(sim, guards) > 0.4 * strength(sim, squad) || sim.tick > raid.until) {
       this.raid = null;
       this.nextRaid = sim.tick + sec(RAID.gap);

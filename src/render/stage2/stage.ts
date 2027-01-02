@@ -6,6 +6,7 @@ import type { Building, Flood, PlayerId, Resource, Unit } from '../../engine/typ
 import type { MapId } from '../../map/mapData';
 import { AUGER_DOWN, WALL_LEVELS, WELL_LEVELS } from '../models';
 import type { HeadLayer } from '../headLayer';
+import { slotsOf } from '../sideMarks';
 import { crackAt } from '../../engine/skills';
 import { crestRow, midOf } from '../flood';
 import { drawPool, headOf, swellOf } from '../strikeFx';
@@ -37,16 +38,16 @@ const MOUTH: Record<UnitType, { reach: number; z: number; kick: number; low?: bo
 };
 const CARGO: Partial<Record<UnitType, number>> = { rover: 19, crawler: 15.4, seed: 14 };
 
-/** How a sprite is drawn: opacity, edge (1 dark, below 0 a line of light, see `lit`, above 1 the red of the other side, see `FOE`), style and its amount. */
+/** How a sprite is drawn: opacity, edge (1 dark, below 0 a line of light, see `lit`, above 1 the colour of another side, see `edgeOf`), style and its amount. */
 interface Look { fade: number; edge: number; style: number; amount: number }
 const PLAIN: Look = { fade: 1, edge: 1, style: STYLE.solid, amount: 0 };
 /** Red line around whoever belongs to the other side: in a dense crowd it is all that can be seen of them besides the bars. `sure`: wide, while nothing of theirs can miss. */
-const FOE = { edge: 2, sure: 3 } as const;
-const RED: Look = { fade: 1, edge: 2, style: STYLE.solid, amount: 0 };
+const edgeOf = (side: number, sure = false): number => side * 2 + (sure ? 1 : 0);
+const OTHERS: readonly Look[] = [0, 1, 2, 3, 4].map((side) => (side ? { ...PLAIN, edge: edgeOf(side) } : PLAIN));
 /** Edge that glows in the colour of a faction, white while `light` (0-1) is high. The shader reads both from one number. */
 const lit = (faction: FactionId, light: number): number => -(2 + FACTIONS.indexOf(faction) + Math.min(0.99, light));
 /** What the renderer knows about a unit in this picture. `tear` breaks it up, 0-1; `double` is how far a loose second image stands off; `light` runs along the edge. */
-export interface Pose { facing: number; turret: number; alt: boolean; float: number; /** Thrown up: height above its shadow. */ lift: number; /** Fallen into a hole: px below the ground. */ sunk: number; body: number; top: number; tear: number; double: number; certain: boolean; light: number; foe: boolean }
+export interface Pose { facing: number; turret: number; alt: boolean; float: number; /** Thrown up: height above its shadow. */ lift: number; /** Fallen into a hole: px below the ground. */ sunk: number; body: number; top: number; tear: number; double: number; certain: boolean; light: number; /** Its place in `SIDE_COLOR`; 0 for the player. */ side: number }
 
 const turn = (a: number): number => ((Math.round((a / TAU) * TURNS) % TURNS) + TURNS) % TURNS;
 /** The ground of the last map: working it out takes a moment, and most matches are followed by one on the same map. */
@@ -100,7 +101,10 @@ export class Stage {
     if (!atlas) return null;
     lands.set(id, land);
     const made = await Compositor.create(atlas, land, force, behind);
-    return made && new Stage(atlas, made, calm);
+    if (!made) return null;
+    const stage = new Stage(atlas, made, calm);
+    stage.table = new WaterTable(sim.layout.w, sim.layout.h);
+    return stage;
   }
 
   private constructor(private readonly atlas: Atlas, readonly compositor: Compositor, private readonly calm: () => boolean) {
@@ -133,7 +137,7 @@ export class Stage {
   /** The baked pictures of a building, with whatever moves on it in its place of this moment. */
   private cuts(type: BuildingType, frame: number): Cut[] { return [type, `${type}/moving/${frame}`].flatMap((k) => this.atlas.cuts.get(k) ?? []); }
 
-  private readonly table = new WaterTable();
+  private table = new WaterTable();
   private low: Float32Array | null = null;
   /** What the ground water does to the ground. */
   water(sim: Sim, viewer: PlayerId, all: boolean, heads: HeadLayer, lines: boolean, dt: number): void { this.low = this.table.update(sim, viewer, all, heads, lines, dt); }
@@ -215,7 +219,7 @@ export class Stage {
   private figure(sim: Sim, u: Unit, x: number, y: number, p: Pose): boolean {
     const { type } = u, { action } = this, since = action.time - (action.fired.get(u.id) ?? -9), kick = recoil(since), flash = this.hit(u.id) ? 0.6 : 0, mouth = MOUTH[type], color = TINT[UNITS[type].faction][0];
     const armed = UNITS[type].role !== 'worker', ready = armed && u.target && sim.tick - u.lastCombat < TICK_RATE * 4 ? charge(u.cooldown / TICK_RATE) : 0, cos = Math.cos(p.turret), sin = Math.sin(p.turret);
-    const calm: Look = p.sunk > 0 ? { fade: 1, edge: p.foe ? FOE.edge : -0.6, style: STYLE.sunk, amount: y + u.r * 1.3 - p.sunk } : p.tear > 0 ? { fade: 1, edge: p.foe ? FOE.edge : 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: p.foe ? FOE.sure : -1 } : p.foe ? { ...PLAIN, edge: FOE.edge } : PLAIN, look = p.light > 0 ? { ...calm, edge: lit(UNITS[type].faction, p.light) } : calm, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
+    const calm: Look = p.sunk > 0 ? { fade: 1, edge: p.side ? edgeOf(p.side) : -0.6, style: STYLE.sunk, amount: y + u.r * 1.3 - p.sunk } : p.tear > 0 ? { fade: 1, edge: p.side ? edgeOf(p.side) : 1, style: STYLE.torn, amount: p.tear } : p.certain ? { ...PLAIN, edge: p.side ? edgeOf(p.side, true) : -1 } : OTHERS[p.side], look = p.light > 0 ? { ...calm, edge: lit(UNITS[type].faction, p.light) } : calm, gain = 1 + ready * 1.6 + Math.max(0, kick) * 2.2;
     if (!this.atlas.cuts.has(['pinn', 'swarm', 'graph', 'tide', 'braid'].includes(type) ? `${type}/body/0` : `${type}/body/0/0`)) return false;
     if (type === 'mesh') { this.mesh(u, x, y, p, kick, ready, flash, look); return true; }
     const back = mouth.kick * (kick - 0.3 * ready), tx = x - cos * back, ty = y - sin * back, sway = type === 'theis' ? p.float : 0, up = sin < -0.3;
@@ -263,8 +267,8 @@ export class Stage {
   /** One set for what fades in with the work on a second stage: no new object for every picture. */
   private readonly growing: Look = { fade: 1, edge: 1, style: STYLE.hologram, amount: 0 };
   /** What the second stage has built on a hall: the half behind it, or the half before it. `k`: how much of it is done, 0-1. Until then it is a drawing in light. */
-  crown(b: Building, id: BranchId, k: number, back: boolean, foe: boolean): void {
-    const { time } = this.action, [speed, depth] = PULSE[id], flash = this.hit(b.id) ? 0.5 : 0, done = k >= 1, look = done ? foe ? RED : PLAIN : this.growing, still = this.calm();
+  crown(b: Building, id: BranchId, k: number, back: boolean, side: number): void {
+    const { time } = this.action, [speed, depth] = PULSE[id], flash = this.hit(b.id) ? 0.5 : 0, done = k >= 1, look = done ? OTHERS[side] : this.growing, still = this.calm();
     if (!done) { look.fade = 0.25 + 0.5 * k; look.amount = FACTIONS.indexOf(BRANCHES[id].faction); }
     for (const p of HALL_KITS[id]) {
       if (p.back !== back) continue;
@@ -274,7 +278,7 @@ export class Stage {
   }
 
   /** `hand`: where somebody is building it. */
-  building(b: Building, frame: number, light = 0, foe = false, hand: readonly [number, number] | null = null): boolean {
+  building(b: Building, frame: number, light = 0, side = 0, hand: readonly [number, number] | null = null): boolean {
     const cut = this.atlas.cuts.get(b.type);
     if (!cut) return false;
     const { faction } = BUILDINGS[b.type], [color] = TINT[faction], { dt, time } = this.action, flash = this.hit(b.id) ? 0.5 : 0, both = (f: number, look: Look, gain = 1): void => { this.put(b.type, b.x, b.y, 0, flash, gain, look); this.put(`${b.type}/moving/${f}`, b.x, b.y, 0, flash, gain, look); };
@@ -287,7 +291,7 @@ export class Stage {
       return true;
     }
     const h2 = b.h * TILE * 0.34;
-    both(frame, light > 0 ? { ...PLAIN, edge: lit(faction, light) } : foe ? { ...PLAIN, edge: FOE.edge } : PLAIN);
+    both(frame, light > 0 ? { ...PLAIN, edge: lit(faction, light) } : OTHERS[side]);
     // The land of each school lives to its own beat: a slow swell, the flicker of welding, a double pulse, and one that never repeats.
     const seat = b.id * 1.7, hall = BUILDINGS[b.type].role === 'hall', beat = faction === 'analyticals' ? 0.5 + 0.5 * Math.sin(time * 1.3 + seat) : faction === 'numerics' ? 0.55 + 0.45 * Math.sin(time * 11 + seat) * Math.sin(time * 2.3 + seat) : faction === 'agents' ? Math.max(0, Math.sin(time * 2.6 + seat)) ** 6 + 0.6 * Math.max(0, Math.sin(time * 2.6 + seat - 0.7)) ** 6 : 0.5 + 0.25 * Math.sin(time * 1.9 + seat) + 0.25 * Math.sin(time * 3.1 + seat * 2);
     this.lamp(b.x, b.y, 34, 120, color, 0.6);
@@ -382,9 +386,9 @@ export class Stage {
       if (f.k === 'thm' && Math.random() < action.dt * 9) { const a = rnd(0, TAU), r = Math.sqrt(Math.random()) * reachOf(f); action.cloud(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 0, 1, 7, 0, 0, 0.1); action.spray(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 2, 0, Math.PI, 2, 60, EMBER); }
     }
     // Marks light up the ground around their bearers.
-    for (const u of sim.units.values()) if (u.mark && sim.canSee(viewer, u)) this.lamp(u.x, u.y, 16, 110, u.mark.owner === viewer ? TINT.agents[0] : [1, 0.1, 0.04], 2 + 0.8 * Math.sin(action.time * 9));
+    for (const u of sim.units.values()) if (u.mark && sim.canSee(viewer, u)) this.lamp(u.x, u.y, 16, 110, !sim.foes(u.mark.owner, viewer) ? TINT.agents[0] : [1, 0.1, 0.04], 2 + 0.8 * Math.sin(action.time * 9));
     for (const s of sim.strikes) {
-      const own = s.owner === viewer, t = sim.tick - 1 + alpha;
+      const own = !sim.foes(s.owner, viewer), t = sim.tick - 1 + alpha;
       if (s.k === 'tide' && (own || sim.fog[viewer].visibleAt(s.x, s.y))) this.lamp(s.x, s.y, 14, TIDE_FAR * 1.5, own ? TINT.analyticals[0] : [1, 0.12, 0.05], 0.7 + 1.3 * stepOf(s, t));
       if (s.k === 'braid') s.way!.forEach((a, i) => {
         const run = filled(s, a, t);
@@ -423,7 +427,7 @@ export class Stage {
       const look = this.looks.get(f.id);
       if (!look || (f.owner !== viewer && !sim.fog[viewer].visibleAt(f.x, f.y))) continue;
       const s = look.sprites.slice();
-      for (let i = 0; i < s.length; i += 16) { s[i + 8] = 0; s[i + 9] = 0.1; s[i + 13] = f.owner === viewer ? 1 : FOE.edge; }
+      for (let i = 0; i < s.length; i += 16) { s[i + 8] = 0; s[i + 9] = 0.1; s[i + 13] = f.owner === viewer ? 1 : edgeOf(slotsOf(sim, viewer)[f.owner]); }
       this.flying.push(...s);
     }
     for (const [id, l] of this.looks) if (action.time - l.at > 0.6) this.looks.delete(id);

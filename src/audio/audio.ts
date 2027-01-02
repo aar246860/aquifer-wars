@@ -3,7 +3,7 @@ import { SiteSounds, siteCue, type SiteCue } from './construct';
 import type { Cue, Spoken, VoiceBook } from '../comms/machine';
 import type { Voice } from '../comms/bust/performer';
 import type { FactionId } from '../data';
-import type { SimEvent } from '../engine/types';
+import type { PlayerId, SimEvent } from '../engine/types';
 import type { Sim } from '../engine/sim';
 import { Clips } from './clips';
 import { Music, type TrackId } from './music';
@@ -478,13 +478,13 @@ export class GameAudio {
   // ---- battlefield sounds ------------------------------------------------------------------
 
   /** `viewer` is null for somebody who watches both sides: the fight sounds, and nothing that is news for one side only. */
-  consume(sim: Sim, viewer: 0 | 1 | null): void {
+  consume(sim: Sim, viewer: PlayerId | null): void {
     for (const ev of sim.events) this.event(ev, sim, viewer);
     this.sites.update(sim, (cue) => { if (sim.fog[viewer ?? 0].visibleAt(cue.x, cue.y)) this.site(cue); });
   }
 
   /** The last stroke. One's own is news wherever one looks: too far away to be heard there, it is heard softly here. */
-  private finished(ev: SimEvent & { e: 'complete' }, sim: Sim, viewer: 0 | 1 | null, seen: boolean): void {
+  private finished(ev: SimEvent & { e: 'complete' }, sim: Sim, viewer: PlayerId | null, seen: boolean): void {
     const b = sim.buildings.get(ev.id); if (!b) return;
     const cue = siteCue(b.type, 'done', ev.x, ev.y);
     if (attenuation(Math.hypot(ev.x - this.listenerX, ev.y - this.listenerY)) >= 0.2) { if (seen) this.site(cue); }
@@ -515,7 +515,7 @@ export class GameAudio {
   }
 
   /** The end of a unit or a building. Whoever loses a building in a fight is told, wherever they look. */
-  private wreck(ev: SimEvent & { e: 'death' }, sim: Sim, viewer: 0 | 1 | null): void {
+  private wreck(ev: SimEvent & { e: 'death' }, sim: Sim, viewer: PlayerId | null): void {
     const mine = ev.owner === viewer;
     if (!mine && !sim.fog[viewer ?? 0].visibleAt(ev.x, ev.y)) return;
     if (ev.building && this.sites.has(ev.id)) {
@@ -541,11 +541,30 @@ export class GameAudio {
     });
   }
 
-  private event(ev: SimEvent, sim: Sim, viewer: 0 | 1 | null): void {
+  /** One second less until a barrier comes down: a dry knock, and it rises towards the end. */
+  countdown(left: number): void {
+    if (!this.ready('countdown', 400)) return;
+    const d = this.out('ui', 0.5, 0), f = left <= 3 ? 440 : 294;
+    this.tone(d, { type: 'sine', from: f, to: f * 0.99, dur: 0.16, gain: 0.5 });
+    this.tone(d, { type: 'triangle', from: f / 2, to: f / 2.1, dur: 0.12, gain: 0.4 });
+  }
+
+  /** The barrier of a ceasefire breaks: a deep blow that sinks away, and behind it water that is let go. */
+  private breach(): void {
+    if (!this.ready('breach', 1000)) return;
+    const d = this.out('alarm', 0.95, 0);
+    this.tone(d, { type: 'sine', from: 96, to: 31, dur: 1.7, gain: 0.95 });
+    this.tone(d, { type: 'triangle', from: 62, to: 38, dur: 1.2, gain: 0.5, delay: 0.05 });
+    this.tone(d, { type: 'sine', from: 220, to: 55, dur: 0.5, gain: 0.35 });
+    this.noise(d, { filter: 'lowpass', from: 900, to: 90, dur: 1.5, gain: 0.5, delay: 0.03 });
+  }
+
+  private event(ev: SimEvent, sim: Sim, viewer: PlayerId | null): void {
     if (ev.e === 'attacked') {
       if (ev.owner === viewer) this.baseAlarm();
       return;
     }
+    if (ev.e === 'truce') { this.breach(); return; }
     if (ev.e === 'ultimate') { this.ultimate(ev.faction); return; }
     if (ev.e === 'branch') { this.branch(ev.branch, ev.ready); return; }
     const heard = (x: number, y: number): boolean => sim.fog[viewer ?? 0].visibleAt(x, y);

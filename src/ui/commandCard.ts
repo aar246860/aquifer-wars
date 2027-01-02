@@ -80,6 +80,7 @@ export function cardFor(sim: Sim, me: PlayerId, selected: (Unit | Building)[], b
   if (own.length === 0) return card;
   const p = sim.players[me];
   const lock = (requires: readonly BuildingType[]): string | undefined => {
+    if (sim.unlocked(me, requires)) return undefined;
     const missing = requires.filter((r) => !sim.has(me, r)).map((r) => BUILDINGS[r].name);
     return missing.length > 0 ? t('需要先建造：{0}', missing.join(LIST)) : undefined;
   };

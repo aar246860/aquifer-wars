@@ -1,5 +1,5 @@
 import { HYDRO } from '../data/hydrogeology';
-import { MAP_H, MAP_W, TILE, Terrain, WORLD_H, WORLD_W } from '../engine/constants';
+import { MAP_H, MAP_W, TILE, Terrain } from '../engine/constants';
 import type { AquiferField } from '../engine/physics';
 import { Prng } from '../engine/prng';
 import type { Sim } from '../engine/sim';
@@ -90,13 +90,15 @@ const sheet = (w: number, h: number): G => Object.assign(document.createElement(
  */
 export class HeadLayer {
   /** Drawdown as far as it is known, m. */
-  private readonly known = new Float32Array(MAP_W * MAP_H).fill(NaN);
-  private readonly gone = new Uint8Array(MAP_W * MAP_H);
+  private readonly known: Float32Array;
+  private readonly gone: Uint8Array;
   private stain: G | null = null;
   private scars: G | null = null;
   private lines: { thin: Path2D; heavy: Path2D; figures: { x: number; y: number; text: string }[] } | null = null;
   private at = -1;
   private terrain: Uint8Array | null = null;
+
+  constructor(private readonly w: number = MAP_W, private readonly h: number = MAP_H) { this.known = new Float32Array(w * h).fill(NaN); this.gone = new Uint8Array(w * h); }
 
   private look(field: AquiferField, fog: FogMap | null): void {
     const { known, gone } = this;
@@ -112,7 +114,7 @@ export class HeadLayer {
   }
 
   private paintStain(): void {
-    const g = this.stain ??= sheet(MAP_W, MAP_H), img = g.createImageData(MAP_W, MAP_H), { data } = img;
+    const g = this.stain ??= sheet(this.w, this.h), img = g.createImageData(this.w, this.h), { data } = img;
     for (let k = 0; k < this.known.length; k++) {
       const s = Math.max(0, Math.min(1, (this.known[k] || 0) / 12)), o = k * 4;
       // Well towards green: the light of the lit picture is warm, and a plain dark blue would turn violet in it.
@@ -125,18 +127,18 @@ export class HeadLayer {
   private drawLines(): void {
     const { known } = this, thin = new Path2D(), heavy = new Path2D(), figures: { x: number; y: number; text: string }[] = [];
     // No figure on a rock: it would seem to float in front of the face.
-    const rock = (x: number, y: number): boolean => [-1, 0, 1].some((dx) => [0, 1].some((dy) => this.terrain?.[Math.floor(y + dy) * MAP_W + Math.floor(x + dx)] === Terrain.ROCK));
+    const rock = (x: number, y: number): boolean => [-1, 0, 1].some((dx) => [0, 1].some((dy) => this.terrain?.[Math.floor(y + dy) * this.w + Math.floor(x + dx)] === Terrain.ROCK));
     let deepest = 0;
     for (const v of known) if (v > deepest) deepest = v;
     for (let level = INTERVAL; level < deepest; level += INTERVAL) {
       const index = level % INDEX === 0;
-      for (const c of contours(known, MAP_W, MAP_H, level)) {
+      for (const c of contours(known, this.w, this.h, level)) {
         if (c.pts.length < 8) continue;
         trace(index ? heavy : thin, c);
         if (c.pts.length < (index ? 20 : level === INTERVAL ? 40 : Infinity)) continue;
         // The figure stands where its line comes furthest north, but neither on the edge of the map nor on a rock.
         let i = -1;
-        for (let j = 0; j < c.pts.length; j += 2) if (c.pts[j] > 2 && c.pts[j] < MAP_W - 2 && c.pts[j + 1] > 1.5 && !rock(c.pts[j], c.pts[j + 1]) && (i < 0 || c.pts[j + 1] < c.pts[i + 1])) i = j;
+        for (let j = 0; j < c.pts.length; j += 2) if (c.pts[j] > 2 && c.pts[j] < this.w - 2 && c.pts[j + 1] > 1.5 && !rock(c.pts[j], c.pts[j + 1]) && (i < 0 || c.pts[j + 1] < c.pts[i + 1])) i = j;
         if (i >= 0) figures.push({ x: c.pts[i] * TILE, y: c.pts[i + 1] * TILE, text: `${HYDRO.rest - level} m` });
       }
     }
@@ -145,11 +147,11 @@ export class HeadLayer {
 
   /** Cracked, darker ground. Every tile draws its own pattern from its number, so a scar never moves. */
   private paintScars(): void {
-    const g = this.scars ??= sheet(MAP_W * RES, MAP_H * RES), { gone } = this, cracks = new Path2D();
+    const g = this.scars ??= sheet(this.w * RES, this.h * RES), { gone } = this, cracks = new Path2D();
     g.clearRect(0, 0, g.canvas.width, g.canvas.height);
     for (let k = 0; k < gone.length; k++) {
       if (!gone[k]) continue;
-      const x = ((k % MAP_W) + 0.5) * RES, y = (Math.floor(k / MAP_W) + 0.5) * RES, bowl = g.createRadialGradient(x, y, 0, x, y, RES);
+      const x = ((k % this.w) + 0.5) * RES, y = (Math.floor(k / this.w) + 0.5) * RES, bowl = g.createRadialGradient(x, y, 0, x, y, RES);
       bowl.addColorStop(0, 'rgba(24,14,8,0.95)'); bowl.addColorStop(0.6, 'rgba(34,20,12,0.75)'); bowl.addColorStop(1, 'rgba(46,30,18,0)');
       g.fillStyle = bowl;
       g.fillRect(x - RES, y - RES, RES * 2, RES * 2);
@@ -177,7 +179,7 @@ export class HeadLayer {
       const found: [number, number][] = [];
       for (let k = 0; k < fall.length; k++) if (Number.isNaN(fall[k])) {
         let sum = 0, n = 0;
-        for (const q of [k - 1, k + 1, k - MAP_W, k + MAP_W]) if (fall[q] >= 0) { sum += fall[q]; n++; }
+        for (const q of [k - 1, k + 1, k - this.w, k + this.w]) if (fall[q] >= 0) { sum += fall[q]; n++; }
         if (n) found.push([k, sum / n * 0.8]);
       }
       for (const [k, v] of found) fall[k] = v;
@@ -193,8 +195,8 @@ export class HeadLayer {
     if (!lit && (this.at < 0 || sim.tick >= this.at + EVERY)) { this.at = sim.tick; this.look(field, all ? null : sim.fog[player]); }
     g.save();
     g.imageSmoothingEnabled = true;
-    if (!lit && shown && this.stain) g.drawImage(this.stain.canvas, 0, 0, WORLD_W, WORLD_H);
-    if (!lit && this.scars) g.drawImage(this.scars.canvas, 0, 0, WORLD_W, WORLD_H);
+    if (!lit && shown && this.stain) g.drawImage(this.stain.canvas, 0, 0, this.w * TILE, this.h * TILE);
+    if (!lit && this.scars) g.drawImage(this.scars.canvas, 0, 0, this.w * TILE, this.h * TILE);
     if (shown && this.lines) {
       const { thin, heavy, figures } = this.lines, px = 1 / scale;
       g.lineJoin = 'round';

@@ -1,4 +1,5 @@
-import { SIDE_BAR, SIDE_COLOR, STEP_BACK, pickedMarks, sideMarks, type Marked } from './sideMarks';
+import { SIDE_BAR, SIDE_COLOR, STEP_BACK, pickedMarks, sideMarks, slotsOf, type Marked } from './sideMarks';
+import { TRUCE_GLOW, TruceFx } from './truceFx';
 import { AIRBORNE, AQUIFER, BUILDINGS, CFL, DARCY, FISSURE, OOD, SQUAD, SUBSIDENCE, THM, ULTIMATES, UNITS, type BuildingType, type FactionId } from '../data';
 import { TICK_RATE, TILE } from '../engine/constants';
 import { wrapAngle } from '../engine/movement';
@@ -74,9 +75,6 @@ const LIGHT: Record<FactionId, string> = { analyticals: '#9FF5EC', numerics: '#F
 const INK = '#0D1013';
 /** Ring around wells and nodes, which belong to nobody. */
 const WELL_RING = '#CFE9F7';
-const ringColor = (view: View, owner: PlayerId): string => (!view.all && owner === view.player ? '#8DFFB8' : SIDE_COLOR[sideOf(view, owner)]);
-/** Which colours somebody wears: the first are those of whoever plays, or of the first side for whoever watches. */
-const sideOf = (view: View, owner: PlayerId): 0 | 1 => (view.all ? owner : owner === view.player ? 0 : 1);
 
 const terrainCache = new Map<MapId, HTMLCanvasElement>();
 
@@ -88,10 +86,13 @@ function handOn(sim: Sim, b: Building): readonly [number, number] | null {
 
 export class WorldRenderer {
   readonly terrain: HTMLCanvasElement;
-  readonly fog = new FogLayer();
+  readonly fog: FogLayer;
   readonly fields = new FieldLayer();
   private readonly correlation = new CorrelationLayer();
-  private readonly heads = new HeadLayer();
+  private readonly heads: HeadLayer;
+  readonly truce = new TruceFx();
+  /** Place of every player in `SIDE_COLOR`. */
+  private readonly slots: readonly number[];
   private readonly branches = new BranchFx();
   /** Lines of equal head, where the match computes them. */
   showHeads = true;
@@ -109,10 +110,17 @@ export class WorldRenderer {
   private readonly nets = new Map<number, WallNet>();
 
   constructor(sim: Sim) {
-    const { id } = sim.layout;
+    const { id, w, h } = sim.layout;
+    this.fog = new FogLayer(w, h);
+    this.heads = new HeadLayer(w, h);
+    this.slots = slotsOf(sim, 0);
     if (!terrainCache.has(id)) terrainCache.set(id, renderTerrain(sim.layout));
     this.terrain = terrainCache.get(id)!;
   }
+
+  /** Which colours somebody wears: the first are those of whoever plays, or of the first side for whoever watches. */
+  private sideOf(view: View, owner: PlayerId): number { return view.all ? owner : this.slots[owner]; }
+  private ringColor(view: View, owner: PlayerId): string { return !view.all && owner === view.player ? '#8DFFB8' : SIDE_COLOR[this.sideOf(view, owner)]; }
 
   private readonly clay = new WeakMap<Gate, number>();
 
@@ -209,9 +217,9 @@ export class WorldRenderer {
     // Marks, and the one that would get a mark now. `units` holds nobody the viewer cannot see.
     const here = new Set(units), spot = (o: Unit): [number, number] => [px(o), py(o)], shown = (o: Unit): boolean => here.has(o);
     const prey = view.aiming?.kind === 'graph' && view.aiming.ready ? markable(sim, player, view.aiming.x, view.aiming.y) : null;
-    const marks = [...units.filter((u) => u.mark).map((u) => ({ u, owner: u.mark!.owner })), ...(prey ? [{ u: prey, owner: player }] : [])].map(({ u, owner }) => ({ u, near: targets(sim, u, owner, shown), ours: sideOf(view, owner) === 0 }));
+    const marks = [...units.filter((u) => u.mark).map((u) => ({ u, owner: u.mark!.owner })), ...(prey ? [{ u: prey, owner: player }] : [])].map(({ u, owner }) => ({ u, near: targets(sim, u, owner, shown), ours: view.all ? owner === 0 : !sim.foes(owner, player) }));
     for (const { u, near, ours } of marks) drawMark(ground, u, near, spot, markLeft(u, sim.tick - 1 + alpha), ours, this.time);
-    for (const s of sim.strikes) if (s.k !== 'graph' && onScreen(s.x, s.y, 340)) ({ karst: drawStrike, tide: drawTide, braid: drawBraid })[s.k](ground, s, sim.tick - 1 + alpha, sideOf(view, s.owner) === 0, view.all || s.owner === player ? null : fog);
+    for (const s of sim.strikes) if (s.k !== 'graph' && onScreen(s.x, s.y, 340)) ({ karst: drawStrike, tide: drawTide, braid: drawBraid })[s.k](ground, s, sim.tick - 1 + alpha, view.all ? s.owner === 0 : !sim.foes(s.owner, player), view.all || s.owner === player ? null : fog);
 
     // Y-sorted sprites
     const items: { y: number; draw: () => void }[] = [];
@@ -223,17 +231,17 @@ export class WorldRenderer {
     }
     for (const b of buildings) items.push({ y: b.y, draw: () => {
       // The lit picture has built what a second stage adds; the drawn one has lines for it.
-      const stood = stage && sim.traits && b.done && BUILDINGS[b.type].role === 'hall' ? sim.traits.stages[b.owner].branch : null, foe = sideOf(view, b.owner) === 1;
-      if (stage && stood) stage.crown(b, stood, this.branches.done(sim, b.owner), true, foe);
-      this.building(g, sim, b, fx, view.feel?.rim(b.id) ?? 0, foe);
-      if (stage && stood) stage.crown(b, stood, this.branches.done(sim, b.owner), false, foe); else if (sim.traits) this.branches.hall(g, sim, b, this.time);
+      const stood = stage && sim.traits && b.done && BUILDINGS[b.type].role === 'hall' ? sim.traits.stages[b.owner].branch : null, side = this.sideOf(view, b.owner);
+      if (stage && stood) stage.crown(b, stood, this.branches.done(sim, b.owner), true, side);
+      this.building(g, sim, b, fx, view.feel?.rim(b.id) ?? 0, side);
+      if (stage && stood) stage.crown(b, stood, this.branches.done(sim, b.owner), false, side); else if (sim.traits) this.branches.hall(g, sim, b, this.time);
     } });
     for (const ghost of fog.ghosts.values()) {
       if (fog.rectVisible(ghost.tx, ghost.ty, ghost.w, ghost.h)) continue;
       const x = (ghost.tx + ghost.w / 2) * TILE, y = (ghost.ty + ghost.h / 2) * TILE;
       if (onScreen(x, y, 120)) items.push({ y, draw: () => { if (!stage?.memory(ghost.type, x, y)) stamp(g, buildingSprite(ghost.type), x, y); } });
     }
-    for (const u of units) items.push({ y: py(u), draw: () => this.unit(g, sim, u, px(u), py(u), alpha, fx, view.feel?.rim(u.id) ?? 0, sideOf(view, u.owner) === 1) });
+    for (const u of units) items.push({ y: py(u), draw: () => this.unit(g, sim, u, px(u), py(u), alpha, fx, view.feel?.rim(u.id) ?? 0, this.sideOf(view, u.owner)) });
     for (const wall of walls) {
       const left = (wall.until - sim.tick) / 24, image = this.nets.get(wall.id)?.image;
       if (stage && image && this.showFields) items.push({ y: image[1], draw: () => stage.image(image[0], image[1]) });
@@ -257,10 +265,14 @@ export class WorldRenderer {
     if (stage) stage.end(sim, player, alpha, view.all ? null : this.fog.veil);
     else { this.flat?.remains(g, sim, player, !!view.all, (type) => buildingParts(type, 0)); this.projectiles(g, sim, view, alpha); fx.drawAir(g); }
     if (sim.traits) this.branches.air(g, sim, player, !!view.all, now);
+    // The barrier is known to everybody, so no fog covers it.
+    const barrier = (): void => { this.truce.draw(g, sim, now, this.time, dt, { x: camX, y: camY, w, h }, still, stage ? (x, y, late, power) => { stage.glow(x, y, 22, 190, late ? TRUCE_GLOW.late : TRUCE_GLOW.calm, power); } : null); };
+    if (stage) barrier();
     const bars = this.bars(g, sim, view, units, buildings, px, py);
 
     // The lit picture has drawn its own.
     if (!view.all && !stage) this.fog.draw(g, 0, 0);
+    if (!stage) barrier();
 
     const tags = this.statusTags(g, units, bars, px, py);
     const taken = [...bars, ...tags];
@@ -360,27 +372,27 @@ export class WorldRenderer {
       else frame(g, e.tx * TILE - 4, e.ty * TILE - 4, e.w * TILE + 8, e.h * TILE + 8, 14, color);
       g.globalAlpha = 1;
     };
-    const { feel } = view, marked: [Marked[], Marked[]] = [[], []], chosen: [Marked[], Marked[]] = [[], []], ghosts: Marked[] = [];
+    const { feel } = view, marked: Marked[][] = SIDE_COLOR.map(() => []), chosen: Marked[][] = SIDE_COLOR.map(() => []), ghosts: Marked[][] = SIDE_COLOR.map(() => []);
     for (const e of [...buildings, ...units]) {
       // A ring lies on the ground, and there is none under somebody in a hole. The outline tells the side.
       if (e.kind === 'unit' && !view.selection.has(e.id) && this.depth(sim, e, px(e), py(e)) > 5) continue;
       // Whoever is picked has the ring of the selection instead, which is thicker and brighter.
-      (view.selection.has(e.id) || view.boxed?.has(e.id) ? chosen : marked)[sideOf(view, e.owner)].push({ e, x: e.kind === 'unit' ? px(e) : e.x, y: e.kind === 'unit' ? py(e) : e.y });
+      (view.selection.has(e.id) || view.boxed?.has(e.id) ? chosen : marked)[this.sideOf(view, e.owner)].push({ e, x: e.kind === 'unit' ? px(e) : e.x, y: e.kind === 'unit' ? py(e) : e.y });
     }
     const fog = sim.fog[view.player];
-    for (const m of fog.ghosts.values()) if (!fog.rectVisible(m.tx, m.ty, m.w, m.h)) ghosts.push({ e: { kind: 'building', tx: m.tx, ty: m.ty, w: m.w, h: m.h }, x: 0, y: 0 });
-    sideMarks(g, ghosts, 1, 0.5);
-    for (const side of [0, 1] as const) { sideMarks(g, marked[side], side, side === 0 && chosen[0].length > 0 ? STEP_BACK : undefined); pickedMarks(g, chosen[side], side); }
+    for (const m of fog.ghosts.values()) if (!fog.rectVisible(m.tx, m.ty, m.w, m.h)) ghosts[this.sideOf(view, m.owner as PlayerId)].push({ e: { kind: 'building', tx: m.tx, ty: m.ty, w: m.w, h: m.h }, x: 0, y: 0 });
+    ghosts.forEach((all, side) => { sideMarks(g, all, side, 0.5); });
+    for (let side = 0; side < SIDE_COLOR.length; side++) { sideMarks(g, marked[side], side, side === 0 && chosen[0].length > 0 ? STEP_BACK : undefined); pickedMarks(g, chosen[side], side); }
     for (const e of [...buildings, ...units]) {
       const x = e.kind === 'unit' ? px(e) : e.x, y = e.kind === 'unit' ? py(e) : e.y, chosen = view.selection.has(e.id), picked = chosen ? 1 : view.boxed?.has(e.id) ? 0.7 : 0;
-      const pulse = chosen ? feel?.pulse(e.id) : null, color = pulse?.white ? '#FFFFFF' : ringColor(view, e.owner), size = pulse?.size ?? 1, struck = feel?.struck(e.id) ?? null;
+      const pulse = chosen ? feel?.pulse(e.id) : null, color = pulse?.white ? '#FFFFFF' : this.ringColor(view, e.owner), size = pulse?.size ?? 1, struck = feel?.struck(e.id) ?? null;
       // Only the ring springs, never the unit: in a crowd it would hide the others.
       if (size !== 1) { g.save(); g.translate(x, y); g.scale(size, size); g.translate(-x, -y); }
-      if (e.kind === 'unit' && UNITS[e.type].faction === 'analyticals') concentricRings(g, e, x, y, sim.onFault(e), picked ? { color, alpha: picked } : null, this.time, SIDE_BAR.shield[sideOf(view, e.owner)]);
+      if (e.kind === 'unit' && UNITS[e.type].faction === 'analyticals') concentricRings(g, e, x, y, sim.onFault(e), picked ? { color, alpha: picked } : null, this.time, SIDE_BAR.shield[this.sideOf(view, e.owner)]);
       else if (picked) ring(e, picked, color);
       if (size !== 1) g.restore();
       if (struck !== null) strikeRing(g, e, x, y, struck);
-      else if (!picked && view.hover === e.id) hoverRing(g, e, x, y, ringColor(view, e.owner));
+      else if (!picked && view.hover === e.id) hoverRing(g, e, x, y, this.ringColor(view, e.owner));
     }
   }
 
@@ -412,8 +424,8 @@ export class WorldRenderer {
 
   // ---- entities ----------------------------------------------------------------------------
 
-  private building(g: CanvasRenderingContext2D, sim: Sim, b: Building, fx: Effects, light: number, foe: boolean): void {
-    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)), light, foe, b.done ? null : handOn(sim, b))) return;
+  private building(g: CanvasRenderingContext2D, sim: Sim, b: Building, fx: Effects, light: number, side: number): void {
+    if (this.stage?.building(b, buildingFrame(b.type, this.time, isRunning(sim, b)), light, side, b.done ? null : handOn(sim, b))) return;
     const parts = buildingParts(b.type, buildingFrame(b.type, this.time, isRunning(sim, b)));
     if (fx.whiteout.has(b.id)) { for (const p of parts) g.drawImage(silhouette(p.image), Math.round(b.x) - p.half, Math.round(b.y) - p.half); return; }
     if ((this.flat ??= new FlatSites(fx, () => this.calm)).draw(g, b, this.time, parts, b.done ? null : handOn(sim, b))) return;
@@ -474,7 +486,7 @@ export class WorldRenderer {
     return deep < 1 ? 0 : deep;
   }
 
-  private unit(g: CanvasRenderingContext2D, sim: Sim, u: Unit, x: number, y: number, alpha: number, fx: Effects, light: number, foe: boolean): void {
+  private unit(g: CanvasRenderingContext2D, sim: Sim, u: Unit, x: number, y: number, alpha: number, fx: Effects, light: number, side: number): void {
     // In the air it tumbles once around.
     const air = this.flight(u), spin = air.k * Math.PI * 2 * (u.id % 2 ? 1 : -1);
     const facing = u.pfacing + wrapAngle(u.facing - u.pfacing) * alpha + spin;
@@ -485,7 +497,7 @@ export class WorldRenderer {
       const d = UNITS[u.type], certain = d.faction === 'stochastics' && assimilating(sim, u.owner), shiver = u.runaway > 0 ? Math.sin(this.time * 47 + u.id) * 2 : 0;
       const float = u.type === 'theis' || u.type === 'blackbox' ? Math.sin(this.time * 2.6 + u.id) * 1.6 + 2.5 : u.type === 'upwind' && u.moving ? Math.abs(Math.sin((sim.tick + alpha) * 0.5 + u.id)) * 2 : 0;
       const tear = unsure ? 0.25 + 0.75 * (leaving < SQUAD.dissolve ? 1 - leaving / SQUAD.dissolve : 0.7) : lost ? (u.runaway > 0 ? 1 : Math.max(0.05, (u.ood - OOD.warn) / (OOD.max - OOD.warn))) : 0;
-      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, lift: air.z, sunk: this.depth(sim, u, x, y), body: frames.body, top: frames.turret, tear, certain, light, foe, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
+      if (this.stage.unit(sim, u, x + shiver, y, { facing, turret, alt, float, lift: air.z, sunk: this.depth(sim, u, x, y), body: frames.body, top: frames.turret, tear, certain, light, side, double: d.variance && u.mode !== 'burrowed' && !certain ? (sim.tick < u.resetUntil ? 5 : 3) : 0 })) {
         if (sim.tick < u.noisyUntil) noiseFog(g, u, x, y, this.time);
         if (u.exposed) this.exposure(g, u, x, y);
         if (lost && !unsure) oodBox(g, u, x, y, this.time, u.runaway > 0);
@@ -671,7 +683,7 @@ export class WorldRenderer {
         g.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, k))), height);
         y += height + 1;
       };
-      const side = sideOf(view, e.owner);
+      const side = this.sideOf(view, e.owner);
       if (e.maxShield > 0 && !whole) bar(e.shield / e.maxShield, SIDE_BAR.shield[side], 2);
       const k = e.hp / e.maxHp;
       bar(k, SIDE_BAR.hp[side], small || whole ? 2 : 3);

@@ -1,6 +1,6 @@
 import { quality } from '../quality';
-import { WORLD_H, WORLD_W } from '../../engine/constants';
-import { FIELD, INKS, PROP, type Land, type Prop } from './land';
+import { TILE, WORLD_W } from '../../engine/constants';
+import { INKS, PROP, RES, type Land, type Prop } from './land';
 import { HEAD, NOISE, FULL_VS } from './shaders';
 
 /**
@@ -209,8 +209,8 @@ void main() {
 }`;
 
 /** The map as it looks from far above, for the small map: painted light, still water. */
-const PLATE_FS = `${HEAD}in vec2 t; out vec4 o; uniform sampler2D A, B; uniform vec4 sun, sky, deep, shallow;
-void main() { vec3 s = vec3(0.); for (int i = 0; i < 16; i++) { vec2 u = t + (vec2(i & 3, i >> 2) - 1.5) / vec2(2048., 1536.); vec4 a = textureLod(A, u, 0.), b = textureLod(B, u, 0.); vec2 n = b.xy * 2. - 1.; float d = max(0., dot(vec3(n, sqrt(max(0., 1. - dot(n, n)))), vec3(${LOW.join(',')}))), w = (b.z * 255. - 128.) * .5; vec3 c = a.rgb * (sky.rgb * 1.3 + sun.rgb * d * a.a); s += mix(c, mix(shallow.rgb * .5, deep.rgb * .9, smoothstep(2., 34., w)), smoothstep(-1., 1., w)); }
+const PLATE_FS = `${HEAD}in vec2 t; out vec4 o; uniform vec2 world; uniform sampler2D A, B; uniform vec4 sun, sky, deep, shallow;
+void main() { vec3 s = vec3(0.); for (int i = 0; i < 16; i++) { vec2 u = t + (vec2(i & 3, i >> 2) - 1.5) / world; vec4 a = textureLod(A, u, 0.), b = textureLod(B, u, 0.); vec2 n = b.xy * 2. - 1.; float d = max(0., dot(vec3(n, sqrt(max(0., 1. - dot(n, n)))), vec3(${LOW.join(',')}))), w = (b.z * 255. - 128.) * .5; vec3 c = a.rgb * (sky.rgb * 1.3 + sun.rgb * d * a.a); s += mix(c, mix(shallow.rgb * .5, deep.rgb * .9, smoothstep(2., 34., w)), smoothstep(-1., 1., w)); }
   s /= 16.; s = s * (2.51 * s + .03) / (s * (2.43 * s + .59) + .14); o = vec4(pow(clamp(s, 0., 1.), vec3(1. / 2.2)), 1.); }`;
 
 type GL = WebGL2RenderingContext;
@@ -231,7 +231,9 @@ export async function paint(gl: GL, land: Land, quad: WebGLVertexArrayObject, re
   for (let i = 0; ready && i < 900 && !programs.every((p) => gl.getProgramParameter(p, ready.COMPLETION_STATUS_KHR)); i++) await rest();
   for (const p of programs) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || p === height ? 'height' : 'painter');
 
-  const fine = !quality.light && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= WORLD_W * FINE ? FINE : 1, w = WORLD_W * fine, h = WORLD_H * fine, spare: (WebGLTexture | WebGLFramebuffer)[] = [];
+  // A larger map gets about as many pixels as the usual one: fewer for each tile, but no more to paint and to keep.
+  const WW = land.w * TILE, WH = land.h * TILE, full = (WORLD_W * FINE) / WW;
+  const fine = !quality.light && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= WW * full ? full : 1, w = Math.round(WW * fine), h = Math.round(WH * fine), spare: (WebGLTexture | WebGLFramebuffer)[] = [];
   const texture = (format: number, tw: number, th: number, levels = 1): WebGLTexture => {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, levels, format, tw, th);
@@ -246,7 +248,7 @@ export async function paint(gl: GL, land: Land, quad: WebGLVertexArrayObject, re
     spare.push(fb);
     return fb;
   };
-  const bind = (p: WebGLProgram, all: Record<string, WebGLTexture>): void => { gl.useProgram(p); Object.entries(all).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, n), i); }); gl.uniform2f(gl.getUniformLocation(p, 'world'), WORLD_W, WORLD_H); gl.uniform4f(gl.getUniformLocation(p, 'own'), ...land.mood.own); };
+  const bind = (p: WebGLProgram, all: Record<string, WebGLTexture>): void => { gl.useProgram(p); Object.entries(all).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(gl.getUniformLocation(p, n), i); }); gl.uniform2f(gl.getUniformLocation(p, 'world'), WW, WH); gl.uniform4f(gl.getUniformLocation(p, 'own'), ...land.mood.own); };
   /** A picture that fills its target, band by band. Another program may run in between, so each band sets everything again. */
   const fill = async (fb: WebGLFramebuffer, set: () => void): Promise<void> => {
     for (let y = 0; y < h; y += BAND) {
@@ -258,8 +260,8 @@ export async function paint(gl: GL, land: Land, quad: WebGLVertexArrayObject, re
     }
   };
 
-  const F = texture(gl.RGBA16F, FIELD.w, FIELD.h);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FIELD.w, FIELD.h, gl.RGBA, gl.FLOAT, land.fields);
+  const F = texture(gl.RGBA16F, land.w * RES, land.h * RES);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, land.w * RES, land.h * RES, gl.RGBA, gl.FLOAT, land.fields);
   const H = texture(gl.RGBA16F, w, h), K = texture(gl.RGBA8, w, h), P = texture(gl.RGBA8, w, h), { strike } = land.mood;
   await fill(onto(H, K), () => { bind(height, { F }); gl.uniform2f(gl.getUniformLocation(height, 'strike'), Math.cos(strike), Math.sin(strike)); });
 
@@ -286,7 +288,7 @@ export async function paint(gl: GL, land: Land, quad: WebGLVertexArrayObject, re
   await fill(onto(color, form), () => { bind(picture, { F, H, K, P }); gl.uniform4fv(gl.getUniformLocation(picture, 'ink'), inks); gl.uniform1f(gl.getUniformLocation(picture, 'size'), fine); });
   for (const t of [color, form]) { gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); }
 
-  const pw = WORLD_W / 4, ph = WORLD_H / 4, S = texture(gl.RGBA8, pw, ph), px = new Uint8ClampedArray(pw * ph * 4), { sun, sky, deep, shallow } = land.mood;
+  const pw = WW / 4, ph = WH / 4, S = texture(gl.RGBA8, pw, ph), px = new Uint8ClampedArray(pw * ph * 4), { sun, sky, deep, shallow } = land.mood;
   onto(S); bind(plate, { A: color, B: form });
   for (const [n, v] of Object.entries({ sun, sky, deep, shallow })) gl.uniform4f(gl.getUniformLocation(plate, n), v[0], v[1], v[2], 1);
   gl.viewport(0, 0, pw, ph); gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

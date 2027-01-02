@@ -30,7 +30,9 @@ export class AgentsAI extends AiPlayer {
   protected override readonly moreBarracks = 1;
   raids = 0;
   private raid: Raid | null = null;
-  private nextRaid = sec(this.style.raidFrom ?? RAID.first);
+  private nextRaid = 0;
+
+  protected override begin(sim: Sim): void { super.begin(sim); this.nextRaid = Math.max(this.when(this.style.raidFrom ?? RAID.first), sim.truce?.until ?? 0); }
   private readonly cooling = new Set<number>();
 
   // ---- caches ------------------------------------------------------------------------------
@@ -54,7 +56,7 @@ export class AgentsAI extends AiPlayer {
     const caches = buildings.filter((b) => b.type === CACHE.id);
     return [{
       def: CACHE, site: () => this.nextPost(sim, CACHE, buildings, halls),
-      when: caches.every((b) => b.done) && buildings.some((b) => BUILDINGS[b.type].role === 'extractor') && sim.tick > sec(FORWARD.after)
+      when: caches.every((b) => b.done) && buildings.some((b) => BUILDINGS[b.type].role === 'extractor') && sim.tick > this.when(FORWARD.after)
         && this.phase !== 'defend' && (this.frontOf(sim, this.posts(buildings, halls))?.share ?? 1) < FORWARD.limit - 0.08,
     }];
   }
@@ -64,7 +66,7 @@ export class AgentsAI extends AiPlayer {
     const caches = [...sim.buildings.values()].filter((b) => b.owner === this.me && b.type === CACHE.id && b.done);
     const front = this.frontOf(sim, caches);
     if (!front || front.share <= 0.1) return super.rallyPoint(sim, home);
-    const { post } = front, side = this.me === 0 ? 1 : -1;
+    const { post } = front, side = this.down(sim);
     return { x: post.x, y: post.y + side * 2 * TILE };
   }
 
@@ -87,7 +89,7 @@ export class AgentsAI extends AiPlayer {
     const { raid } = this;
     const squad = boxes.filter((u) => raid.ids.includes(u.id));
     const middle = squad.reduce((m, u) => ({ x: m.x + u.x / squad.length, y: m.y + u.y / squad.length }), { x: 0, y: 0 });
-    const guards = [...sim.units.values()].filter((e) => e.owner !== this.me && UNITS[e.type].role !== 'worker' && sim.canSee(this.me, e) && dist(e, middle) < 9 * TILE);
+    const guards = [...sim.units.values()].filter((e) => sim.foes(e.owner, this.me) && UNITS[e.type].role !== 'worker' && sim.canSee(this.me, e) && dist(e, middle) < 9 * TILE);
     if (squad.length <= raid.ids.length / 2 || strength(sim, guards) > 0.7 * strength(sim, squad) || sim.tick > raid.until) {
       this.raid = null;
       this.nextRaid = sim.tick + sec(RAID.gap);
@@ -142,7 +144,7 @@ export class AgentsAI extends AiPlayer {
   /** Without a guard the wave melts down in the field: go home unless it is already winning. */
   protected override broken(sim: Sim, party: Unit[]): boolean {
     if (party.some((u) => UNITS[u.type].calibration)) return false;
-    const foes = [...sim.units.values()].filter((e) => e.owner !== this.me && UNITS[e.type].role !== 'worker' && sim.canSee(this.me, e) && party.some((u) => dist(e, u) < 9 * TILE));
+    const foes = [...sim.units.values()].filter((e) => sim.foes(e.owner, this.me) && UNITS[e.type].role !== 'worker' && sim.canSee(this.me, e) && party.some((u) => dist(e, u) < 9 * TILE));
     return foes.length * 2 > party.length;
   }
 
@@ -150,7 +152,7 @@ export class AgentsAI extends AiPlayer {
 
   /** Behind the lines: enemy workers in sight, or else the rams and guards of an army that is busy with ours. */
   protected aimUltimate(sim: Sim, soldiers: Unit[], foes: Entity[]): Pt | null {
-    const workers = [...sim.units.values()].filter((e) => e.owner !== this.me && UNITS[e.type].role === 'worker' && sim.canSee(this.me, e));
+    const workers = [...sim.units.values()].filter((e) => sim.foes(e.owner, this.me) && UNITS[e.type].role === 'worker' && sim.canSee(this.me, e));
     const line = crowd(workers, 5);
     if (line && line.sum >= 2) return line.at;
     if (this.fighting(sim, soldiers).length < 4) return null;

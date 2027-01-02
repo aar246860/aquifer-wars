@@ -12,7 +12,7 @@ const PROJECTILE_SPEED = { bullet: 16, shell: 13, arty: 15 } as const;
 
 /** Shield first at 100%, then the rest on the hull scaled by the armour matrix. Returns points removed. */
 export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageType, source: number, by: PlayerId, shieldBonus?: WeaponDef['shieldBonus'], area = false): number {
-  if (target.dead) return 0;
+  if (target.dead || sim.truce) return 0;
   let dmg = sim.traits ? sim.traits.damage(target, raw, source, by, area, ARMOR_MATRIX[type][target.kind === 'unit' ? UNITS[target.type].armor : 'building']) : raw;
   let armor: keyof (typeof ARMOR_MATRIX)['normal'] = 'building';
   if (target.kind === 'unit') {
@@ -29,7 +29,7 @@ export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageT
   const hull = Math.min(target.hp, (dmg - absorbed / pierce) * ARMOR_MATRIX[type][armor]);
   target.hp -= hull;
   target.lastCombat = sim.tick;
-  sim.players[by].stats.damage += absorbed + hull;
+  if (by !== target.owner || sim.players.length === 2) sim.players[by].stats.damage += absorbed + hull;
   sim.events.push({ e: 'hit', x: target.x, y: target.y, id: target.id, shield: hull === 0, amount: absorbed + hull, ...(target.kind === 'unit' && target.air > 0 ? { air: true } : {}) });
   sim.traits?.after(target, source, by, absorbed + hull, area);
   if (target.kind === 'building' || UNITS[target.type].role === 'worker') {
@@ -45,7 +45,7 @@ export function applyDamage(sim: Sim, target: Entity, raw: number, type: DamageT
 function provoke(sim: Sim, target: Entity, source: number): void {
   if (target.kind !== 'unit' || target.orders.length > 0 || target.target || UNITS[target.type].role === 'worker') return;
   const attacker = sim.units.get(source);
-  if (attacker && attacker.owner !== target.owner && sim.canSee(target.owner, attacker)) target.target = attacker.id;
+  if (attacker && sim.foes(attacker.owner, target.owner) && sim.canSee(target.owner, attacker)) target.target = attacker.id;
 }
 
 /** A shot at a single target that goes astray: no damage, but the target knows it is under fire. */
@@ -59,11 +59,12 @@ function astray(sim: Sim, t: Entity, source: number): boolean {
 
 /** Damage without armour or attacker: shield first, then hull. `floor` is what it has to leave standing. */
 export function drain(sim: Sim, e: Entity, amount: number, by: PlayerId, floor = 0): void {
+  if (sim.truce) return;
   const absorbed = Math.min(e.shield, amount), hull = Math.min(Math.max(0, e.hp - floor), amount - absorbed);
   e.shield -= absorbed;
   e.hp -= hull;
   e.lastCombat = sim.tick;
-  sim.players[by].stats.damage += absorbed + hull;
+  if (by !== e.owner || sim.players.length === 2) sim.players[by].stats.damage += absorbed + hull;
   if (e.hp <= 0) kill(sim, e, by);
 }
 
@@ -105,7 +106,7 @@ function wallOnSegment(sim: Sim, shooter: PlayerId, x0: number, y0: number, x1: 
     const x = x0 + (dx * i) / steps, y = y0 + (dy * i) / steps;
     const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
     for (const wall of sim.walls) {
-      if (wall.owner !== shooter && wall.hp > 0 && wall.tiles.some((t) => t.tx === tx && t.ty === ty)) return { wall, x, y };
+      if (sim.foes(wall.owner, shooter) && wall.hp > 0 && wall.tiles.some((t) => t.tx === tx && t.ty === ty)) return { wall, x, y };
     }
   }
   return null;
@@ -119,7 +120,7 @@ function hitWall(sim: Sim, hit: { wall: Wall; x: number; y: number }, damage: nu
   const u = sim.units.get(source);
   hit.wall.hp -= u && sim.traits ? damage * sim.traits.walls(u.owner) : damage;
   sim.events.push({ e: 'wallHit', x: hit.x, y: hit.y });
-  if (!u || u.dead || u.owner === hit.wall.owner || u.mode === 'burrowed' || sim.traits?.unbent(u.owner)) return;
+  if (!u || u.dead || !sim.foes(u.owner, hit.wall.owner) || u.mode === 'burrowed' || sim.traits?.unbent(u.owner)) return;
   sim.events.push({ e: 'reflect', x: hit.x, y: hit.y, tx: u.x, ty: u.y, id: u.id });
   applyDamage(sim, u, damage * REFLECT, 'normal', 0, hit.wall.owner);
 }
@@ -196,7 +197,7 @@ function arc(sim: Sim, u: Unit, t: Entity, w: WeaponDef): void {
     const from = way[way.length - 1];
     let next: Unit | undefined, best = reach * TILE;
     for (const o of sim.units.values()) {
-      if (o.owner === u.owner || o.dead || way.includes(o) || !sim.canSee(u.owner, o)) continue;
+      if (!sim.foes(o.owner, u.owner) || o.dead || way.includes(o) || !sim.canSee(u.owner, o)) continue;
       const d = sim.edgeDistance(from.x, from.y, o);
       if (d < best) { best = d; next = o; }
     }
@@ -224,7 +225,7 @@ function spike(sim: Sim, u: Unit, t: Entity, w: WeaponDef): void {
   if (!deep) { if (!wall) victims.push(t); } else {
     const length = Math.sqrt((x1 - u.x) ** 2 + (y1 - u.y) ** 2), steps = Math.max(1, Math.ceil(length / 6));
     const struck = (e: Entity): boolean => {
-      if (e.owner === u.owner || e.dead || sim.edgeDistance(u.x, u.y, e) > length + SPIKE) return false;
+      if (!sim.foes(e.owner, u.owner) || e.dead || sim.edgeDistance(u.x, u.y, e) > length + SPIKE) return false;
       for (let i = 0; i <= steps; i++) if (sim.edgeDistance(u.x + ((x1 - u.x) * i) / steps, u.y + ((y1 - u.y) * i) / steps, e) <= SPIKE) return true;
       return false;
     };
@@ -299,8 +300,8 @@ function splash(sim: Sim, p: Projectile, w: WeaponDef): void {
   const rings = w.splash!;
   const outer = rings[rings.length - 1].radius * TILE;
   const victims: Entity[] = [];
-  for (const u of sim.units.values()) if (u.owner !== p.owner && !u.dead) victims.push(u);
-  for (const b of sim.buildings.values()) if (b.owner !== p.owner && !b.dead) victims.push(b);
+  for (const u of sim.units.values()) if (sim.foes(u.owner, p.owner) && !u.dead) victims.push(u);
+  for (const b of sim.buildings.values()) if (sim.foes(b.owner, p.owner) && !b.dead) victims.push(b);
   const hits: number[] = [];
   for (const v of victims) {
     const d = Math.max(0, sim.edgeDistance(p.x, p.y, v));
@@ -319,6 +320,7 @@ function splash(sim: Sim, p: Projectile, w: WeaponDef): void {
 
 /** Closest visible enemy within a radius; soldiers before workers before buildings. */
 export function acquire(sim: Sim, u: Unit, radius: number): Entity | undefined {
+  if (sim.truce) return undefined;
   let best: Entity | undefined;
   let bestClass = 9, bestD = Infinity;
   const consider = (e: Entity, cls: number, d: number): void => {
@@ -326,13 +328,13 @@ export function acquire(sim: Sim, u: Unit, radius: number): Entity | undefined {
     best = e; bestClass = cls; bestD = d;
   };
   sim.hash.forEachNear(u.x, u.y, radius + u.r + 16, (o) => {
-    if (o.owner === u.owner || o.dead || !sim.canSee(u.owner, o)) return;
+    if (!sim.foes(o.owner, u.owner) || o.dead || !sim.canSee(u.owner, o)) return;
     const d = sim.gap(u, o);
     if (d <= radius) consider(o, UNITS[o.type].role === 'worker' ? 1 : 0, d);
   });
   if (!best) {
     for (const b of sim.buildings.values()) {
-      if (b.owner === u.owner || b.dead) continue;
+      if (!sim.foes(b.owner, u.owner) || b.dead) continue;
       const d = sim.gap(u, b);
       if (d <= radius && sim.canSee(u.owner, b)) consider(b, BUILDINGS[b.type].role === 'barracks' ? 2 : 3, d);
     }

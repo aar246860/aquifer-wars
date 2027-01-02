@@ -1,4 +1,4 @@
-import { MAP_H, MAP_W, TILE, Terrain, WORLD_H, WORLD_W } from '../engine/constants';
+import { MAP_H, MAP_W, TILE, Terrain } from '../engine/constants';
 import { Prng } from '../engine/prng';
 import type { MapLayout } from '../map/mapData';
 import type { Vec3 } from './mesh';
@@ -69,17 +69,17 @@ function cells(rng: Prng, n: number): { edge: Float32Array; near: Float32Array; 
   return { edge, near, id };
 }
 
-export function renderTerrain({ id, terrain, bridges }: Pick<MapLayout, 'id' | 'terrain' | 'bridges'>, seed = 4207): HTMLCanvasElement {
+export function renderTerrain({ id, terrain, bridges, w: across = MAP_W, h: down = MAP_H }: Pick<MapLayout, 'id' | 'terrain' | 'bridges'> & Partial<Pick<MapLayout, 'w' | 'h'>>, seed = 4207): HTMLCanvasElement {
   const ink = inks(MOODS[id]);
   const rng = new Prng(seed);
   const broad = valueNoise(rng, 4, 4), mid = valueNoise(rng, 16, 3), fine = valueNoise(rng, 128, 2);
   const cracks = cells(rng, 14), pebbles = cells(rng, 40);
 
   const mask = (id: number, tx: number, ty: number): number =>
-    terrain[Math.max(0, Math.min(MAP_H - 1, ty)) * MAP_W + Math.max(0, Math.min(MAP_W - 1, tx))] === id ? 1 : 0;
+    terrain[Math.max(0, Math.min(down - 1, ty)) * across + Math.max(0, Math.min(across - 1, tx))] === id ? 1 : 0;
 
   const wet = terrain.includes(Terrain.WATER);
-  const W = WORLD_W, H = WORLD_H;
+  const W = across * TILE, H = down * TILE;
   const height = new Float32Array(W * H);
   const rgb = new Uint8Array(W * H * 3);
 

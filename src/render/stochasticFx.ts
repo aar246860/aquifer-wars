@@ -1,5 +1,5 @@
 import { BUILDINGS, ENKF, UNITS } from '../data';
-import { TICK_RATE, TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import { TICK_RATE, TILE } from '../engine/constants';
 import { Prng } from '../engine/prng';
 import type { Sim } from '../engine/sim';
 import type { PlayerId, Ultimate, Unit } from '../engine/types';
@@ -14,7 +14,6 @@ const AMETHYST = '#A873D6', EM = '#10B981', EMH = '#6EE7B7', FOG = '#A7F3D0', IN
 
 /** World pixels per pixel of the sheet. */
 const STEP = 2;
-const W = WORLD_W / STEP, H = WORLD_H / STEP;
 const FILL = [66, 34, 96] as const, VEIN = [16, 185, 129] as const, LINE = [167, 243, 208] as const;
 /** Opacity of the ground, of its veins and of its contour lines. */
 export const FIELD_ALPHA = { fill: 0.24, vein: 0.28, line: 0.3 } as const;
@@ -28,9 +27,10 @@ const wander = (x: number, y: number, f: number): number =>
  * It is painted again only when the set of nodes changes.
  */
 export class CorrelationLayer {
-  private readonly sheets: ({ key: string; canvas: HTMLCanvasElement } | null)[] = [null, null];
+  private readonly sheets: ({ key: string; canvas: HTMLCanvasElement } | null)[] = [null, null, null, null];
 
   private sheet(sim: Sim, p: PlayerId): HTMLCanvasElement | null {
+    const W = (sim.layout.w * TILE) / STEP, H = (sim.layout.h * TILE) / STEP;
     const nodes = [...sim.buildings.values()].filter((b) => b.owner === p && b.done && !b.dead && BUILDINGS[b.type].field);
     if (nodes.length === 0) return null;
     const key = nodes.map((b) => b.id).join(), old = this.sheets[p];
@@ -66,14 +66,14 @@ export class CorrelationLayer {
   draw(g: G, sim: Sim, viewer: PlayerId, camX: number, camY: number, w: number, h: number, scale: number): void {
     // Whole screen pixels, or fine seams would show between two strips.
     const snap = (tiles: number): number => Math.round(tiles * TILE * scale) / scale;
-    for (const p of [0, 1] as const) {
-      if (sim.players[p].faction !== 'stochastics') continue;
+    for (const { id: p, faction } of sim.players) {
+      if (faction !== 'stochastics') continue;
       const s = this.sheet(sim, p);
       if (!s) continue;
-      const x0 = Math.max(0, Math.floor(camX / TILE)), x1 = Math.min(WORLD_W / TILE, Math.ceil((camX + w) / TILE));
-      const y0 = Math.max(0, Math.floor(camY / TILE)), y1 = Math.min(WORLD_H / TILE, Math.ceil((camY + h) / TILE)), k = TILE / STEP;
+      const x0 = Math.max(0, Math.floor(camX / TILE)), x1 = Math.min(sim.layout.w, Math.ceil((camX + w) / TILE));
+      const y0 = Math.max(0, Math.floor(camY / TILE)), y1 = Math.min(sim.layout.h, Math.ceil((camY + h) / TILE)), k = TILE / STEP;
       const strip = (tx: number, ty: number, n: number, m: number): void => { g.drawImage(s, tx * k, ty * k, n * k, m * k, snap(tx), snap(ty), snap(tx + n) - snap(tx), snap(ty + m) - snap(ty)); };
-      if (p === viewer) { if (x1 > x0 && y1 > y0) strip(x0, y0, x1 - x0, y1 - y0); continue; }
+      if (!sim.foes(p, viewer)) { if (x1 > x0 && y1 > y0) strip(x0, y0, x1 - x0, y1 - y0); continue; }
       const fog = sim.fog[viewer];
       for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
         const from = tx;

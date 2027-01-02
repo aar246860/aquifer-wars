@@ -32,12 +32,11 @@ export interface Stage {
   traits: Trait[];
 }
 const freshStage = (): Stage => ({ branch: null, left: 0, ready: false, readyAt: 0, powerAt: 0, phantoms: 0, traits: [] });
-const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
-const BOTH = [0, 1] as const, USUAL = { chance: 1, more: 0 } as const, ORDER = [true, false] as const;
+const USUAL = { chance: 1, more: 0 } as const, ORDER = [true, false] as const;
 
 /** Everything about the second stage of a match. `Sim.traits` is null in a match without it. */
 export class Traits {
-  readonly stages: readonly [Stage, Stage] = [freshStage(), freshStage()];
+  readonly stages: readonly Stage[];
   /** A stream of its own: the one of the match draws the same numbers with and without branches. */
   readonly rng: Prng;
   readonly trails = new Trails();
@@ -46,12 +45,18 @@ export class Traits {
   readonly links = new Map<number, number>();
   private readonly extras = new Map<number, Extra>();
   private readonly spare: Extra[] = [];
-  private on: readonly [Lists, Lists] = [none(), none()];
+  private readonly on: Lists[];
+  private readonly all: readonly PlayerId[];
   private readonly spot: Point = { x: 0, y: 0 };
   /** What armour leaves of the hit that is being worked out. */
   private soak = 1;
 
-  constructor(readonly sim: Sim, seed: number) { this.rng = new Prng((seed ^ 0x5bd1e995) >>> 0); }
+  constructor(readonly sim: Sim, seed: number, players = 2) {
+    this.rng = new Prng((seed ^ 0x5bd1e995) >>> 0);
+    this.all = Array.from({ length: players }, (_, i) => i as PlayerId);
+    this.stages = this.all.map(freshStage);
+    this.on = this.all.map(none);
+  }
 
   // ---- the choice ----------------------------------------------------------------------------
 
@@ -63,7 +68,7 @@ export class Traits {
     const { sim } = this, d = BRANCHES[id], me = sim.players[p];
     if (d.faction !== me.faction || this.stages[p].branch) return 'branchLocked';
     if (!this.hall(p)) return 'needHall';
-    for (const role of d.requires) if (!this.owns(p, role)) return 'needStage';
+    if (!sim.rules?.turbo) for (const role of d.requires) if (!this.owns(p, role)) return 'needStage';
     return me.data < d.data ? 'noData' : me.compute < d.compute ? 'noCompute' : null;
   }
 
@@ -81,7 +86,7 @@ export class Traits {
     if (why) { this.sim.notice(p, why); return; }
     this.sim.spend(p, d.data, d.compute);
     s.branch = id;
-    s.left = secs(d.seconds);
+    s.left = secs(d.seconds / this.sim.rush.research);
     this.sim.events.push({ e: 'branch', owner: p, branch: id, ready: false });
   }
 
@@ -100,7 +105,7 @@ export class Traits {
     s.traits = [...d.rules.map(ruleTrait), morphTrait(d.morph)];
     const lists = none();
     for (const k of LISTED) for (const t of s.traits) if (t[k]) lists[k].push(t);
-    this.on = p === 0 ? [lists, this.on[1]] : [this.on[0], lists];
+    this.on[p] = lists;
     for (const u of this.sim.units.values()) if (u.owner === p && !u.dead) for (const t of lists.born) t.born!(this, u, this.of(u));
     this.refresh();
     this.sim.events.push({ e: 'branch', owner: p, branch: d.id, ready: true });
@@ -158,7 +163,7 @@ export class Traits {
 
   step(): void {
     const { sim } = this, { tick } = sim;
-    for (const p of BOTH) {
+    for (const p of this.all) {
       const s = this.stages[p];
       if (s.branch && !s.ready && this.hall(p) && --s.left <= 0) this.start(p);
       for (const t of this.on[p].tick) t.tick!(this, p);
@@ -175,7 +180,7 @@ export class Traits {
     if (tick % REFRESH === 0) { this.settle(); this.refresh(); }
   }
 
-  private refresh(): void { for (const first of ORDER) for (const p of BOTH) for (const t of this.on[p].refresh) if (!!t.first === first) t.refresh!(this, p); }
+  private refresh(): void { for (const first of ORDER) for (const p of this.all) for (const t of this.on[p].refresh) if (!!t.first === first) t.refresh!(this, p); }
 
   /** Pays what was put off, and holds up the skills of whoever lags. */
   private settle(): void {
@@ -187,7 +192,7 @@ export class Traits {
       if (x.owed <= 0) continue;
       const pay = Math.min(x.owed, x.owed * (REFRESH / Math.max(REFRESH, x.owedUntil - tick)));
       x.owed = x.owed - pay < 0.05 ? 0 : x.owed - pay;
-      drain(this.sim, u, pay, other(u.owner));
+      drain(this.sim, u, pay, this.sim.rival(u.owner));
     }
   }
 
@@ -216,7 +221,7 @@ export class Traits {
     if (rule.aims && !target) { sim.notice(p, 'noTarget'); return; }
     sim.players[p].compute -= d.compute;
     sim.players[p].stats.ultimates++;
-    this.stages[p].powerAt = sim.tick + secs(d.cooldown);
+    this.stages[p].powerAt = sim.tick + secs(d.cooldown / sim.rush.cooldown);
     const at = this.bend(p, x, y) ?? { x, y }, from = sim.tick + Math.max(1, secs(d.warn));
     this.powers.push({ id: sim.newId(), kind: d.kind, owner: p, x: at.x, y: at.y, at: sim.tick, from, until: from + Math.max(1, secs(d.lasts)), target, done: 0, todo: 0 });
     sim.events.push({ e: 'power', owner: p, branch: this.stages[p].branch!, x: at.x, y: at.y });
@@ -271,9 +276,9 @@ export class Traits {
 
   /** Stands in a zone of the other side that takes its attention away. */
   jammed(u: Unit, x: Extra): boolean {
-    const foe = other(u.owner);
-    if (!(x.zones & (foe === 0 ? 1 : 2))) return false;
-    for (const t of this.stages[foe].traits) if (t.jams) return true;
+    const from = x.zones & this.sim.foeBits[u.owner];
+    if (from === 0) return false;
+    for (const foe of this.all) if (from & (1 << foe)) for (const t of this.stages[foe].traits) if (t.jams) return true;
     return false;
   }
 
@@ -355,7 +360,7 @@ export class Traits {
   /** Takes over damage that was meant for somebody else, as long as that does not kill. True if it did. */
   carry(u: Unit | undefined, amount: number): boolean {
     if (!u || u.dead || amount <= 0 || this.apart(u) || u.hp + u.shield <= amount + 1) return false;
-    drain(this.sim, u, amount, other(u.owner));
+    drain(this.sim, u, amount, this.sim.rival(u.owner));
     return true;
   }
 
@@ -364,7 +369,7 @@ export class Traits {
     if (this.powers.length === 0) return null;
     const at = this.spot;
     at.x = x; at.y = y;
-    for (const a of this.powers) if (a.owner !== p && this.works(a)) POWERS[a.kind].bend?.(this, a, p, at);
+    for (const a of this.powers) if (this.sim.foes(a.owner, p) && this.works(a)) POWERS[a.kind].bend?.(this, a, p, at);
     return at.x === x && at.y === y ? null : at;
   }
 
@@ -388,11 +393,13 @@ export class Traits {
 
   /** Is the head of this well kept from player p? Those around the buildings of the other side. */
   masked(p: PlayerId, r: Resource): boolean {
-    const foe = other(p);
-    let far = 0;
-    for (const t of this.stages[foe].traits) far = Math.max(far, t.masks ?? 0);
-    if (far === 0) return false;
-    for (const b of this.sim.buildings.values()) if (b.owner === foe && b.done && BUILDINGS[b.type].role === 'hall' && (b.x - r.x) ** 2 + (b.y - r.y) ** 2 < (far * TILE) ** 2) return true;
+    for (const foe of this.all) {
+      if (!this.sim.foes(foe, p)) continue;
+      let far = 0;
+      for (const t of this.stages[foe].traits) far = Math.max(far, t.masks ?? 0);
+      if (far === 0) continue;
+      for (const b of this.sim.buildings.values()) if (b.owner === foe && b.done && BUILDINGS[b.type].role === 'hall' && (b.x - r.x) ** 2 + (b.y - r.y) ** 2 < (far * TILE) ** 2) return true;
+    }
     return false;
   }
 
@@ -402,7 +409,7 @@ export class Traits {
     for (const u of sim.units.values()) {
       const x = this.of(u);
       if (!x.hidden && u.mode !== 'burrowed') continue;
-      let found = (x.zones & (u.owner === 0 ? 2 : 1)) !== 0;
+      let found = (x.zones & sim.foeBits[u.owner]) !== 0;
       for (const a of this.powers) if (!found && this.works(a) && POWERS[a.kind].reveals?.(this, a, u)) found = true;
       if (u.mode === 'burrowed') { u.exposed ||= found; continue; }
       x.found = found || this.spotted(u);
@@ -412,10 +419,10 @@ export class Traits {
     let near = 0, found = false;
     for (const t of this.stages[u.owner].traits) near = Math.max(near, t.betrayed ?? 0);
     this.sim.hash.forEachNear(u.x, u.y, 7 * TILE, (o) => {
-      if (o.owner !== u.owner && !o.dead && this.sim.gap(u, o) <= Math.max(near, UNITS[o.type].detect ?? 0) * TILE) found = true;
+      if (this.sim.foes(o.owner, u.owner) && !o.dead && this.sim.gap(u, o) <= Math.max(near, UNITS[o.type].detect ?? 0) * TILE) found = true;
     });
     if (found) return true;
-    for (const b of this.sim.buildings.values()) if (b.owner !== u.owner && b.done && !b.dead && this.sim.gap(u, b) <= DETECTION[BUILDINGS[b.type].role === 'hall' ? 'hall' : 'building'] * TILE) return true;
+    for (const b of this.sim.buildings.values()) if (this.sim.foes(b.owner, u.owner) && b.done && !b.dead && this.sim.gap(u, b) <= DETECTION[BUILDINGS[b.type].role === 'hall' ? 'hall' : 'building'] * TILE) return true;
     return false;
   }
 

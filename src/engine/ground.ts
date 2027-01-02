@@ -13,7 +13,7 @@ export interface Gate { base: PlayerId; lens: Ellipse; wells: Resource[] }
 
 export function gatesOf(sim: Sim): Gate[] {
   const out: Gate[] = [];
-  for (const base of [0, 1] as const) {
+  for (const { id: base } of sim.players) {
     const hx = sim.layout.starts[base].tx + 2, hy = sim.layout.starts[base].ty + 1.5;
     const far = (x: number, y: number): number => Math.sqrt((x - hx) ** 2 + (y - hy) ** 2);
     const wells = sim.wells.filter((w) => !w.rich && far(w.x / TILE, w.y / TILE) <= FISSURE.reach);
@@ -41,7 +41,7 @@ export function stepGround(sim: Sim): void {
     for (const c of due) giveWay(sim, c);
   }
   if (!sim.restless) return;
-  if (sim.tick % 6 === 0) for (const base of [0, 1] as const) if (sim.tick >= sim.gateAt[base]) tread(sim, base);
+  if (sim.tick % 6 === 0) for (const { id: base } of sim.players) if (sim.tick >= sim.gateAt[base]) tread(sim, base);
   if (sim.layout.id === 'river') stepFlood(sim);
 }
 
@@ -65,11 +65,9 @@ function tread(sim: Sim, base: PlayerId): void {
   crack(sim, sim.newId(), spot.x, spot.y);
 }
 
-const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
-
 /** The ground makes no difference between the sides. What it does counts for the other one: somebody has let them walk into it. */
 function hurt(sim: Sim, u: Unit, damage: number): void {
-  applyDamage(sim, u, damage * (UNITS[u.type].splashTaken ?? 1), 'normal', 0, other(u.owner));
+  applyDamage(sim, u, damage * (UNITS[u.type].splashTaken ?? 1), 'normal', 0, sim.rival(u.owner));
 }
 
 function giveWay(sim: Sim, c: Crack): void {

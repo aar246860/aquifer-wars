@@ -45,11 +45,11 @@ function detected(sim: Sim, u: Unit): boolean {
   let found = false;
   sim.hash.forEachNear(u.x, u.y, WIDEST_DETECTOR + u.r, (o) => {
     const reach = UNITS[o.type].detect;
-    if (reach && o.owner !== u.owner && !o.dead && sim.gap(u, o) <= reach * TILE) found = true;
+    if (reach && sim.foes(o.owner, u.owner) && !o.dead && sim.gap(u, o) <= reach * TILE) found = true;
   });
   if (found) return true;
   for (const b of sim.buildings.values()) {
-    if (b.owner === u.owner || !b.done || b.dead) continue;
+    if (!sim.foes(b.owner, u.owner) || !b.done || b.dead) continue;
     if (sim.gap(u, b) <= DETECTION[BUILDINGS[b.type].role === 'hall' ? 'hall' : 'building'] * TILE) return true;
   }
   return false;
@@ -64,7 +64,7 @@ export function hotspots(sim: Sim, p: PlayerId): { tx: number; ty: number }[] {
   const sensors = [...sim.units.values()].filter((u) => u.owner === p && UNITS[u.type].kriging);
   if (sensors.length === 0) return [];
   for (const e of sim.units.values()) {
-    if (e.owner === p || sim.fog[p].visibleAt(e.x, e.y)) continue;
+    if (!sim.foes(e.owner, p) || sim.fog[p].visibleAt(e.x, e.y)) continue;
     if (!sensors.some((s) => { const d = UNITS[s.type]; return (s.x - e.x) ** 2 + (s.y - e.y) ** 2 <= ((d.sight + d.kriging!) * TILE) ** 2; })) continue;
     const tx = Math.floor(e.x / TILE), ty = Math.floor(e.y / TILE);
     spots.set(`${tx},${ty}`, { tx, ty });

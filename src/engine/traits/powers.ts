@@ -9,7 +9,7 @@ import type { Active, Power } from './hooks';
 import type { Traits } from './index';
 
 const numbers = (t: Traits, a: Active): Readonly<Record<string, number>> => t.spec(a).with;
-const foes = (t: Traits, a: Active, visit: (u: Unit) => void): void => { for (const u of t.sim.units.values()) if (u.owner !== a.owner && !u.dead && t.inside(a, u.x, u.y)) visit(u); };
+const foes = (t: Traits, a: Active, visit: (u: Unit) => void): void => { for (const u of t.sim.units.values()) if (t.sim.foes(u.owner, a.owner) && !u.dead && t.inside(a, u.x, u.y)) visit(u); };
 const friends = (t: Traits, a: Active, visit: (u: Unit) => void): void => { for (const u of t.sim.units.values()) if (u.owner === a.owner && !u.dead && t.inside(a, u.x, u.y)) visit(u); };
 const thin = (e: Entity): number => (e.kind === 'unit' ? UNITS[e.type].splashTaken ?? 1 : 1);
 
@@ -28,7 +28,7 @@ export const POWERS: Record<PowerKind, Power> = {
   },
 
   refraction: {
-    pace: (t, a, u) => (u.owner !== a.owner && t.inside(a, u.x, u.y) ? numbers(t, a).pace : 1),
+    pace: (t, a, u) => (t.sim.foes(u.owner, a.owner) && t.inside(a, u.x, u.y) ? numbers(t, a).pace : 1),
     deflects(t, a, u, from) {
       if (u.owner !== a.owner || !t.inside(a, u.x, u.y) || (from && t.inside(a, from.x, from.y)) || t.rng.next() >= numbers(t, a).deflect) return false;
       if (from) t.trails.add('deflect', a.owner, t.sim.tick, from.x, from.y, u.x, u.y);
@@ -38,7 +38,7 @@ export const POWERS: Record<PowerKind, Power> = {
       if (p === a.owner || !t.inside(a, at.x, at.y)) return;
       const dx = at.x - a.x, dy = at.y - a.y, l = Math.sqrt(dx * dx + dy * dy), r = (t.spec(a).radius + 0.5) * TILE;
       // Straight at the middle: out on the side of whoever aimed.
-      if (l < 1) { at.x = a.x + (p === 0 ? -r : r); return; }
+      if (l < 1) { at.x = a.x + (p === 0 || p === 3 ? -r : r); return; }
       at.x = a.x + (dx / l) * r; at.y = a.y + (dy / l) * r;
     },
   },
@@ -57,8 +57,8 @@ export const POWERS: Record<PowerKind, Power> = {
         const at = gridPoint(a.done, a.todo), x = a.x + at[0] * TILE, y = a.y + at[1] * TILE;
         a.done++;
         t.trails.add('shell', a.owner, sim.tick, x, y, x, y);
-        for (const u of sim.units.values()) if (u.owner !== a.owner && !u.dead && sim.edgeDistance(x, y, u) <= n.burst * TILE) applyDamage(sim, u, n.damage * thin(u), 'normal', 0, a.owner, undefined, true);
-        for (const b of sim.buildings.values()) if (b.owner !== a.owner && !b.dead && sim.edgeDistance(x, y, b) <= n.burst * TILE * 0.5) applyDamage(sim, b, n.damage, 'normal', 0, a.owner, undefined, true);
+        for (const u of sim.units.values()) if (sim.foes(u.owner, a.owner) && !u.dead && sim.edgeDistance(x, y, u) <= n.burst * TILE) applyDamage(sim, u, n.damage * thin(u), 'normal', 0, a.owner, undefined, true);
+        for (const b of sim.buildings.values()) if (sim.foes(b.owner, a.owner) && !b.dead && sim.edgeDistance(x, y, b) <= n.burst * TILE * 0.5) applyDamage(sim, b, n.damage, 'normal', 0, a.owner, undefined, true);
       }
     },
   },
@@ -91,7 +91,7 @@ export const POWERS: Record<PowerKind, Power> = {
       const { sim } = t;
       let found = 0, best = t.branch(p)!.power.radius * TILE;
       for (const e of [...sim.units.values(), ...sim.buildings.values()]) {
-        if (e.owner === p || e.dead || !sim.canSee(p, e)) continue;
+        if (!sim.foes(e.owner, p) || e.dead || !sim.canSee(p, e)) continue;
         const d = sim.edgeDistance(x, y, e);
         if (d < best) { best = d; found = e.id; }
       }
@@ -133,10 +133,10 @@ export const POWERS: Record<PowerKind, Power> = {
       for (const b of t.sim.buildings.values()) if (b.owner === a.owner && b.done && BUILDINGS[b.type].role === 'supply' && (b.x - a.x) ** 2 + (b.y - a.y) ** 2 <= (n.reach * TILE) ** 2) nodes++;
       a.until += secs(Math.min(n.most, nodes) * n.perNode);
     },
-    pace: (t, a, u) => (u.owner !== a.owner && t.inside(a, u.x, u.y) ? numbers(t, a).pace : 1),
-    idles: (t, a, u) => u.owner !== a.owner && u.orders[0]?.t === 'gather' && t.inside(a, u.x, u.y),
-    halts: (t, a, b) => b.owner !== a.owner && t.inside(a, b.x, b.y),
-    reveals: (t, a, u) => u.owner !== a.owner && t.inside(a, u.x, u.y),
+    pace: (t, a, u) => (t.sim.foes(u.owner, a.owner) && t.inside(a, u.x, u.y) ? numbers(t, a).pace : 1),
+    idles: (t, a, u) => t.sim.foes(u.owner, a.owner) && u.orders[0]?.t === 'gather' && t.inside(a, u.x, u.y),
+    halts: (t, a, b) => t.sim.foes(b.owner, a.owner) && t.inside(a, b.x, b.y),
+    reveals: (t, a, u) => t.sim.foes(u.owner, a.owner) && t.inside(a, u.x, u.y),
   },
 
   storm: {

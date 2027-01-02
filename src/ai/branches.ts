@@ -37,8 +37,13 @@ export class Pilot {
   private lean = 0;
   /** In this match it goes the other way. */
   private whim = false;
+  /** Seconds before it spends anything on the second stage, where the rules of the match set them. */
+  from: number | null = null;
+  /** Whom it is up against. */
+  foe: PlayerId;
 
   constructor(private readonly me: PlayerId, seed: number, private readonly forced?: BranchId) {
+    this.foe = me === 0 ? 1 : 0;
     this.rng = new Prng((seed ^ 0xb4a9c) >>> 0);
     // Two computers of the same mind would always play the same match.
     this.lean = this.rng.range(-0.35, 0.35);
@@ -57,7 +62,7 @@ export class Pilot {
   has(sim: Sim, id: BranchId): boolean { return sim.traits?.branch(this.me)?.id === id; }
 
   private look(sim: Sim): Look {
-    const foe: PlayerId = this.me === 0 ? 1 : 0, all = [...this.seen.values()], n = Math.max(1, all.length), home = sim.layout.starts[this.me];
+    const { foe } = this, all = [...this.seen.values()], n = Math.max(1, all.length), home = sim.layout.starts[this.me];
     let rough = 0, tiles = 0;
     for (let ty = home.ty - 10; ty <= home.ty + 12; ty += 2) for (let tx = home.tx - 10; tx <= home.tx + 13; tx += 2) {
       const g = sim.nav.terrainAt(tx * TILE, ty * TILE);
@@ -74,7 +79,7 @@ export class Pilot {
   keep(sim: Sim, kept: { data: number; compute: number }): { data: number; compute: number } {
     const t = sim.traits!, s = t.stages[this.me], d = BRANCHES[this.goal(sim)];
     if (!s.branch) {
-      const why = sim.tick > FROM[sim.players[this.me].faction] * 24 ? t.problem(this.me, d.id) : 'needStage';
+      const why = sim.tick > (this.from ?? FROM[sim.players[this.me].faction]) * 24 ? t.problem(this.me, d.id) : 'needStage';
       return why === null || why === 'noData' || why === 'noCompute' ? { data: Math.max(kept.data, sim.players[this.me].compute >= d.compute ? d.data : 0), compute: Math.max(kept.compute, d.compute) } : kept;
     }
     return s.ready && s.powerAt - sim.tick < 10 * 24 ? { data: kept.data, compute: Math.max(kept.compute, d.power.compute) } : kept;
@@ -85,7 +90,7 @@ export class Pilot {
     for (const e of foes) if (isUnit(e) && !e.squad) { const w = sim.weapon(e); this.seen.set(e.id, { shoots: w.delivery !== 'tool', big: w.damage > 12 || !!UNITS[e.type].siege }); }
     if (!t.stages[this.me].branch) {
       const id = this.goal(sim);
-      if (sim.tick > FROM[sim.players[this.me].faction] * 24 && t.problem(this.me, id) === null) issue({ c: 'branch', player: this.me, branch: id });
+      if (sim.tick > (this.from ?? FROM[sim.players[this.me].faction]) * 24 && t.problem(this.me, id) === null) issue({ c: 'branch', player: this.me, branch: id });
       return;
     }
     const d = t.branch(this.me);

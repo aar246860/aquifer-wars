@@ -2,6 +2,7 @@ import {
   AQUIFER, BUILDINGS, ECONOMY, ENKF, SHIELD, SQUAD, SUBSIDENCE, THM, UNITS, buildingFor, orderBandwidth, unitFor,
   type BuildingDef, type BuildingType, type FactionId, type UnitDef, type UnitType, type WeaponDef,
 } from '../data';
+import { COLLAPSE_PER_TICK, TURBO, USUAL, type MatchRuleset } from '../data/ruleset';
 import { FogMap } from '../map/fog';
 import { createLayout, type MapId, type MapLayout } from '../map/mapData';
 import { NavGrid, type TileRect } from '../map/navGrid';
@@ -10,14 +11,15 @@ import { SpatialHash } from '../map/spatialHash';
 import { interference, rechargeOf, touchesClay } from './aquifer';
 import { updateUnit } from './behavior';
 import { applyCommand } from './commands';
-import { stepProjectiles } from './combat';
-import { DT, MAP_W, TILE, Terrain, secs, speedPerTick } from './constants';
+import { kill, stepProjectiles } from './combat';
+import { DT, TILE, Terrain, secs, speedPerTick } from './constants';
 import { updateBuilding } from './economy';
 import { gatesOf, stepGround, type Gate } from './ground';
 import { stepMovement } from './movement';
 import { createPhysics, type AquiferPhysicsEngine, type PhysicsMode } from './physics';
 import { stepStrikes } from './skills';
 import { Prng } from './prng';
+import { raiseBarrier, stepTruce, beyond, type Truce } from './ruleset';
 import { stepDetection, swiftness } from './stochastics';
 import { Traits } from './traits';
 import { compacted, stepUltimates } from './ultimates';
@@ -28,7 +30,8 @@ import { rooted } from './types';
 
 export interface SimOptions {
   seed: number;
-  factions?: [FactionId, FactionId];
+  /** One for every player: two, or as many as the map has starts. */
+  factions?: readonly FactionId[];
   map?: MapId;
   /** Leave out bases and workers; tests and scenarios place their own. */
   empty?: boolean;
@@ -40,11 +43,16 @@ export interface SimOptions {
   tauQ?: number;
   /** Can every side choose one of its two branches? */
   branches?: boolean;
+  /** Rules on top of the standard ones. */
+  rules?: MatchRuleset;
 }
 
 const freshStats = () => ({
   mined: 0, trained: 0, built: 0, unitsLost: 0, buildingsLost: 0, unitsKilled: 0, buildingsRazed: 0, damage: 0, distilled: 0, ultimates: 0,
 });
+
+/** Which way the units of each player look when they come out. */
+const FACING = [0.6, 0.6 + Math.PI, Math.PI - 0.6, -0.6] as const;
 
 /** The complete game state. It changes only inside `step()`, and only commands steer it. */
 export class Sim {
@@ -65,16 +73,28 @@ export class Sim {
   readonly restless: boolean;
   /** Clay at the exits of the bases, and the tick from which each base can crack again. */
   readonly gates: readonly Gate[];
-  readonly gateAt: [number, number] = [0, 0];
+  readonly gateAt: number[];
   readonly walls: Wall[] = [];
   projectiles: Projectile[] = [];
   ultimates: Ultimate[] = [];
   strikes: Strike[] = [];
   /** Second stage of the factions; null in a match without it. */
   readonly traits: Traits | null;
-  readonly players: [PlayerState, PlayerState];
-  readonly fog: [FogMap, FogMap] = [new FogMap(), new FogMap()];
-  readonly hash = new SpatialHash<Unit>();
+  readonly players: readonly PlayerState[];
+  /** Side of every player. */
+  readonly teams: readonly number[];
+  /** For every player the bits (1 << id) of all others that are not on its side. */
+  readonly foeBits: readonly number[];
+  /** What each player has seen. Players of one side share the same map. */
+  readonly fog: readonly FogMap[];
+  readonly hash: SpatialHash<Unit>;
+  /** Rules on top of the standard ones, or null. */
+  readonly rules: MatchRuleset | null;
+  /** How much quicker everything goes; all 1 by the standard rules. */
+  readonly rush: { readonly [K in keyof typeof USUAL]: number };
+  readonly maxBandwidth: number;
+  /** The barrier between the sides while a ceasefire lasts. */
+  truce: Truce | null = null;
   events: SimEvent[] = [];
   winner: PlayerId | 'draw' | null = null;
   private queue: Command[] = [];
@@ -83,14 +103,25 @@ export class Sim {
 
   constructor(opts: SimOptions) {
     this.rng = new Prng(opts.seed);
-    this.traits = opts.branches ? new Traits(this, opts.seed) : null;
+    const factions = opts.factions ?? ['analyticals', 'numerics'], turbo = opts.rules?.turbo ? TURBO : null;
+    this.rules = opts.rules ?? null;
+    this.rush = turbo ?? USUAL;
+    this.maxBandwidth = opts.rules?.bandwidth ?? ECONOMY.maxBandwidth;
+    this.teams = factions.map((_, i) => opts.rules?.teams?.[i] ?? i);
+    this.foeBits = this.teams.map((a) => this.teams.reduce((bits, b, i) => (a === b ? bits : bits | (1 << i)), 0));
+    this.gateAt = factions.map(() => 0);
+    this.traits = opts.branches ? new Traits(this, opts.seed, factions.length) : null;
     this.layout = createLayout(opts.map);
-    this.nav = new NavGrid(this.layout.terrain);
-    const [f0, f1] = opts.factions ?? ['analyticals', 'numerics'];
+    const { w, h, starts } = this.layout;
+    if (factions.length > starts.length) throw new Error(`${this.layout.id} has room for ${starts.length}`);
+    this.nav = new NavGrid(this.layout.terrain, w, h);
+    this.hash = new SpatialHash<Unit>(w * TILE, h * TILE);
+    const maps: FogMap[] = [];
+    this.fog = this.teams.map((side, i) => { const first = this.teams.indexOf(side); maps.push(first < i ? maps[first] : new FogMap(w, h)); return maps[i]; });
     const player = (id: PlayerId, faction: FactionId): PlayerState => ({
-      id, faction, data: ECONOMY.startData, compute: ECONOMY.startCompute, charge: 0, ultimateAt: 0, stats: freshStats(),
+      id, faction, data: turbo?.data ?? ECONOMY.startData, compute: turbo?.compute ?? ECONOMY.startCompute, charge: 0, ultimateAt: 0, stats: freshStats(),
     });
-    this.players = [player(0, f0), player(1, f1)];
+    this.players = factions.map((f, i) => player(i as PlayerId, f));
 
     for (const s of this.layout.resources) {
       const id = this.newId();
@@ -109,14 +140,16 @@ export class Sim {
     this.restless = opts.restless ?? (!opts.empty && (opts.physics ?? 'legacy') === 'legacy');
     this.gates = gatesOf(this);
     this.physics = createPhysics(opts.physics ?? 'legacy', this, opts.tauQ);
+    if (opts.rules?.ceasefire) this.truce = raiseBarrier(this, secs(opts.rules.ceasefire));
     if (!opts.empty) {
+      const crew = turbo?.workers ?? ECONOMY.startWorkers;
       for (const p of this.players) {
         const at = this.layout.starts[p.id];
         const hall = this.spawnBuilding(p.id, buildingFor(p.faction, 'hall').id, at.tx, at.ty, true);
-        const toward = p.id === 0 ? -1 : 1;
-        for (let i = 0; i < ECONOMY.startWorkers; i++) {
+        const toward = at.ty < h / 2 ? -1 : 1;
+        for (let i = 0; i < crew; i++) {
           this.spawnUnit(p.id, unitFor(p.faction, 'worker').id,
-            hall.x + (i - (ECONOMY.startWorkers - 1) / 2) * 26, hall.y + toward * (hall.h * TILE * 0.5 + 38));
+            hall.x + (i - (crew - 1) / 2) * 26, hall.y + toward * (hall.h * TILE * 0.5 + 38));
         }
       }
     }
@@ -124,13 +157,22 @@ export class Sim {
     this.updateFog();
   }
 
+  // ---- sides -------------------------------------------------------------------------------
+
+  /** Are these two on different sides? */
+  foes(a: number, b: number): boolean { return this.teams[a] !== this.teams[b]; }
+  /** Whom something counts for that nobody did: in a duel the other one, among more of them the one it happened to. */
+  rival(p: PlayerId): PlayerId { return this.players.length > 2 ? p : p === 0 ? 1 : 0; }
+  /** Has a player everything this needs? */
+  unlocked(p: PlayerId, requires: readonly BuildingType[]): boolean { return this.rules?.turbo === true || requires.every((r) => this.has(p, r)); }
+
   // ---- setup -------------------------------------------------------------------------------
 
   newId(): number { return this.nextId++; }
 
   spawnUnit(owner: PlayerId, type: UnitType, x: number, y: number): Unit {
     const d = UNITS[type];
-    const facing = owner === 0 ? 0.6 : 0.6 + Math.PI;
+    const facing = FACING[owner];
     const u: Unit = {
       kind: 'unit', id: this.newId(), owner, type, x, y, px: x, py: y,
       facing, turret: facing, pfacing: facing, pturret: facing, r: d.radius,
@@ -176,6 +218,7 @@ export class Sim {
     }
     const pending = this.queue;
     this.queue = [];
+    if (this.truce) stepTruce(this);
     for (const c of pending) applyCommand(this, c);
     this.traits?.step();
     stepUltimates(this);
@@ -246,7 +289,7 @@ export class Sim {
   gap(u: Unit, e: Entity | Resource): number { return this.edgeDistance(u.x, u.y, e) - u.r; }
 
   canSee(player: PlayerId, e: Entity): boolean {
-    return e.owner === player || (e.kind === 'unit'
+    return !this.foes(player, e.owner) || (e.kind === 'unit'
       ? this.fog[player].visibleAt(e.x, e.y) && (e.mode !== 'burrowed' || e.exposed) && !this.traits?.hides(e)
       : this.fog[player].rectVisible(e.tx, e.ty, e.w, e.h));
   }
@@ -258,9 +301,9 @@ export class Sim {
   }
 
   bandwidthCap(p: PlayerId): number {
-    let cap = 0;
+    let cap: number = this.rush.bandwidth;
     for (const b of this.buildings.values()) if (b.owner === p && b.done) cap += this.bdef(b).bandwidth;
-    return Math.min(cap, ECONOMY.maxBandwidth);
+    return Math.min(cap, this.maxBandwidth);
   }
 
   /** Includes units still in production, so a queue can never overshoot the cap. An airdropped squad needs none. */
@@ -307,14 +350,15 @@ export class Sim {
   /** Why a building cannot go here, or null when it can. Units on the site are handled at placement. */
   siteProblem(p: PlayerId, type: BuildingType, tx: number, ty: number): Notice | null {
     const d = BUILDINGS[type];
-    for (const r of d.requires) if (!this.has(p, r)) return 'needTech';
+    if (!this.unlocked(p, d.requires)) return 'needTech';
+    if (this.truce && beyond(this, p, (tx + d.w / 2) * TILE, (ty + d.h / 2) * TILE)) return 'ceasefire';
     if (d.role === 'ultimate') for (const b of this.buildings.values()) if (b.owner === p && b.type === type && !b.dead) return 'onlyOne';
     if (d.role === 'extractor') {
       const node = this.nodeAt(tx, ty);
       if (!node || node.extractor) return 'needNode';
     } else {
       for (let y = ty; y < ty + d.h; y++) {
-        for (let x = tx; x < tx + d.w; x++) if (this.nav.isBlocked(x, y) || this.nav.terrain[y * MAP_W + x] === Terrain.BRIDGE) return 'badSite';
+        for (let x = tx; x < tx + d.w; x++) if (this.nav.isBlocked(x, y) || this.nav.terrain[y * this.nav.w + x] === Terrain.BRIDGE) return 'badSite';
       }
     }
     for (let y = ty; y < ty + d.h; y++) {
@@ -345,7 +389,7 @@ export class Sim {
   }
 
   field(tx: number, ty: number): FlowField {
-    const key = ty * MAP_W + tx;
+    const key = ty * this.nav.w + tx;
     let f = this.fields.get(key);
     if (!f || f.version !== this.nav.version) {
       if (this.fields.size > 24) this.fields.clear();
@@ -403,14 +447,16 @@ export class Sim {
   }
 
   private updateFog(): void {
-    for (const p of [0, 1] as const) {
+    for (const { id: p } of this.players) {
       const fog = this.fog[p];
+      // One map for a whole side.
+      if (this.fog.indexOf(fog) < p) continue;
       if (this.tick > 0) fog.now = this.tick;
       fog.beginUpdate();
-      for (const u of this.units.values()) if (u.owner === p) fog.reveal(u.x, u.y, this.def(u).sight);
-      for (const b of this.buildings.values()) if (b.owner === p) fog.reveal(b.x, b.y, b.done ? this.traits?.lookout(p, b.type, this.bdef(b).sight) ?? this.bdef(b).sight : 3);
+      for (const u of this.units.values()) if (!this.foes(u.owner, p)) fog.reveal(u.x, u.y, this.def(u).sight);
+      for (const b of this.buildings.values()) if (!this.foes(b.owner, p)) fog.reveal(b.x, b.y, b.done ? this.traits?.lookout(b.owner, b.type, this.bdef(b).sight) ?? this.bdef(b).sight : 3);
       for (const f of this.ultimates) {
-        if (f.k !== 'enkf' || f.owner !== p) continue;
+        if (f.k !== 'enkf' || this.foes(f.owner, p)) continue;
         for (const w of this.wells) if (f.wells.includes(w.id)) fog.reveal(w.x, w.y, ENKF.reveal);
       }
       for (const g of fog.ghosts.values()) {
@@ -418,7 +464,7 @@ export class Sim {
       }
       for (const w of this.wells) if (fog.rectVisible(w.tx, w.ty, w.w, w.h)) fog.heads.set(w.id, w.head);
       for (const b of this.buildings.values()) {
-        if (b.owner !== p && fog.rectVisible(b.tx, b.ty, b.w, b.h)) {
+        if (this.foes(b.owner, p) && fog.rectVisible(b.tx, b.ty, b.w, b.h)) {
           fog.ghosts.set(b.id, { id: b.id, type: b.type, owner: b.owner, tx: b.tx, ty: b.ty, w: b.w, h: b.h, progress: b.progress });
         }
       }
@@ -426,10 +472,40 @@ export class Sim {
   }
 
   private checkVictory(): void {
+    if (this.players.length > 2) { this.checkSides(); return; }
     const alive = [false, false];
     for (const b of this.buildings.values()) alive[b.owner] = true;
     if (alive[0] && alive[1]) return;
     this.winner = alive[0] ? 0 : alive[1] ? 1 : 'draw';
+  }
+
+  /** With more than two players whoever loses the last hall is out; the match goes on until one side is left. */
+  private checkSides(): void {
+    let halls = 0;
+    for (const b of this.buildings.values()) if (this.bdef(b).role === 'hall') halls |= 1 << b.owner;
+    for (const p of this.players) {
+      if (p.out !== undefined) { this.crumble(p.id); continue; }
+      if (halls & (1 << p.id)) continue;
+      p.out = this.tick;
+      let at: { x: number; y: number } | null = null;
+      for (const b of this.buildings.values()) if (b.owner === p.id) at ??= b;
+      const s = this.layout.starts[p.id];
+      for (const u of this.units.values()) if (u.owner === p.id) { u.orders = []; u.route = null; u.target = 0; u.holdFire = true; }
+      for (const b of this.buildings.values()) if (b.owner === p.id) b.queue = [];
+      this.events.push({ e: 'fallen', owner: p.id, x: at?.x ?? (s.tx + 2) * TILE, y: at?.y ?? (s.ty + 1.5) * TILE });
+    }
+    const left = this.players.filter((p) => p.out === undefined);
+    if (left.every((p) => !this.foes(p.id, left[0].id))) this.winner = left[0]?.id ?? 'draw';
+  }
+
+  /** What is left of a fallen player goes down piece by piece. */
+  private crumble(p: PlayerId): void {
+    let n = COLLAPSE_PER_TICK;
+    for (const list of [this.units, this.buildings]) for (const e of list.values()) {
+      if (e.owner !== p || e.dead) continue;
+      kill(this, e, p);
+      if (--n === 0) return;
+    }
   }
 
   /** Exact fingerprint of the state: JSON keeps every bit of a double. */
@@ -444,6 +520,7 @@ export class Sim {
       // Left out where there is nothing to tell.
       physics: this.physics.trace(),
       traits: this.traits?.trace(),
+      ...(this.rules && { truce: this.truce?.until ?? null, out: this.players.map((p) => p.out ?? null), teams: this.teams }),
       walls: this.walls.map((w) => [w.id, w.x, w.y, w.hp, w.until]),
       projectiles: this.projectiles.map((p) => [p.id, p.x, p.y, p.age]),
     });

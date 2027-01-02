@@ -113,7 +113,7 @@ function fight(sim: Sim, u: Unit, chase: boolean): boolean {
 function validTarget(sim: Sim, u: Unit, limit: number): Entity | undefined {
   if (!u.target) return undefined;
   const t = sim.entity(u.target);
-  return t && t.owner !== u.owner && sim.canSee(u.owner, t) && sim.gap(u, t) <= limit ? t : undefined;
+  return t && !sim.truce && sim.foes(t.owner, u.owner) && sim.canSee(u.owner, t) && sim.gap(u, t) <= limit ? t : undefined;
 }
 
 function idle(sim: Sim, u: Unit): void {

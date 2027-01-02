@@ -2,7 +2,7 @@ import type { BuildingType, FactionId, SkillDef, UnitType } from '../data';
 import type { BranchId } from '../data/branches';
 import type { TileRect } from '../map/navGrid';
 
-export type PlayerId = 0 | 1;
+export type PlayerId = 0 | 1 | 2 | 3;
 export type ResKind = 'data' | 'compute';
 
 export type Order =
@@ -184,6 +184,8 @@ export interface PlayerState {
   /** Distillation charge 0-100, and the tick from which the ultimate is off cooldown. */
   charge: number; ultimateAt: number;
   stats: Stats;
+  /** With more than two players: the tick on which this one fell. */
+  out?: number;
 }
 
 type Base = { player: PlayerId };
@@ -208,7 +210,7 @@ export type Notice =
   | 'noData' | 'noCompute' | 'noBandwidth' | 'queueFull' | 'badSite' | 'needField'
   | 'needNode' | 'enemyOnSite' | 'tooCloseToWells' | 'needTech' | 'noEnergy' | 'onCooldown'
   | 'deployed' | 'burrowed' | 'noSeed' | 'unexplored' | 'runaway' | 'onlyOne' | 'needUltimate' | 'noCharge' | 'noTarget'
-  | 'unseen' | 'busy' | 'branchLocked' | 'needHall' | 'needStage' | 'needBranch';
+  | 'unseen' | 'ceasefire' | 'busy' | 'branchLocked' | 'needHall' | 'needStage' | 'needBranch';
 
 /** What happened during a tick. Audio and particles read these; the simulation never does. */
 export type SimEvent =
@@ -267,6 +269,10 @@ export type SimEvent =
   /** A stream has run through all arms of one level. */
   | { e: 'stream'; owner: PlayerId; level: number; rare: boolean; arms: Arm[]; ids: number[] }
   | { e: 'land'; id: number; x: number; y: number; heavy: boolean }
+  /** The barrier of a ceasefire has come down. `across`: it also ran from west to east. */
+  | { e: 'truce'; across: boolean }
+  /** One of more than two players has lost the last hall. */
+  | { e: 'fallen'; owner: PlayerId; x: number; y: number }
   | { e: 'notice'; owner: PlayerId; code: Notice };
 
 export type { TileRect };

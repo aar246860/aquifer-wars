@@ -1,12 +1,11 @@
 import { BUILDINGS, OOD, UNITS } from '../../data';
 import type { RuleSpec } from '../../data/branches';
 import { TILE, Terrain, secs } from '../constants';
-import type { Building, Entity, PlayerId, Unit } from '../types';
+import type { Building, Entity, Unit } from '../types';
 import { PARTNERS, type Extra, type Trait } from './hooks';
 import type { Traits } from './index';
 
 type Spec<K extends RuleSpec['trait']> = Extract<RuleSpec, { trait: K }>;
-const other = (p: PlayerId): PlayerId => (p === 0 ? 1 : 0);
 const soldier = (u: Unit): boolean => UNITS[u.type].role !== 'worker';
 /** What is left of a factor once only `keep` of its loss counts. */
 export const eased = (factor: number, keep: number): number => 1 - (1 - factor) * keep;
@@ -68,7 +67,7 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
           seen = version;
           own.length = 0;
           for (const b of sim.buildings.values()) if (b.owner === p && b.done && !b.dead) own.push(b);
-          for (const id of t.links.keys()) if (sim.buildings.get(id)?.owner !== other(p)) t.links.delete(id);
+          for (const id of t.links.keys()) if ((sim.buildings.get(id)?.owner ?? p) === p) t.links.delete(id);
           for (const a of own) { let n = 0; for (const b of own) if (b !== a && aligned(a, b, s.gap)) n++; if (n > 0) t.links.set(a.id, n); }
         }
         for (const u of sim.units.values()) {
@@ -141,7 +140,7 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
     let me: Unit, traits: Traits, n = 0, unreal = 0;
     // One of a swarm weighs less than a whole unit. A phantom is no measurement: it adds nothing, and enough of them mislead.
     const look = (o: Unit): void => {
-      if (o.owner === me.owner || o.dead || !traits.sim.canSee(me.owner, o)) return;
+      if (!traits.sim.foes(o.owner, me.owner) || o.dead || !traits.sim.canSee(me.owner, o)) return;
       if (traits.of(o).phantom) unreal++; else n = Math.min(s.most, n + Math.min(1, UNITS[o.type].bandwidth));
     };
     return {
@@ -182,7 +181,7 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
     siteFree: (type) => BUILDINGS[type].role === 'supply',
     lookout: (type) => (BUILDINGS[type].role === 'supply' ? s.sight : 0),
     refresh(t, p) {
-      const bit = p === 0 ? 1 : 2, reach = (s.radius * TILE) ** 2, close = (s.own * TILE) ** 2;
+      const bit = 1 << p, reach = (s.radius * TILE) ** 2, close = (s.own * TILE) ** 2;
       nodes.length = 0;
       for (const b of t.sim.buildings.values()) if (b.owner === p && b.done && !b.dead && BUILDINGS[b.type].role === 'supply') nodes.push(b);
       // A lurker in the ground measures too: a small zone that comes along with the army.
@@ -194,8 +193,8 @@ const RULES: { [K in RuleSpec['trait']]: (s: Spec<K>) => Trait } = {
         x.zones = inside ? x.zones | bit : x.zones & ~bit;
       }
     },
-    strike(t, p, _from, to, damage) { return to.kind === 'unit' && t.of(to).zones & (p === 0 ? 1 : 2) ? damage * s.pierce : damage; },
-    pace: (_t, u, x) => (x.zones & (u.owner === 0 ? 1 : 2) ? s.pace : 1),
+    strike(t, p, _from, to, damage) { return to.kind === 'unit' && t.of(to).zones & (1 << p) ? damage * s.pierce : damage; },
+    pace: (_t, u, x) => (x.zones & (1 << u.owner) ? s.pace : 1),
   }),
 
   StochasticEnsembleSplit: (s) => {

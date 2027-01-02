@@ -5,18 +5,19 @@ export interface TileRect { x0: number; y0: number; x1: number; y1: number }
 
 export class NavGrid {
   /** Number of things blocking each tile: rock, water, buildings, resources, force walls. */
-  readonly blocked = new Uint8Array(MAP_W * MAP_H);
+  readonly blocked: Uint8Array;
   readonly terrain: Uint8Array;
   /** Bumped on every change, so paths and flow fields know when they are stale. */
   version = 0;
 
-  constructor(terrain: Uint8Array) {
+  constructor(terrain: Uint8Array, readonly w: number = MAP_W, readonly h: number = MAP_H) {
     this.terrain = terrain;
+    this.blocked = new Uint8Array(w * h);
     for (let i = 0; i < terrain.length; i++) if (terrain[i] === Terrain.ROCK || terrain[i] === Terrain.WATER) this.blocked[i] = 1;
   }
 
   isBlocked(tx: number, ty: number): boolean {
-    return tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H || this.blocked[ty * MAP_W + tx] > 0;
+    return tx < 0 || ty < 0 || tx >= this.w || ty >= this.h || this.blocked[ty * this.w + tx] > 0;
   }
 
   isBlockedAt(x: number, y: number): boolean {
@@ -25,12 +26,12 @@ export class NavGrid {
 
   terrainAt(x: number, y: number): number {
     const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
-    if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return Terrain.ROCK;
-    return this.terrain[ty * MAP_W + tx];
+    if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) return Terrain.ROCK;
+    return this.terrain[ty * this.w + tx];
   }
 
   block(tx: number, ty: number, w: number, h: number, delta: 1 | -1): void {
-    for (let y = ty; y < ty + h; y++) for (let x = tx; x < tx + w; x++) this.blocked[y * MAP_W + x] += delta;
+    for (let y = ty; y < ty + h; y++) for (let x = tx; x < tx + w; x++) this.blocked[y * this.w + x] += delta;
     this.version++;
   }
 
@@ -38,7 +39,7 @@ export class NavGrid {
   nearestFree(tx: number, ty: number, accept?: (x: number, y: number) => boolean): { tx: number; ty: number } | null {
     const ok = (x: number, y: number) => !this.isBlocked(x, y) && (!accept || accept(x, y));
     if (ok(tx, ty)) return { tx, ty };
-    for (let r = 1; r < MAP_W; r++) {
+    for (let r = 1; r < this.w; r++) {
       let best: { tx: number; ty: number } | null = null;
       let bestD = Infinity;
       for (let y = ty - r; y <= ty + r; y++) {

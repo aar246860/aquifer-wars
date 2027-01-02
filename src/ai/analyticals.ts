@@ -2,7 +2,7 @@ import { BUILDINGS, ULTIMATES, UNITS, buildingFor, type BuildingDef } from '../d
 import { TILE } from '../engine/constants';
 import type { Sim } from '../engine/sim';
 import type { Building, Entity, Resource, Unit } from '../engine/types';
-import { AiPlayer, crowd, dist, sec, strength, type Plan, type Site } from './ai';
+import { AiPlayer, crowd, dist, strength, type Plan, type Site } from './ai';
 import { hypot } from '../engine/exact';
 
 const TOWER = buildingFor('analyticals', 'supply');
@@ -59,10 +59,12 @@ export class AnalyticalAI extends AiPlayer {
     const towers = buildings.filter((b) => b.type === TOWER.id), settled = towers.every((b) => b.done);
     const node = settled && has('barracks') ? this.darkNode(sim, halls) : undefined;
     return [
+      // Where nothing else has to wait for a tower, the barracks still need its field.
+      { def: TOWER, when: sim.rules?.turbo === true && towers.length === 0 },
       { def: TOWER, when: !!node, site: () => this.towerBeside(sim, TOWER, node!, halls) },
       {
         def: TOWER, site: () => this.forwardSite(sim, TOWER, [...towers, ...halls.slice(0, 1)], FORWARD.step, FORWARD.limit),
-        when: settled && has('extractor') && sim.tick > sec(FORWARD.after) && this.phase !== 'defend' && (this.frontOf(sim, [...towers, ...halls])?.share ?? 1) < FORWARD.limit,
+        when: settled && has('extractor') && sim.tick > this.when(FORWARD.after) && this.phase !== 'defend' && (this.frontOf(sim, [...towers, ...halls])?.share ?? 1) < FORWARD.limit,
       },
     ];
   }

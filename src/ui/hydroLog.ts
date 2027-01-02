@@ -1,6 +1,6 @@
 import { version } from '../../package.json';
 import { HYDRO } from '../data/hydrogeology';
-import { MAP_H, MAP_W, TICK_RATE } from '../engine/constants';
+import { TICK_RATE } from '../engine/constants';
 import type { AquiferField } from '../engine/physics';
 import { wellCell } from '../engine/physics/ground';
 import type { Sim } from '../engine/sim';
@@ -59,7 +59,7 @@ export class HydroLog {
     let total = 0;
     for (const q of this.drawn) total += q;
     const row = [sim.tick / TICK_RATE, field.days, b.pumped, total / n, b.storage, b.clayElastic, b.clayVirgin, b.river, b.rim, solver.missing, view.error, view.drawdown, view.compaction, view.sunken];
-    for (let i = 0; i < this.drawn.length; i++) row.push(round(solver.level[i], 4), round(solver.h[solver.nx + wellCell(sim.wells[i])], 4), round(this.drawn[i] / n, 2));
+    for (let i = 0; i < this.drawn.length; i++) row.push(round(solver.level[i], 4), round(solver.h[solver.nx + wellCell(sim.wells[i], sim.layout.w, sim.layout.h)], 4), round(this.drawn[i] / n, 2));
     this.rows.push(row);
     this.drawn.fill(0);
     this.last = sim.tick;
@@ -82,18 +82,18 @@ export class HydroLog {
 
   /** The same series, with everything that is needed to draw it: scales, ground, place of the wells and the fields at the end. */
   json(match: Record<string, unknown>): string {
-    const { field, sim } = this, { solver } = field, cells = Array.from({ length: MAP_W * MAP_H }, (_, k) => k);
+    const { field, sim } = this, { solver } = field, { w: across, h: down } = sim.layout, cells = Array.from({ length: across * down }, (_, k) => k);
     return JSON.stringify({
       game: 'AQUIFER WARS', version, physics: 'pde2d', match,
       note: `Simulated aquifer of a game map; it describes no real site. Heads in m above datum. One second of the match is one hour of the aquifer.${solver.tauQ > 0 ? ' With a lagging flux, bursts of a few hours ring on this grid: heads near a well may oscillate and even rise above rest.' : ''}`,
-      grid: { nx: MAP_W, ny: MAP_H, cell_m: HYDRO.cell, order: 'row by row from the north-west corner', step_d: solver.dt },
+      grid: { nx: across, ny: down, cell_m: HYDRO.cell, order: 'row by row from the north-west corner', step_d: solver.dt },
       parameters: { ...HYDRO, tauQ: solver.tauQ },
       wells: sim.wells.map((w, i) => {
-        const k = wellCell(w), column = k % MAP_W, row = Math.floor(k / MAP_W);
+        const k = wellCell(w, across, down), column = k % across, row = Math.floor(k / across);
         return { id: this.names[i], column, row, x_m: (column + 0.5) * HYDRO.cell, y_m: (row + 0.5) * HYDRO.cell };
       }),
       columns: this.columns, rows: this.rows,
-      transmissivity_m2_per_d: cells.map((k) => solver.T[k + MAP_W]),
+      transmissivity_m2_per_d: cells.map((k) => solver.T[k + across]),
       final: { head_m: cells.map((k) => round(solver.h0 - field.drawdown(k), 4)), virgin_compaction_m: cells.map((k) => round(field.compaction(k), 6)) },
     });
   }

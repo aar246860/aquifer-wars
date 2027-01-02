@@ -1,9 +1,10 @@
 import { MAP_H, MAP_W, Terrain, type TerrainId } from '../engine/constants';
+import { BASIN } from './layouts/basin';
 import { FAULT } from './layouts/fault';
 import { RIVER } from './layouts/river';
 import { STANDARD } from './layouts/standard';
 
-export type MapId = 'standard' | 'river' | 'fault';
+export type MapId = 'standard' | 'river' | 'fault' | 'basin';
 
 export interface ResourceSpot {
   res: 'data' | 'compute';
@@ -18,53 +19,64 @@ type Spot = { tx: number; ty: number };
 
 /** Only one half of a map is authored; the other half is its point reflection, so both sides are equal. */
 export interface Blueprint {
+  /** Tiles; left out: the usual size. */
+  size?: [w: number, h: number];
+  /** A quarter is authored instead of a half: reflected to the other side, downwards, and both. */
+  quarters?: true;
   rocks: Rect[];
   clay: Ellipse[];
-  /** Zones given in tiles from the map centre. They have to be their own point reflection. */
+  /** Zones given in tiles from the map centre. They have to be their own reflection. */
   fault?: (dx: number, dy: number) => boolean;
   water?: (dx: number, dy: number) => boolean;
   bridges?: Rect[];
   wells: [number, number][];
   rich: [number, number][];
   nodes: [number, number][];
+  /** Hall origins that suit an expansion, where they are not the usual ones. */
+  halls?: [number, number][];
   /** Where an army looks for the last hidden buildings; covers both halves. */
   sweep: [number, number][];
 }
 
 export interface MapLayout {
   id: MapId;
+  /** Size in tiles. */
+  w: number; h: number;
   terrain: Uint8Array;
   resources: ResourceSpot[];
   bridges: Rect[];
   /** Soft ground, both halves. */
   clay: Ellipse[];
-  /** Hall origin (top-left tile) per player. */
-  starts: [Spot, Spot];
+  /** Hall origin (top-left tile) per player: upper left, lower right, and with four of them upper right and lower left. */
+  starts: Spot[];
   /** Hall origins that suit an expansion. */
   naturals: Spot[];
   sweep: Spot[];
 }
 
-const BLUEPRINTS: Record<MapId, Blueprint> = { standard: STANDARD, river: RIVER, fault: FAULT };
-
-const mirrorRect = ([x, y, w, h]: Rect): Rect => [MAP_W - x - w, MAP_H - y - h, w, h];
+const BLUEPRINTS: Record<MapId, Blueprint> = { standard: STANDARD, river: RIVER, fault: FAULT, basin: BASIN };
 
 export function createLayout(id: MapId = 'standard'): MapLayout {
-  const { rocks, clay, fault, water, bridges = [], wells, rich, nodes, sweep } = BLUEPRINTS[id];
-  const terrain = new Uint8Array(MAP_W * MAP_H);
+  const { size: [W, H] = [MAP_W, MAP_H], quarters, rocks, clay, fault, water, bridges = [], wells, rich, nodes, halls, sweep } = BLUEPRINTS[id];
+  const terrain = new Uint8Array(W * H);
+  /** All places of a rectangle: itself, its point reflection, and of a quarter the other two as well. */
+  const all = ([x, y, w, h]: Rect): Rect[] => {
+    const mx = W - x - w, my = H - y - h;
+    return quarters ? [[x, y, w, h], [mx, my, w, h], [mx, y, w, h], [x, my, w, h]] : [[x, y, w, h], [mx, my, w, h]];
+  };
   const soft = (x: number, y: number): boolean => clay.some(([cx, cy, rx, ry]) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1);
   const paint = (rects: Rect[], t: TerrainId): void => {
-    for (const [x, y, w, h] of rects) for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) terrain[ty * MAP_W + tx] = t;
+    for (const [x, y, w, h] of rects) for (let ty = y; ty < y + h; ty++) for (let tx = x; tx < x + w; tx++) terrain[ty * W + tx] = t;
   };
   const zone = (inside: ((dx: number, dy: number) => boolean) | undefined, t: TerrainId): void => {
     if (!inside) return;
-    for (let i = 0; i < terrain.length; i++) if (inside((i % MAP_W) + 0.5 - MAP_W / 2, Math.floor(i / MAP_W) + 0.5 - MAP_H / 2)) terrain[i] = t;
+    for (let i = 0; i < terrain.length; i++) if (inside((i % W) + 0.5 - W / 2, Math.floor(i / W) + 0.5 - H / 2)) terrain[i] = t;
   };
-  const both = (rects: Rect[]): Rect[] => rects.flatMap((r) => [r, mirrorRect(r)]);
+  const both = (rects: Rect[]): Rect[] => rects.flatMap(all);
 
   for (let i = 0; i < terrain.length; i++) {
-    const x = (i % MAP_W) + 0.5, y = Math.floor(i / MAP_W) + 0.5;
-    if (soft(x, y) || soft(MAP_W - x, MAP_H - y)) terrain[i] = Terrain.CLAY;
+    const x = (i % W) + 0.5, y = Math.floor(i / W) + 0.5;
+    if (soft(x, y) || soft(W - x, H - y) || (quarters && (soft(W - x, y) || soft(x, H - y)))) terrain[i] = Terrain.CLAY;
   }
   zone(fault, Terrain.FAULT);
   paint(both(rocks), Terrain.ROCK);
@@ -73,20 +85,16 @@ export function createLayout(id: MapId = 'standard'): MapLayout {
 
   const resources: ResourceSpot[] = [];
   const add = (res: 'data' | 'compute', x: number, y: number, w: number, h: number, isRich: boolean): void => {
-    resources.push({ res, tx: x, ty: y, w, h, rich: isRich });
-    const [mx, my] = mirrorRect([x, y, w, h]);
-    if (mx !== x || my !== y) resources.push({ res, tx: mx, ty: my, w, h, rich: isRich });
+    all([x, y, w, h]).forEach(([tx, ty], i, list) => { if (list.findIndex((o) => o[0] === tx && o[1] === ty) === i) resources.push({ res, tx, ty, w, h, rich: isRich }); });
   };
   for (const [x, y] of wells) add('data', x, y, 2, 1, false);
   for (const [x, y] of rich) add('data', x, y, 2, 1, true);
   for (const [x, y] of nodes) add('compute', x, y, 2, 2, false);
 
-  const start = { tx: 8, ty: 8 };
-  const natural = { tx: 8, ty: 37 };
-  const mirrorHall = (p: Spot): Spot => ({ tx: MAP_W - p.tx - 4, ty: MAP_H - p.ty - 3 });
+  const hall = ([x, y]: readonly [number, number]): Spot[] => all([x, y, 4, 3]).map(([tx, ty]) => ({ tx, ty }));
   return {
-    id, terrain, resources, bridges: both(bridges), clay: clay.flatMap(([cx, cy, rx, ry]): Ellipse[] => [[cx, cy, rx, ry], [MAP_W - cx, MAP_H - cy, rx, ry]]),
-    starts: [start, mirrorHall(start)], naturals: [natural, mirrorHall(natural)],
+    id, w: W, h: H, terrain, resources, bridges: both(bridges), clay: clay.flatMap(([cx, cy, rx, ry]) => all([cx, cy, 0, 0]).filter(([x, y], i, list) => list.findIndex((o) => o[0] === x && o[1] === y) === i).map(([x, y]): Ellipse => [x, y, rx, ry])),
+    starts: hall([8, 8]), naturals: (halls ?? [[8, 37]] as [number, number][]).flatMap(hall),
     sweep: sweep.map(([tx, ty]) => ({ tx, ty })),
   };
 }

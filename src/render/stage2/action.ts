@@ -40,6 +40,13 @@ interface Row { x0: number; y0: number; x1: number; y1: number; life: number; ma
 export const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const roll = (a: number, b: number): number => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
+/** Who may have hurt somebody: the nearest enemy soldier. */
+function blameOf(sim: Sim, hurt: { x: number; y: number; owner: PlayerId }): PlayerId {
+  let best: PlayerId = hurt.owner, near = Infinity;
+  for (const u of sim.units.values()) { if (!sim.foes(u.owner, hurt.owner)) continue; const d = (u.x - hurt.x) ** 2 + (u.y - hurt.y) ** 2; if (d < near) { near = d; best = u.owner; } }
+  return best;
+}
+
 /** What happens: turns events of the match into light, sparks, smoke and marks that burn out by themselves. */
 export class Action {
   /** Clock of the pictures: stands still while the match does. */
@@ -73,6 +80,9 @@ export class Action {
   /** What follows a moment later, like the next jump of an arc. */
   private next: { at: number; run: () => void }[] = [];
   private viewer: PlayerId = 0;
+  private sides: Pick<Sim, 'foes'> | null = null;
+  /** Does somebody belong to the viewer, or to an ally? */
+  private ours(owner: PlayerId): boolean { return !this.sides?.foes(owner, this.viewer); }
 
   constructor(private readonly calm: () => boolean) {}
 
@@ -86,6 +96,7 @@ export class Action {
   /** Reads one tick of events. Fights in the fog stay dark. */
   consume(sim: Sim, viewer: PlayerId): void {
     this.viewer = viewer;
+    this.sides = sim;
     const seen = (x: number, y: number): boolean => sim.fog[viewer].visibleAt(x, y);
     for (const ev of sim.events) if ('x' in ev ? seen(ev.x, ev.y) : 'x0' in ev ? seen(ev.x0, ev.y0) || seen(ev.x1, ev.y1) : 'arms' in ev && ev.arms.some((a) => seen(a.x0, a.y0) || seen(a.x1, a.y1))) this.event(sim, ev, seen);
     this.unfinished.observe(sim);
@@ -186,9 +197,9 @@ export class Action {
       case 'refill': this.jets.push({ x: ev.x, y: ev.y + 4, high: 74, life: 0.95, max: 0.95, seed: rnd(0, 9), slim: true }); this.ring(ev.x, ev.y, 10, 58, CYAN, 0.6); this.flash(ev.x, ev.y, 16, 150, CYAN, 3, 0.7); break;
       case 'compact': this.cloud(ev.x + rnd(-34, 34), ev.y + rnd(20, 40), 0, 1, 8, 0, 0, 0.1); this.spray(ev.x + rnd(-30, 30), ev.y + rnd(-10, 30), 4, 0, Math.PI, 5, 120, EMBER); this.flash(ev.x, ev.y, 20, 150, EMBER, 2.5, 0.2); break;
       case 'recompile': this.spray(ev.x, ev.y, 20, 0, Math.PI, 6, 80, EMBER); break;
-      case 'skill': if (ev.kind === 'graph') { const c = ev.owner === this.viewer ? LIME : RED; this.jump(ev.x, ev.y - 22, ev.tx, ev.ty - 8, c, 1); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, LIME, PALE); break; } else if (ev.kind === 'tide') { this.beams.push({ kind: 'stream', x0: ev.x, y0: ev.y - 40, x1: ev.tx, y1: ev.ty, bow: -18, color: CYAN, life: 0.35, max: 0.35 }); this.flash(ev.x, ev.y, 40, 110, CYAN, 2.4, 0.3); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, CYAN, FOAM); break; } else if (ev.kind === 'braid') { this.flash(ev.x, ev.y, 24, 120, GREEN, 2.6, 0.45); this.ring(ev.x, ev.y, 30, 6, GREEN, 0.4); for (let i = 0; i < 10; i++) this.shard(ev.x, ev.y, rnd(-70, 70), rnd(-60, 60), rnd(60, 150), i % 2 ? GREEN : VIOLET, 0.7); break; } else { const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x), x = ev.x + Math.cos(a) * 26, y = ev.y + Math.sin(a) * 26; this.flash(x, y, 10, 150, WET, 6, 0.3); this.spray(x, y, 4, a + Math.PI, 0.9, 14, 200, HOT); this.cloud(x, y, 2, 5, 10, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.12); this.shake(1.6, a); break; }
+      case 'skill': if (ev.kind === 'graph') { const c = this.ours(ev.owner) ? LIME : RED; this.jump(ev.x, ev.y - 22, ev.tx, ev.ty - 8, c, 1); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, LIME, PALE); break; } else if (ev.kind === 'tide') { this.beams.push({ kind: 'stream', x0: ev.x, y0: ev.y - 40, x1: ev.tx, y1: ev.ty, bow: -18, color: CYAN, life: 0.35, max: 0.35 }); this.flash(ev.x, ev.y, 40, 110, CYAN, 2.4, 0.3); this.travel(ev.x, ev.y, ev.tx, ev.ty, 12, CYAN, FOAM); break; } else if (ev.kind === 'braid') { this.flash(ev.x, ev.y, 24, 120, GREEN, 2.6, 0.45); this.ring(ev.x, ev.y, 30, 6, GREEN, 0.4); for (let i = 0; i < 10; i++) this.shard(ev.x, ev.y, rnd(-70, 70), rnd(-60, 60), rnd(60, 150), i % 2 ? GREEN : VIOLET, 0.7); break; } else { const a = Math.atan2(ev.ty - ev.y, ev.tx - ev.x), x = ev.x + Math.cos(a) * 26, y = ev.y + Math.sin(a) * 26; this.flash(x, y, 10, 150, WET, 6, 0.3); this.spray(x, y, 4, a + Math.PI, 0.9, 14, 200, HOT); this.cloud(x, y, 2, 5, 10, -Math.cos(a) * 40, -Math.sin(a) * 40, 0.12); this.shake(1.6, a); break; }
       case 'tide': {
-        const { x, y } = ev, own = ev.owner === this.viewer, side = own ? CYAN : RED, sea = own ? SEA : BLOOD, wet = own ? undefined : HURT, R = TIDE_R + 26;
+        const { x, y } = ev, own = this.ours(ev.owner), side = own ? CYAN : RED, sea = own ? SEA : BLOOD, wet = own ? undefined : HURT, R = TIDE_R + 26;
         if (ev.phase === 'rise') {
           // A wall of water runs outwards and carries everybody with it.
           this.flash(x, y, 40, 190, side, 2.4, 0.35);
@@ -219,7 +230,7 @@ export class Action {
         break;
       }
       case 'stream': {
-        const own = ev.owner === this.viewer, side = own ? GREEN : RED, wet = own ? undefined : HURT, tips = ev.arms.filter((a) => a.tip).length;
+        const own = this.ours(ev.owner), side = own ? GREEN : RED, wet = own ? undefined : HURT, tips = ev.arms.filter((a) => a.tip).length;
         for (const a of ev.arms) {
           const q = Math.atan2(a.y1 - a.y0, a.x1 - a.x0);
           this.flash(a.x1, a.y1, 16, 90, side, 1.6, 0.2);
@@ -242,7 +253,7 @@ export class Action {
         this.jets.push({ x, y, high: 104, life: 0.8, max: 0.8, seed: Math.random() * 9 });
         this.flash(x, y, 60, 260, WET, 3.2, 0.5);
         this.pools.push({ x, y, r: 46, seed: Math.random() * 99, life: 7, max: 7 });
-        this.ring(x, y, 14, 88, ev.owner === this.viewer ? WET : RED, 0.3);
+        this.ring(x, y, 14, 88, this.ours(ev.owner) ? WET : RED, 0.3);
         // Clods of earth fly highest, water rains down after them, and dust rolls outwards.
         for (let i = 0; i < 22; i++) { const a = rnd(0, TAU), v = rnd(30, 170); this.chunk(x + Math.cos(a) * 14, y + Math.sin(a) * 10, Math.cos(a) * v, Math.sin(a) * v * 0.8, rnd(150, 330)); }
         for (let i = 0; i < 60; i++) { const a = rnd(0, TAU), v = rnd(30, 190); this.drop(x + Math.cos(a) * 8, y + Math.sin(a) * 6, rnd(2, 20), Math.cos(a) * v, Math.sin(a) * v * 0.8, rnd(120, 330)); }
@@ -264,10 +275,10 @@ export class Action {
         ev.to.forEach((p, i) => { const [x0, y0] = [x, y], k = 1 - i * 0.22; this.later(i * 0.045, () => { this.jump(x0, y0, p.x, p.y - 8, color, k); }); x = p.x; y = p.y - 8; });
         break;
       }
-      case 'mark': { const c = ev.owner === this.viewer ? LIME : RED; if (ev.gen === 0) this.ring(ev.x, ev.y, 60, 12, c, 0.3); this.flash(ev.x, ev.y, 20, 80, c, 1.2, 0.3); break; }
+      case 'mark': { const c = this.ours(ev.owner) ? LIME : RED; if (ev.gen === 0) this.ring(ev.x, ev.y, 60, 12, c, 0.3); this.flash(ev.x, ev.y, 20, 80, c, 1.2, 0.3); break; }
       case 'chain': {
         // The bearer is gone; what it carried runs over to the next ones, brighter every time.
-        const c = ev.owner === this.viewer ? LIME : RED, k = 1 + ev.gen * 0.15, { x, y } = ev;
+        const c = this.ours(ev.owner) ? LIME : RED, k = 1 + ev.gen * 0.15, { x, y } = ev;
         this.flash(x, y, 24, 110 * k, c, 1.5 * k, 0.24);
         // One ring for all that goes off together; the way it takes is what should be seen.
         if (this.crowd(x, y, 110) < 2) this.ring(x, y, 8, 77, c, 0.3);
@@ -328,9 +339,9 @@ export class Action {
   /** How much has gone off close by within the last moment. */
   private crowd(x: number, y: number, reach: number): number { return this.booms.filter((b) => this.time - b.at < 0.3 && Math.hypot(b.x - x, b.y - y) < reach).length; }
 
-  /** What a hit throws up shows whose it was. */
+  /** What a hit throws up shows whose it was: among four, that of whoever stands closest. */
   private impact(sim: Sim, id: number, x: number, y: number): void {
-    const hurt = sim.units.get(id) ?? sim.buildings.get(id), from: FactionId = hurt ? sim.players[hurt.owner === 0 ? 1 : 0].faction : 'numerics', [color, second] = TINT[from], a = rnd(0, TAU);
+    const hurt = sim.units.get(id) ?? sim.buildings.get(id), from: FactionId = hurt ? sim.players[sim.players.length > 2 ? blameOf(sim, hurt) : hurt.owner === 0 ? 1 : 0].faction : 'numerics', [color, second] = TINT[from], a = rnd(0, TAU);
     this.flash(x, y, 12, 80, color, 2.2, 0.1);
     if (from === 'numerics') this.spray(x, y, 9, a, 1.4, 6, 170, HOT);
     else if (from === 'analyticals') { this.ring(x, y - 8, 3, 15, color, 0.18); this.spray(x, y, 9, a, 1.4, 3, 130, second); }

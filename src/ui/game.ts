@@ -6,8 +6,8 @@ import { LivePortrait } from '../comms/bust/live';
 import { shelf } from '../comms/bust/shelf';
 import { PortraitRenderer } from '../comms/portraitRenderer';
 import { AQUIFER, ECONOMY, FISSURE, yieldAt, type BuildingType, type FactionId, type UnitType } from '../data';
-import { BRANCHES, BUILDINGS, FIELD_NAME, ULTIMATES, UNITS, buildingFor } from '../i18n/names';
-import { DT, MAP_H, MAP_W, TICK_RATE, TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import { BRANCHES, BUILDINGS, FACTION_NAME, FIELD_NAME, ULTIMATES, UNITS, buildingFor } from '../i18n/names';
+import { DT, TICK_RATE, TILE } from '../engine/constants';
 import { wallTiles } from '../engine/behavior';
 import { hollow } from '../engine/ground';
 import { Sim } from '../engine/sim';
@@ -21,7 +21,8 @@ import { cased } from '../render/groundFx';
 import { Effects } from '../render/effects';
 import { Feel, type PingKind } from '../render/feel';
 import { crestRow, midOf } from '../render/flood';
-import { SIDE_COLOR } from '../render/sideMarks';
+import { ALLY, SIDE_COLOR, slotsOf } from '../render/sideMarks';
+import { LATE } from '../render/truceFx';
 import { DANGER } from '../render/subsidence';
 import { WorldRenderer, type Placement, type View } from '../render/worldRenderer';
 import type { Stage } from '../render/stage2/stage';
@@ -35,7 +36,7 @@ import { cardFor, freeScrollKeys, withStance, type CardButton, type CardAction }
 import { SCENARIOS, type ScenarioId } from './scenarios';
 import { Hydro, type HydroView } from './hydro';
 import { HydroLog, saveText, type WaterView } from './hydroLog';
-import { DEFAULT_SETUP, choose, type MatchSetup } from './setup';
+import { DEFAULT_SETUP, choose, lineup, rulesOf, type MatchSetup } from './setup';
 import { SIDE, allSeeing, bothPlayers, handheld, type Speed } from './spectate';
 import { answer } from './shell/faces';
 import { Guide, computeAdvice, guideWanted, keepGuide, type Advice, type GuideView } from './guide';
@@ -68,7 +69,14 @@ export interface SiteView { what: 'build' | 'aim'; name: string; why: string; of
 export interface SideView { faction: FactionId; data: number; compute: number; units: number; workers: number; ace: AceState; branch: BranchState | null }
 export interface WatchView { speed: Speed; sides: [SideView, SideView]; /** There is a fight or an alarm to go to. */ scene: boolean }
 
+/** One of four players in the bar of the sides. `slot`: its place in `SIDE_COLOR`. `branch` is told to everybody, like in a duel. */
+export interface CrowdSide { id: PlayerId; faction: FactionId; slot: number; side: 'me' | 'ally' | 'foe'; branch: { short: string; ready: boolean } | null; /** An ultimate of theirs goes off right now. */ casting: boolean; /** Second in which the last hall fell. */ out: number | null }
+
 export interface HudState {
+  /** Everybody in a match of four; null in a duel. */
+  crowd: CrowdSide[] | null;
+  /** Seconds until the ceasefire ends; null without one. */
+  truce: number | null;
   page: Page;
   phase: Phase; paused: boolean; muted: boolean; 
   /** null: this build carries none, so there is no button. */
@@ -95,12 +103,13 @@ export interface HudState {
   cast: { text: string; faction: FactionId } | null;
   groups: number[];
   comms: CommsView;
-  factions: [FactionId, FactionId]; map: MatchSetup['map'];
+  factions: FactionId[]; map: MatchSetup['map'];
   setup: MatchSetup; setupNote: string;
-  winner: Sim['winner'];
+  /** Of two sides: 0 is that of the user. Who has lost for good among four has lost, whatever the others still do. */
+  winner: 0 | 1 | 'draw' | null;
   /** The loser still had buildings and gave up. */
   gaveUp: boolean;
-  stats: [Stats, Stats]; hydro: HydroView;
+  stats: Stats[]; hydro: HydroView;
   /** Measured by the solver; null under the standard rules. */
   water: WaterView | null; headLines: boolean;
   lesson: LessonView | null; campaign: CampaignView | null;
@@ -162,14 +171,14 @@ const NOTICE_TEXT: Record<Notice, string> = {
   noData: t('現地數據不足'), noCompute: t('算力經費不足'), noBandwidth: t('研究頻寬不足，需要更多{0}'),
   queueFull: t('生產佇列已滿'), badSite: t('此處無法建造'), noTarget: t('目標附近沒有可標記的敵軍'), needField: t('必須建於{0}內'),
   needNode: t('必須建於超算節點上'), enemyOnSite: t('建造位置遭敵軍佔據'), tooCloseToWells: t('主堡離資源太近'),
-  needTech: t('尚未解鎖前置科技'), noEnergy: t('能量不足'), onCooldown: t('技能冷卻中'),
+  ceasefire: t('停火期間無法越過屏障，也不能開火'), needTech: t('尚未解鎖前置科技'), noEnergy: t('能量不足'), onCooldown: t('技能冷卻中'),
   runaway: t('代理幻覺失控，暫時不聽指令'), deployed: t('攻城車架設中，無法移動'), unexplored: t('尚未探勘此區域'), unseen: t('只能指定看得見的地方'), busy: t('交戰中，2 秒內不能隱匿'),
   burrowed: t('潛伏者潛地中，需先鑽出才能移動'), noSeed: t('選取的種子體皆已指派建造任務'),
   onlyOne: t('終極建築同時限建一座'), needUltimate: t('需要先建成終極建築'), noCharge: t('蒸餾充能不足'),
   branchLocked: t('已選定另一條分支'), needHall: t('需要一座完工的主堡'), needStage: t('需要先建成兵營與採集建築'), needBranch: t('尚未選擇分支'),
 };
 /** What the player reads when a command is refused. */
-const explain = (code: Notice, faction: FactionId): string => fill(NOTICE_TEXT[code], code === 'noBandwidth' ? buildingFor(faction, 'supply').name : FIELD_NAME[faction]);
+const explain = (code: Notice, faction: FactionId, full = false): string => code === 'noBandwidth' && full ? t('研究頻寬已達上限，先讓部隊出動') : fill(NOTICE_TEXT[code], code === 'noBandwidth' ? buildingFor(faction, 'supply').name : FIELD_NAME[faction]);
 const HINT: Record<string, string> = {
   move: t('移動：左鍵指定目的地'), amove: t('攻擊移動：左鍵指定目的地或敵人'), patrol: t('巡邏：左鍵指定折返點'),
   gather: t('採集：左鍵指定資源'), repair: t('修復：左鍵指定機械單位或建築'), rally: t('集結點：左鍵指定位置'),
@@ -202,6 +211,14 @@ export class Game {
   stageMode: StageMode = 'on';
 
   private ai: AiPlayer | null;
+  /** The other two computers in a match of four. */
+  private others: AiPlayer[] = [];
+  /** What the match in `sim` was made from. */
+  private made = '';
+  /** Place of every player in `SIDE_COLOR`. */
+  private slots: readonly number[] = [0, 1];
+  /** ms at which each player last launched something, for the bar of the sides. */
+  private readonly casts = new Map<PlayerId, number>();
   /** The computer that plays the side of the user, in a match that is only watched. */
   private stand: AiPlayer | null = null;
   /** The match without fog, for the eyes and ears of whoever watches. Null: somebody plays. */
@@ -316,18 +333,30 @@ export class Game {
     this.comms = new Comms(setup.faction, ME, this.audio.voiceBook(setup.faction));
     this.log = HydroLog.of(this.sim);
     this.renderer = new WorldRenderer(this.sim);
+    this.slots = slotsOf(this.sim, ME);
+    this.camera.map(this.sim.layout.w * TILE, this.sim.layout.h * TILE);
     this.centerOnBase();
     this.snap = this.capture();
   }
 
   // ---- lifecycle ---------------------------------------------------------------------------
 
-  private newMatch(): Sim { return new Sim({ seed: this.seed, factions: [this.setup.faction, this.setup.opponent], map: this.setup.map, physics: this.setup.physics, tauQ: this.lag, branches: this.setup.branches }); }
+  private newMatch(): Sim {
+    const { setup } = this, rules = rulesOf(setup);
+    this.made = this.recipe;
+    return new Sim({ seed: this.seed, factions: lineup(setup), map: setup.map, physics: setup.physics, tauQ: this.lag, branches: setup.branches, ...(rules && { rules }) });
+  }
+  private get recipe(): string { return JSON.stringify([lineup(this.setup), rulesOf(this.setup) ?? null]); }
 
   /** Relaxation time of the flux that was asked for, d. */
   private get lag(): number { return (this.setup.lag ?? 0) / 24; }
 
-  private newAi(): AiPlayer { return createAi(this.setup.opponent, 1, this.seed, STYLES[this.setup.difficulty]); }
+  /** The computer across the field. Two more come along in a match of four, each with a seed of its own. */
+  private newAi(): AiPlayer {
+    const style = STYLES[this.setup.difficulty];
+    this.others = this.sim.players.slice(2).map(({ id, faction }) => createAi(faction, id, this.seed + 1000 * id, style));
+    return createAi(this.setup.opponent, 1, this.seed, style);
+  }
 
   /** The match as it may be seen: the player's own view, or all of it. Everything that shows or sounds asks here, the rules never do. */
   private get seen(): Sim { return this.sight ?? this.sim; }
@@ -362,7 +391,7 @@ export class Game {
 
   private begin(): void {
     const { players, tick, physics } = this.sim;
-    if (tick > 0 || !!this.sim.traits !== !!this.setup.branches || physics.mode !== (this.setup.physics ?? 'legacy') || (physics.field?.solver.tauQ ?? 0) !== this.lag || players[0].faction !== this.setup.faction || this.sim.layout.id !== this.setup.map || players[1].faction !== this.setup.opponent) {
+    if (tick > 0 || this.made !== this.recipe || !!this.sim.traits !== !!this.setup.branches || physics.mode !== (this.setup.physics ?? 'legacy') || (physics.field?.solver.tauQ ?? 0) !== this.lag || players[0].faction !== this.setup.faction || this.sim.layout.id !== this.setup.map || players[1].faction !== this.setup.opponent) {
       this.reset(this.newMatch(), this.seed);
       this.centerOnBase();
     }
@@ -417,8 +446,11 @@ export class Game {
   private frameAll(): void {
     this.camera.overview();
     const [a, b] = this.sim.layout.starts, { w, h } = this.camera;
-    if (w >= (b.tx - a.tx + 4) * TILE && h >= (b.ty - a.ty + 8) * TILE) this.centerOn(WORLD_W / 2, WORLD_H / 2); else this.centerOnBase();
+    if (w >= (b.tx - a.tx + 4) * TILE && h >= (b.ty - a.ty + 8) * TILE) this.centerOn(this.worldW / 2, this.worldH / 2); else this.centerOnBase();
   }
+
+  private get worldW(): number { return this.sim.layout.w * TILE; }
+  private get worldH(): number { return this.sim.layout.h * TILE; }
 
   setSpeed(speed: Speed): void { if (!this.sight) return; this.speed = speed; this.audio.click(); this.publish(); }
   /** To the last fight or alarm of either side. */
@@ -639,6 +671,10 @@ export class Game {
     this.gaveUp = false;
     this.comms = new Comms(sim.players[ME].faction, ME, this.audio.voiceBook(sim.players[ME].faction));
     this.renderer = new WorldRenderer(sim);
+    this.slots = slotsOf(sim, ME);
+    this.camera.map(sim.layout.w * TILE, sim.layout.h * TILE);
+    this.others = [];
+    this.casts.clear();
     this.renderer.showHeads = this.headLines;
     this.miniTerrain = null;
     this.fx = new Effects();
@@ -675,6 +711,7 @@ export class Game {
     if (this.sight) return;
     this.paused = false;
     this.setTempo(1);
+    if (this.crowded) this.gaveUp = true;
     this.issue({ c: 'resign', player: ME });
   }
 
@@ -851,13 +888,44 @@ export class Game {
     if (this.phase === 'playing' && this.campaign?.director) drawMarks(g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
   }
 
+  /** More than two players. */
+  private get crowded(): boolean { return this.sim.players.length > 2; }
+  /** How it has ended for the user, or null while it goes on. Whoever is out and has no ally left, or has given up, need not wait for the others. */
+  private get result(): HudState['winner'] {
+    const { winner, players } = this.sim;
+    if (!this.crowded) return winner as HudState['winner'];
+    if (typeof winner === 'number') return this.sim.foes(winner, ME) ? 1 : 0;
+    if (winner === 'draw') return 'draw';
+    return players[ME].out !== undefined && (this.gaveUp || players.every((p) => this.sim.foes(p.id, ME) || p.out !== undefined)) ? 1 : null;
+  }
+  /** What the user calls somebody among four. */
+  private who(p: PlayerId): string { const name = FACTION_NAME[this.sim.players[p].faction]; return p === ME ? t('我方') : this.sim.foes(p, ME) ? t('{0}（敵方）', name) : t('{0}（友軍）', name); }
+
+  /** The last seconds of a ceasefire are counted aloud, and its end is told. */
+  private watchTruce(before: number | null, present: boolean): void {
+    const left = this.truceLeft;
+    if (before === null || before === left) return;
+    if (left === null) { this.notice = { text: '', until: 0 }; this.cast = { text: t('停火協議解除，全面開戰'), faction: this.sim.players[ME].faction, until: performance.now() + 4200 }; this.publish(); }
+    else if (present && left > 0 && left <= LATE) this.audio.countdown(left);
+  }
+  private get truceLeft(): number | null { const { truce, tick } = this.sim; return truce ? Math.max(0, Math.ceil((truce.until - tick) * DT)) : null; }
+
+  /** Somebody among four has lost the last hall. */
+  private fallen(p: PlayerId): void {
+    const alone = p === ME && this.result === null;
+    this.cast = { text: alone ? t('我方主堡全失，戰局由友軍延續；可留下觀看，或從暫停選單認輸') : t('{0}主堡全失，退出戰局', this.who(p)), faction: this.sim.players[p].faction, until: performance.now() + (alone ? 7000 : 4200) };
+    this.publish();
+  }
+
   /** One simulation tick plus everything that listens to it. */
   private step(present: boolean): void {
     this.stand?.update(this.sim);
     this.ai?.update(this.sim);
-    const razed = selfRazed(this.sim);
+    for (const ai of this.others) ai.update(this.sim);
+    const razed = selfRazed(this.sim), truce = this.truceLeft;
     this.sim.step();
-    if (typeof this.sim.winner === 'number') { const loser = this.sim.winner === 0 ? 1 : 0; this.gaveUp ||= selfRazed(this.sim)[loser] > razed[loser]; }
+    this.watchTruce(truce, present);
+    if (!this.crowded && typeof this.sim.winner === 'number') { const loser = this.sim.winner === 0 ? 1 : 0; this.gaveUp ||= selfRazed(this.sim)[loser] > razed[loser]; }
     this.hydro.observe(this.sim);
     this.warnOfHollow();
     this.log?.observe();
@@ -877,9 +945,11 @@ export class Game {
       else if (ev.e === 'ultimate') this.announce(ev.owner, ev.faction, ev.x, ev.y, present);
       else if (ev.e === 'power') this.announce(ev.owner, BRANCHES[ev.branch].faction, ev.x, ev.y, present, BRANCHES[ev.branch].power);
       else if (ev.e === 'branch') this.herald(ev.owner, ev.branch, ev.ready);
+      else if (ev.e === 'fallen') this.fallen(ev.owner);
     }
     if (present) {
       this.fx.consume(this.seen, ME, !!this.sight);
+      this.renderer.truce.consume(this.sim);
       this.stage?.consume(this.seen, ME);
       this.audio.consume(this.seen, this.sight ? null : ME);
     }
@@ -892,7 +962,7 @@ export class Game {
     }
     if (this.guide && !this.guide.finished) { this.guide.observe(this.sim); if (this.guide.finished) this.guideDone = performance.now(); }
     this.lesson?.observe({ selection: this.selection, aiming: this.mode.m === 'ultimate' });
-    if (this.sim.winner !== null && this.overIn < 0) this.overIn = present ? 1.4 : 0.01;
+    if (this.result !== null && this.overIn < 0) this.overIn = present ? 1.4 : 0.01;
   }
 
   /** What whoever watches is told, about both sides alike. True: nothing else of the event is for them. */
@@ -914,7 +984,7 @@ export class Game {
   private get advice(): Advice | null {
     const now = performance.now();
     if (this.help && this.help.until > now) return this.help.advice;
-    if (!this.guide || !this.guideOn || this.guide.finished || this.sim.winner !== null) return null;
+    if (!this.guide || !this.guideOn || this.guide.finished || this.result !== null) return null;
     if (now - this.told.at > ADVICE_EVERY) this.told = { advice: this.guide.advice(this.sim, this.attackKey), at: now };
     return this.told.advice;
   }
@@ -975,7 +1045,10 @@ export class Game {
   /** Both sides hear of a launch; where it lands is told only when the spot is in sight. */
   private announce(owner: PlayerId, faction: FactionId, x: number, y: number, present: boolean, what: { name: string; radius: number } = ULTIMATES[faction]): void {
     const { name, radius } = what, global = radius === 0, seen = this.seen.fog[ME].visibleAt(x, y);
-    this.cast = { text: this.sight ? t('{0} 施放「{1}」', SIDE[owner], name) : owner === ME ? t('我方施放「{0}」', name) : seen || global ? t('敵方施放「{0}」', name) : t('敵方施放「{0}」，落點不明', name), faction, until: performance.now() + 3200 };
+    this.casts.set(owner, performance.now());
+    // Among four the bar of the sides shows it; only what somebody can see, or feels everywhere, is called out.
+    if (this.crowded && owner !== ME) { if (seen || (global && this.sim.foes(owner, ME))) this.cast = { text: t('{0}施放「{1}」', this.who(owner), name), faction, until: performance.now() + 2600 }; }
+    else this.cast = { text: this.sight ? t('{0} 施放「{1}」', SIDE[owner], name) : owner === ME ? t('我方施放「{0}」', name) : seen || global ? t('敵方施放「{0}」', name) : t('敵方施放「{0}」，落點不明', name), faction, until: performance.now() + 3200 };
     const { camX, camY, w, h } = this.view();
     const onScreen = x > camX && x < camX + w && y > camY && y < camY + h;
     // One that covers the whole map happens wherever its owner looks.
@@ -985,11 +1058,13 @@ export class Game {
 
   /** Both sides hear at once what the other has chosen, and what is said against it: there is time to answer. */
   private herald(owner: PlayerId, id: BranchId, ready: boolean): void {
-    const { short, faction, weakness } = BRANCHES[id], mine = owner === ME && !this.sight;
+    const { short, faction, weakness } = BRANCHES[id], mine = owner === ME && !this.sight, { seconds } = branchFor(this.sim, ME)!;
+    // Three others would cover the field with news: theirs stands in the bar of the sides.
+    if (this.crowded && !mine) { this.publish(); return; }
     // The card that was taken stays for as long as it lights up.
     if (mine && this.picking) { clearTimeout(this.glowing); this.glowing = window.setTimeout(() => this.closeBranches(), 260); }
     const text = this.sight ? (ready ? t('{0} 完成升階：{1}', SIDE[owner], short) : t('{0} 選定{1}', SIDE[owner], short))
-      : mine ? (ready ? t('升階完成：{0}，可施放階段王牌', short) : t('我方選定{0}，30 秒後生效', short))
+      : mine ? (ready ? t('升階完成：{0}，可施放階段王牌', short) : t('我方選定{0}，{1} 秒後生效', short, seconds))
         : ready ? t('敵方完成升階：{0}', short) : t('敵方選定{0}。弱點：{1}', short, weakness);
     this.cast = { text, faction, until: performance.now() + (mine || ready ? 4200 : 6500) };
     if (!mine) this.audio.click();
@@ -1031,14 +1106,14 @@ export class Game {
     this.lasso = 'off';
     this.mode = { m: 'none' };
     this.campaign?.close();
-    this.audio.result(this.campaign ? this.campaign.director?.outcome === 'won' : this.sight ? this.sim.winner !== 'draw' : this.sim.winner === ME);
+    this.audio.result(this.campaign ? this.campaign.director?.outcome === 'won' : this.sight ? this.sim.winner !== 'draw' : this.result === 0);
     this.publish();
   }
 
   /** Test hook: run the match ahead without drawing. Same code path as normal play. */
   fastForward(ticks: number): void {
     const d = this.campaign?.director;
-    for (let i = 0; i < ticks && this.sim.winner === null && (d?.outcome ?? 'running') === 'running'; i++) {
+    for (let i = 0; i < ticks && this.result === null && (d?.outcome ?? 'running') === 'running'; i++) {
       this.step(false);
       d?.skipShots();
       d?.update(DT);
@@ -1077,6 +1152,18 @@ export class Game {
     return { faction, data, compute, units, workers, ace: aceFor(sim, p), branch: branchFor(sim, p) };
   }
 
+  /** The user first, then an ally, then the others. */
+  private crowd(now: number): CrowdSide[] {
+    const { sim, slots } = this, rank = (s: CrowdSide): number => (s.side === 'me' ? 0 : s.side === 'ally' ? 1 : 2);
+    return sim.players.map(({ id, faction, out }): CrowdSide => {
+      const stage = sim.traits?.stages[id];
+      return {
+        id, faction, slot: slots[id], side: id === ME ? 'me' : slots[id] === ALLY ? 'ally' : 'foe', branch: stage?.branch ? { short: BRANCHES[stage.branch].short, ready: stage.ready } : null,
+        casting: now - (this.casts.get(id) ?? -Infinity) < 1600, out: out === undefined ? null : Math.floor(out * DT),
+      };
+    }).sort((a, b) => rank(a) - rank(b));
+  }
+
   private capture(): HudState {
     const { sim } = this;
     const now = performance.now();
@@ -1084,6 +1171,7 @@ export class Game {
     const selected = this.selected(), advice = this.phase === 'playing' ? this.advice : null, helping = !!this.help && this.help.until > now;
     const r = this.resourceId ? sim.resources.get(this.resourceId) : undefined;
     return {
+      crowd: this.crowded ? this.crowd(now) : null, truce: this.phase === 'playing' ? this.truceLeft : null,
       page: this.page, phase: this.phase, paused: this.paused, muted: this.audio.muted, voice: this.audio.voiceOn, music: this.audio.musicOn, scrollKeys: this.scrollKeys,
       data: p.data, compute: p.compute, used: sim.bandwidthUsed(ME), cap: sim.bandwidthCap(ME),
       seconds: Math.floor(sim.tick * DT), idle: this.idleWorkers().length,
@@ -1102,11 +1190,11 @@ export class Game {
       alert: this.alert.until > now ? this.alert.text : '',
       comms: this.comms.view(),
       groups: this.groups.map((g) => g.filter((id) => sim.entity(id)).length),
-      factions: [sim.players[0].faction, sim.players[1].faction], map: sim.layout.id,
+      factions: sim.players.map((s) => s.faction), map: sim.layout.id,
       setup: this.setup, setupNote: this.setupNote,
       lesson: this.lesson?.view() ?? null, campaign: this.campaign?.view() ?? null,
       watch: this.sight && this.phase !== 'menu' ? { speed: this.speed, sides: [this.sideView(0), this.sideView(1)], scene: !!this.scene } : null,
-      winner: sim.winner, gaveUp: this.gaveUp, stats: [{ ...sim.players[0].stats }, { ...sim.players[1].stats }], hydro: this.hydro.view,
+      winner: this.result, gaveUp: this.gaveUp, stats: sim.players.map((s) => ({ ...s.stats })), hydro: this.hydro.view,
       water: this.log?.view ?? null, headLines: this.headLines,
       layout: this.layout, tempo: this.tempo, lasso: this.lasso, site: this.siteView(), waiting: this.waiting.length, army: this.army().length, light: this.light,
       revision: ++this.revision,
@@ -1135,7 +1223,7 @@ export class Game {
   /** Says why something was refused. Without compute it also says where that comes from, and points to it. */
   private refuse(code: Notice, asked = 0): void {
     const { sim } = this, { faction, compute } = sim.players[ME];
-    if (code !== 'noCompute') { this.showNotice(explain(code, faction)); return; }
+    if (code !== 'noCompute') { this.showNotice(explain(code, faction, this.sim.bandwidthCap(ME) >= this.sim.maxBandwidth)); return; }
     const without: readonly string[] = this.campaign?.director?.mission.without ?? [], advice = this.lesson || without.includes(buildingFor(faction, 'extractor').id) ? null : computeAdvice(sim, ME);
     if (advice) this.help = { advice, until: performance.now() + HELP_FOR };
     const short = Math.ceil(asked - compute);
@@ -1280,6 +1368,8 @@ export class Game {
     this.radio();
   }
 
+  private hostile(e: AnyEntity): boolean { return e.kind !== 'resource' && this.sim.foes(e.owner, ME); }
+
   private smartOrder(x: number, y: number, queued: boolean, e = this.pick(x, y)): void {
     const own = this.ownUnits();
     if (own.length === 0) {
@@ -1291,7 +1381,7 @@ export class Game {
     const workers = own.filter((u) => UNITS[u.type].role === 'worker').map((u) => u.id);
     const rest = own.filter((u) => UNITS[u.type].role !== 'worker').map((u) => u.id);
 
-    if (e && e.kind !== 'resource' && e.owner !== ME) {
+    if (e && e.kind !== 'resource' && this.hostile(e)) {
       this.feedback(e.x, e.y, 'attack', e.id);
       this.issue({ c: 'attack', player: ME, units, target: e.id, queued });
       return;
@@ -1340,7 +1430,7 @@ export class Game {
       case 'move': this.feedback(x, y, 'move'); this.issue({ c: 'move', player: ME, units, x, y, queued }); break;
       case 'patrol': this.feedback(x, y, 'move'); this.issue({ c: 'patrol', player: ME, units, x, y, queued }); break;
       case 'amove':
-        if (e && e.kind !== 'resource' && e.owner !== ME) { this.feedback(x, y, 'attack', e.id); this.issue({ c: 'attack', player: ME, units, target: e.id, queued }); break; }
+        if (e && e.kind !== 'resource' && this.hostile(e)) { this.feedback(x, y, 'attack', e.id); this.issue({ c: 'attack', player: ME, units, target: e.id, queued }); break; }
         this.feedback(x, y, 'attack');
         this.issue({ c: 'amove', player: ME, units, x, y, queued });
         break;
@@ -1377,7 +1467,7 @@ export class Game {
       }
       case 'build': {
         const p = this.placementAt(mode.type, x, y);
-        if (p.problem) { this.showNotice(explain(p.problem, sim.players[ME].faction)); return; }
+        if (p.problem) { this.showNotice(explain(p.problem, sim.players[ME].faction, this.sim.bandwidthCap(ME) >= this.sim.maxBandwidth)); return; }
         if (sim.players[ME].data < BUILDINGS[mode.type].data) { this.showNotice(NOTICE_TEXT.noData); return; }
         if (sim.players[ME].compute < BUILDINGS[mode.type].compute) { this.refuse('noCompute', BUILDINGS[mode.type].compute); return; }
         this.audio.place();
@@ -1400,8 +1490,8 @@ export class Game {
         if (r.res === 'compute' && Math.hypot(r.x - x, r.y - y) < 60) { tx = r.tx; ty = r.ty; }
       }
     }
-    tx = Math.max(0, Math.min(MAP_W - d.w, tx));
-    ty = Math.max(0, Math.min(MAP_H - d.h, ty));
+    tx = Math.max(0, Math.min(this.sim.layout.w - d.w, tx));
+    ty = Math.max(0, Math.min(this.sim.layout.h - d.h, ty));
     return { type, tx, ty, problem: this.sim.siteProblem(ME, type, tx, ty) };
   }
 
@@ -1558,7 +1648,7 @@ export class Game {
     const placed = mode.m === 'build' && this.mouse.over ? this.placementAt(mode.type, x, y) : null, d = mode.m === 'build' ? BUILDINGS[mode.type] : null;
     return pointerFor({
       panning: !!this.grab || this.pointers.size > 0, watching: !!this.sight, still: this.held || (this.paused && !this.sight), mode: mode.m,
-      over: !e ? 'ground' : e.kind === 'resource' ? 'resource' : e.owner === ME ? 'own' : 'foe',
+      over: !e ? 'ground' : e.kind === 'resource' ? 'resource' : this.hostile(e) ? 'foe' : 'own',
       armed: own.length > 0, workers: own.some((u) => UNITS[u.type].role === 'worker'),
       barred: (!!d && (!!placed?.problem || p.data < d.data || p.compute < d.compute))
         || (mode.m === 'ultimate' && (!!ultimateProblem(sim, ME) || sim.fog[ME].at(Math.floor(x / TILE), Math.floor(y / TILE)) === Fog.UNEXPLORED))
@@ -1720,7 +1810,7 @@ export class Game {
     const { left, top, w, h } = this.camera, inner = Math.min(w, h) * 0.12, able = mode === 'skill' ? this.ownUnits().filter((u) => UNITS[u.type].skill) : [];
     let best: Unit | null = null, bestD = Infinity;
     for (const u of this.sim.units.values()) {
-      if (u.owner === ME || u.x < left || u.x > left + w || u.y < top || u.y > top + h || !this.seen.canSee(ME, u)) continue;
+      if (!this.hostile(u) || u.x < left || u.x > left + w || u.y < top || u.y > top + h || !this.seen.canSee(ME, u)) continue;
       for (const a of able) { const way = Math.hypot(u.x - a.x, u.y - a.y), rim = Math.min(u.x - left, left + w - u.x, u.y - top, top + h - u.y) < inner, d = way + (rim ? 1e4 : 0); if (d < bestD && way <= UNITS[a.type].skill!.range * TILE) { best = u; bestD = d; } }
     }
     this.follow = best?.id ?? 0;
@@ -1738,7 +1828,7 @@ export class Game {
         if (!e || !this.seen.canSee(ME, e)) {
           let near = 4 * TILE;
           e = undefined;
-          for (const u of this.sim.units.values()) { const d = Math.hypot(u.x - this.at.x, u.y - this.at.y); if (u.owner !== ME && d < near && this.seen.canSee(ME, u)) { e = u; near = d; } }
+          for (const u of this.sim.units.values()) { const d = Math.hypot(u.x - this.at.x, u.y - this.at.y); if (this.hostile(u) && d < near && this.seen.canSee(ME, u)) { e = u; near = d; } }
           this.follow = e?.id ?? 0;
         }
         if (e) this.at = { x: e.x, y: e.y };
@@ -1787,7 +1877,7 @@ export class Game {
     if (mode.m === 'skill') return { what: 'aim', name: this.aimName(this.ownUnits().map((u) => UNITS[u.type].skill?.name).find(Boolean) ?? ''), why: this.unready(), off };
     if (mode.m !== 'build') return null;
     const d = BUILDINGS[mode.type], { problem } = this.placementAt(mode.type, at.x, at.y);
-    return { what: 'build', name: d.name, why: problem ? explain(problem, p.faction) : p.data < d.data ? NOTICE_TEXT.noData : p.compute < d.compute ? NOTICE_TEXT.noCompute : '', off };
+    return { what: 'build', name: d.name, why: problem ? explain(problem, p.faction, this.sim.bandwidthCap(ME) >= this.sim.maxBandwidth) : p.data < d.data ? NOTICE_TEXT.noData : p.compute < d.compute ? NOTICE_TEXT.noCompute : '', off };
   }
 
   /** Where that stands on the screen, in CSS px of the field. */
@@ -1855,7 +1945,7 @@ export class Game {
     if (keys.some((q) => by(q, 6))) return true;
     // Whoever touches an enemy means it, wherever it stands.
     const at = this.camera.toWorld(sx, sy), e = this.sited ? null : this.pick(at.x, at.y);
-    if (e && e.kind !== 'resource' && e.owner !== ME && this.ownUnits().length > 0) return false;
+    if (e && e.kind !== 'resource' && this.hostile(e) && this.ownUnits().length > 0) return false;
     if (x < rim || x > W - rim || y < t0 || y > b) return true;
     const beside = (q: DOMRect): boolean => y > q.top - 6 && y < q.bottom + 6, below = (q: DOMRect): boolean => x > q.left - 6 && x < q.right + 6;
     return keys.some((q) => q.width > 0 && ((beside(q) && ((q.left < l && x < q.left) || (q.right > r && x > q.right))) || (below(q) && ((q.top < t0 + 4 && y < q.top) || (q.bottom > b - 4 && y > q.bottom)))));
@@ -1907,10 +1997,10 @@ export class Game {
     if (e?.kind === 'unit') {
       if (!armed || e.owner !== ME) return e;
       // In a melee the enemy counts, unless the finger is clearly on one of ours that is not chosen yet.
-      const foe = this.pick(x, y, FINGER / this.camera.zoom, (u) => u.owner !== ME), far = (u: Unit): number => Math.hypot(u.x - x, u.y - 6 - y);
+      const foe = this.pick(x, y, FINGER / this.camera.zoom, (u) => this.hostile(u)), far = (u: Unit): number => Math.hypot(u.x - x, u.y - 6 - y);
       return foe?.kind === 'unit' && (this.selection.has(e.id) || far(foe) < far(e)) ? foe : e;
     }
-    return this.pick(x, y, FINGER / this.camera.zoom, armed ? (u) => u.owner !== ME : undefined) ?? e;
+    return this.pick(x, y, FINGER / this.camera.zoom, armed ? (u) => this.hostile(u) : undefined) ?? e;
   }
 
   /** Whether the chosen ones have something to do with this one of ours. Otherwise it is chosen instead of them. */
@@ -1928,7 +2018,7 @@ export class Game {
     if (then && (then.turn !== this.turn || then.mode.m !== this.mode.m)) return;
     if (this.sited) {
       if (this.everywhere) return;
-      const foe = this.mode.m === 'skill' ? this.pick(x, y, FINGER / this.camera.zoom, (u) => u.owner !== ME) : null;
+      const foe = this.mode.m === 'skill' ? this.pick(x, y, FINGER / this.camera.zoom, (u) => this.hostile(u)) : null;
       this.follow = foe?.kind === 'unit' ? foe.id : 0;
       this.led = this.follow > 0;
       this.at = foe?.kind === 'unit' ? { x: foe.x, y: foe.y } : { x, y };
@@ -1983,7 +2073,7 @@ export class Game {
       const { zoom } = this.camera;
       this.carrying = !done;
       this.follow = 0; this.led = false;
-      if (this.at) this.at = { x: Math.max(0, Math.min(WORLD_W, this.at.x + dx / zoom)), y: Math.max(0, Math.min(WORLD_H, this.at.y + dy / zoom)) };
+      if (this.at) this.at = { x: Math.max(0, Math.min(this.worldW, this.at.x + dx / zoom)), y: Math.max(0, Math.min(this.worldH, this.at.y + dy / zoom)) };
       if (done) this.publish();
     },
     drop: () => { this.drag = null; this.carrying = false; },
@@ -2100,7 +2190,7 @@ export class Game {
   /** Left button moves the camera (or aims an armed command), right button sends the selection. */
   minimapPointer(fx: number, fy: number, button: 0 | 2, first: boolean, queued: boolean): void {
     if (this.phase !== 'playing' || (this.paused && !this.sight) || this.held) return;
-    const x = Math.max(0, Math.min(1, fx)) * WORLD_W, y = Math.max(0, Math.min(1, fy)) * WORLD_H;
+    const x = Math.max(0, Math.min(1, fx)) * this.worldW, y = Math.max(0, Math.min(1, fy)) * this.worldH;
     if (button === 2) {
       const units = this.ids();
       if (!first || units.length === 0) return;
@@ -2141,8 +2231,8 @@ export class Game {
       mg.fillRect(0, 0, pw, ph);
     }
     g.setTransform(pw / w, 0, 0, ph / h, 0, 0);
-    const sx = w / WORLD_W, sy = h / WORLD_H;
-    const sim = this.seen;
+    const sx = w / this.worldW, sy = h / this.worldH;
+    const sim = this.seen, { slots, crowded } = this, color = (owner: number): string => SIDE_COLOR[slots[owner]];
     g.imageSmoothingEnabled = false;
     g.drawImage(this.miniTerrain, 0, 0, w, h);
     const fog = sim.fog[ME];
@@ -2151,38 +2241,50 @@ export class Game {
       g.fillRect(Math.round(r.tx * TILE * sx), Math.round(r.ty * TILE * sy), Math.ceil(r.w * TILE * sx) - 1, Math.max(2, Math.ceil(r.h * TILE * sy) - 1));
     }
     if (!this.sight) this.renderer.fog.drawTo(g, w, h);
-    const [own, foe] = SIDE_COLOR;
+    // Among four a dark edge keeps the colours apart from the ground and from each other.
+    const block = (tx: number, ty: number, bw: number, bh: number): void => {
+      const x = Math.round(tx * TILE * sx), y = Math.round(ty * TILE * sy), dx = Math.ceil(bw * TILE * sx), dy = Math.ceil(bh * TILE * sy), fill = g.fillStyle;
+      if (crowded) { g.fillStyle = '#0B0F12'; g.fillRect(x - 1, y - 1, dx + 2, dy + 2); g.fillStyle = fill; }
+      g.fillRect(x, y, dx, dy);
+    };
     for (const gh of fog.ghosts.values()) {
-      g.fillStyle = foe;
-      g.fillRect(Math.round(gh.tx * TILE * sx), Math.round(gh.ty * TILE * sy), Math.ceil(gh.w * TILE * sx), Math.ceil(gh.h * TILE * sy));
+      g.fillStyle = color(gh.owner);
+      block(gh.tx, gh.ty, gh.w, gh.h);
     }
     for (const b of sim.buildings.values()) {
-      if (b.owner !== ME && !this.sight) continue;
-      g.fillStyle = b.owner === ME ? own : foe;
-      g.fillRect(Math.round(b.tx * TILE * sx), Math.round(b.ty * TILE * sy), Math.ceil(b.w * TILE * sx), Math.ceil(b.h * TILE * sy));
+      if (!this.sight && sim.foes(b.owner, ME)) continue;
+      g.fillStyle = color(b.owner);
+      block(b.tx, b.ty, b.w, b.h);
     }
     for (const u of sim.units.values()) {
       if (!sim.canSee(ME, u)) continue;
-      g.fillStyle = this.selection.has(u.id) ? '#FFFFFF' : u.owner === ME ? own : foe;
+      g.fillStyle = this.selection.has(u.id) ? '#FFFFFF' : color(u.owner);
       g.fillRect(Math.round(u.x * sx) - 1, Math.round(u.y * sy) - 1, 3, 3);
+    }
+    if (sim.truce) {
+      const late = (sim.truce.until - sim.tick) * DT < LATE;
+      for (const [x, y, dx, dy] of sim.truce.across ? [[w / 2 - 1, 0, 2, h], [0, h / 2 - 1, w, 2]] : [[w / 2 - 1, 0, 2, h]]) {
+        g.fillStyle = '#0B0F12'; g.fillRect(x - 1, y - 1, dx + 2, dy + 2);
+        g.fillStyle = late ? '#FFC46B' : '#63F0E6'; g.fillRect(x, y, dx, dy);
+      }
     }
     // The whole river blinks before the flood, and its crest is seen on its way.
     if (sim.flood) {
       const row = crestRow(sim.flood, sim.tick);
       g.lineWidth = 6; g.strokeStyle = '#6FF0FF'; g.globalAlpha = row === null ? 0.35 + 0.4 * Math.abs(Math.sin(now / 180)) : 0.55;
-      g.beginPath(); for (let y = 0; y <= WORLD_H; y += TILE) g.lineTo(midOf(y) * sx, y * sy); g.stroke(); g.globalAlpha = 1;
+      g.beginPath(); for (let y = 0; y <= this.worldH; y += TILE) g.lineTo(midOf(y) * sx, y * sy); g.stroke(); g.globalAlpha = 1;
       if (row !== null) { g.fillStyle = '#FFFFFF'; g.fillRect(midOf(row) * sx - 6, row * sy - 2, 12, 4); }
     }
     for (const c of sim.cracks) if (fog.visibleAt(c.x, c.y)) { g.strokeStyle = DANGER; g.lineWidth = 2; g.beginPath(); g.arc(c.x * sx, c.y * sy, 5 + Math.floor((now / 160) % 2) * 2, 0, Math.PI * 2); g.stroke(); }
     for (const f of sim.ultimates) {
-      if (f.k === 'enkf' || (f.owner !== ME && !fog.visibleAt(f.x, f.y))) continue;
+      if (f.k === 'enkf' || (sim.foes(f.owner, ME) && !fog.visibleAt(f.x, f.y))) continue;
       g.strokeStyle = { darcy: '#2EC4B6', wave: '#FFC93C', thm: '#FF5A2A', drop: '#C6F26A' }[f.k];
       g.lineWidth = 2;
       g.beginPath(); g.arc(f.x * sx, f.y * sy, 6 + Math.floor((now / 200) % 3) * 2, 0, Math.PI * 2); g.stroke();
     }
     if (sim.traits) for (const a of sim.traits.powers) {
-      if (a.owner !== ME && !fog.visibleAt(a.x, a.y)) continue;
-      g.strokeStyle = a.owner === ME ? own : foe;
+      if (sim.foes(a.owner, ME) && !fog.visibleAt(a.x, a.y)) continue;
+      g.strokeStyle = color(a.owner);
       g.lineWidth = 2;
       g.beginPath(); g.arc(a.x * sx, a.y * sy, 6 + Math.floor((now / 200) % 3) * 2, 0, Math.PI * 2); g.stroke();
     }

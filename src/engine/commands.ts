@@ -2,6 +2,7 @@ import { BUILDINGS, ECONOMY, UNITS, unitFor } from '../data';
 import { secs } from './constants';
 import { kill } from './combat';
 import { clearRoute, formation } from './movement';
+import { beyond, within } from './ruleset';
 import type { Sim } from './sim';
 import { skillReady } from './skills';
 import { castUltimate } from './ultimates';
@@ -34,6 +35,13 @@ const isWorker = (u: Unit): boolean => UNITS[u.type].role === 'worker';
 /** The only place where player or AI intent reaches the game state. Commands are checked, then applied. */
 export function applyCommand(sim: Sim, cmd: Command): void {
   const p = cmd.player;
+  if (sim.players[p].out !== undefined) return;
+  // Nothing crosses the barrier of a ceasefire: ways end at it, and nothing can be aimed past it.
+  if (sim.truce && 'x' in cmd && cmd.c !== 'ultimate' && beyond(sim, p, cmd.x, cmd.y)) {
+    sim.notice(p, 'ceasefire');
+    if (cmd.c === 'power' || cmd.c === 'cast' || cmd.c === 'skill') return;
+    cmd = { ...cmd, ...within(sim, p, cmd.x, cmd.y) };
+  }
   const building = (id: number): Building | undefined => {
     const b = sim.buildings.get(id);
     return b && !b.dead && b.owner === p ? b : undefined;
@@ -66,13 +74,15 @@ export function applyCommand(sim: Sim, cmd: Command): void {
     }
     case 'attack': {
       const t = sim.entity(cmd.target);
-      if (!t || t.owner === p || !sim.canSee(p, t)) return;
+      if (!t || !sim.foes(t.owner, p) || !sim.canSee(p, t)) return;
+      if (sim.truce) { sim.notice(p, 'ceasefire'); return; }
       for (const u of owned(sim, p, cmd.units)) setOrder(u, { t: 'attack', target: t.id }, cmd.queued);
       return;
     }
     case 'gather': {
       const r = sim.resources.get(cmd.target);
       if (!r) return;
+      if (beyond(sim, p, r.x, r.y)) { sim.notice(p, 'ceasefire'); return; }
       if (r.res === 'compute') {
         const ex = sim.buildings.get(r.extractor);
         if (!ex || ex.owner !== p) { sim.notice(p, 'needNode'); return; }
@@ -162,11 +172,11 @@ export function applyCommand(sim: Sim, cmd: Command): void {
       const b = building(cmd.building);
       if (!b || !b.done || !BUILDINGS[b.type].produces.includes(cmd.type)) return;
       const d = UNITS[cmd.type];
-      if (d.requires.some((r) => !sim.has(p, r))) { sim.notice(p, 'needTech'); return; }
+      if (!sim.unlocked(p, d.requires)) { sim.notice(p, 'needTech'); return; }
       if (b.queue.length >= ECONOMY.queueLimit) { sim.notice(p, 'queueFull'); return; }
       if (sim.bandwidthUsed(p) + sim.orderSize(p, cmd.type) > sim.bandwidthCap(p)) { sim.notice(p, 'noBandwidth'); return; }
       if (!sim.spend(p, sim.cost(p, d.data), sim.cost(p, d.compute))) return;
-      const total = secs(d.buildTime);
+      const total = secs(d.buildTime / sim.rush.train);
       b.queue.push({ type: cmd.type, left: total, total, ...(sim.traits && { terms: sim.traits.terms(p, cmd.type) }) });
       return;
     }

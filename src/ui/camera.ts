@@ -26,6 +26,9 @@ export class Camera {
   /** Where it was told to look. What it looks at stays inside the map; see `cx`. */
   private x = 0;
   private y = 0;
+  /** Size of the map, px of the world. */
+  private world = { w: WORLD_W, h: WORLD_H };
+  map(w: number, h: number): void { this.world = { w, h }; this.now = this.goal; }
   /** CSS px */
   width = 1280;
   height = 576;
@@ -50,7 +53,7 @@ export class Camera {
   private covered = { left: 0, top: 0, right: 0, bottom: 0 };
 
   /** Zoom at which the map just fills the window, or the furthest one. */
-  private get least(): number { return Math.max(this.furthest, this.width / WORLD_W, this.height / WORLD_H); }
+  private get least(): number { return Math.max(this.furthest, this.width / this.world.w, this.height / this.world.h); }
   /** On a dense display the same picture may use fewer CSS px. */
   private get standard(): number { return clamp(Math.max(1 / Math.max(1, this.ratio), this.width / STANDARD_WIDTH, this.inHand ? IN_HAND : 0), this.least, this.most); }
   private get most(): number { return Math.max(CLOSEST, (1.5 * this.width) / STANDARD_WIDTH, this.least); }
@@ -61,8 +64,8 @@ export class Camera {
   /** Size of the view, world px. */
   get w(): number { return this.width / this.now; }
   get h(): number { return this.height / this.now; }
-  private get cx(): number { const { left, right } = this.covered; return clamp(this.x, (this.width / 2 - left) / this.now, WORLD_W - (this.width / 2 - right) / this.now); }
-  private get cy(): number { const { top, bottom } = this.covered; return clamp(this.y, (this.height / 2 - top) / this.now, WORLD_H - (this.height / 2 - bottom) / this.now); }
+  private get cx(): number { const { left, right } = this.covered; return clamp(this.x, (this.width / 2 - left) / this.now, this.world.w - (this.width / 2 - right) / this.now); }
+  private get cy(): number { const { top, bottom } = this.covered; return clamp(this.y, (this.height / 2 - top) / this.now, this.world.h - (this.height / 2 - bottom) / this.now); }
   get left(): number { return this.cx - this.w / 2 + give(this.pullX) / this.now; }
   get top(): number { return this.cy - this.h / 2 + give(this.pullY) / this.now; }
 

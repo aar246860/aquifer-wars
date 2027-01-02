@@ -1,6 +1,6 @@
 import { AQUIFER, SUBSIDENCE } from '../data';
 import type { MapLayout, ResourceSpot } from '../map/mapData';
-import { DT, MAP_H, MAP_W, TILE, Terrain } from './constants';
+import { DT, TILE, Terrain } from './constants';
 import { crack } from './ground';
 import type { Sim } from './sim';
 import type { Resource } from './types';
@@ -12,11 +12,11 @@ export function influence(a: { x: number; y: number }, b: { x: number; y: number
 }
 
 /** Is there a tile of this terrain within `reach` tiles of the footprint, edge to edge? */
-function near(terrain: Uint8Array, s: ResourceSpot, id: number, reach: number): boolean {
+function near({ terrain, w, h }: MapLayout, s: ResourceSpot, id: number, reach: number): boolean {
   const m = Math.ceil(reach);
-  for (let ty = Math.max(0, s.ty - m); ty < Math.min(MAP_H, s.ty + s.h + m); ty++) {
-    for (let tx = Math.max(0, s.tx - m); tx < Math.min(MAP_W, s.tx + s.w + m); tx++) {
-      if (terrain[ty * MAP_W + tx] !== id) continue;
+  for (let ty = Math.max(0, s.ty - m); ty < Math.min(h, s.ty + s.h + m); ty++) {
+    for (let tx = Math.max(0, s.tx - m); tx < Math.min(w, s.tx + s.w + m); tx++) {
+      if (terrain[ty * w + tx] !== id) continue;
       const dx = Math.max(s.tx - tx - 1, 0, tx - s.tx - s.w), dy = Math.max(s.ty - ty - 1, 0, ty - s.ty - s.h);
       if (dx * dx + dy * dy <= reach * reach) return true;
     }
@@ -25,10 +25,10 @@ function near(terrain: Uint8Array, s: ResourceSpot, id: number, reach: number): 
 }
 
 export const rechargeOf = (layout: MapLayout, s: ResourceSpot): number =>
-  AQUIFER.recharge * (near(layout.terrain, s, Terrain.WATER, AQUIFER.riverReach) ? AQUIFER.riverFactor : 1);
+  AQUIFER.recharge * (near(layout, s, Terrain.WATER, AQUIFER.riverReach) ? AQUIFER.riverFactor : 1);
 
 /** On clay, or right beside it. */
-export const touchesClay = (layout: MapLayout, s: ResourceSpot): boolean => near(layout.terrain, s, Terrain.CLAY, 0);
+export const touchesClay = (layout: MapLayout, s: ResourceSpot): boolean => near(layout, s, Terrain.CLAY, 0);
 
 /** Wells that lose head when somebody pumps at a given one, itself included, with the weight of the loss. */
 export function interference(wells: readonly Resource[]): Map<number, { well: Resource; weight: number }[]> {

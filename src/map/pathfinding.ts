@@ -1,7 +1,6 @@
-import { MAP_H, MAP_W, TILE, Terrain } from '../engine/constants';
+import { TILE, Terrain } from '../engine/constants';
 import type { NavGrid, TileRect } from './navGrid';
 
-const N = MAP_W * MAP_H;
 const DIAG = Math.SQRT2;
 const DIRS: readonly [number, number, number][] = [
   [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
@@ -61,9 +60,8 @@ class Heap {
   }
 }
 
-const g = new Float64Array(N);
-const parent = new Int32Array(N);
-const closed = new Uint8Array(N);
+/** Scratch space of the search, as large as the map it last ran on. */
+let g = new Float64Array(0), parent = new Int32Array(0), closed = new Uint8Array(0);
 const heap = new Heap();
 
 function rectDistance(tx: number, ty: number, r: TileRect): number {
@@ -79,7 +77,8 @@ export interface TilePath { tiles: number[]; reached: boolean }
  * If the goal cannot be reached, the path leads to the closest tile that can.
  */
 export function findPath(nav: NavGrid, sx: number, sy: number, goal: TileRect, heavy: boolean): TilePath {
-  const start = sy * MAP_W + sx;
+  const { w } = nav, n = w * nav.h, start = sy * w + sx;
+  if (g.length !== n) { g = new Float64Array(n); parent = new Int32Array(n); closed = new Uint8Array(n); }
   g.fill(Infinity);
   closed.fill(0);
   heap.clear();
@@ -92,7 +91,7 @@ export function findPath(nav: NavGrid, sx: number, sy: number, goal: TileRect, h
     const cur = heap.pop();
     if (closed[cur]) continue;
     closed[cur] = 1;
-    const cx = cur % MAP_W, cy = (cur - cx) / MAP_W;
+    const cx = cur % w, cy = (cur - cx) / w;
     const h = rectDistance(cx, cy, goal);
     if (h < bestH) { bestH = h; best = cur; }
     if (h === 0) { end = cur; break; }
@@ -100,7 +99,7 @@ export function findPath(nav: NavGrid, sx: number, sy: number, goal: TileRect, h
       const nx = cx + dx, ny = cy + dy;
       if (nav.isBlocked(nx, ny)) continue;
       if (dx !== 0 && dy !== 0 && (nav.isBlocked(cx + dx, cy) || nav.isBlocked(cx, cy + dy))) continue;
-      const ni = ny * MAP_W + nx;
+      const ni = ny * w + nx;
       if (closed[ni]) continue;
       const cost = heavy && nav.terrain[ni] === Terrain.CLAY ? step * CLAY_COST : step;
       const ng = g[cur] + cost;
@@ -119,26 +118,28 @@ export function findPath(nav: NavGrid, sx: number, sy: number, goal: TileRect, h
 
 /** One Dijkstra sweep from the goal, shared by a whole group instead of one A* per unit. */
 export class FlowField {
-  readonly dist = new Float64Array(N).fill(Infinity);
+  readonly dist: Float64Array;
   readonly version: number;
 
   constructor(nav: NavGrid, goalX: number, goalY: number) {
     this.version = nav.version;
+    const { w } = nav;
+    this.dist = new Float64Array(w * nav.h).fill(Infinity);
     const open = new Heap();
-    const done = new Uint8Array(N);
-    const goal = goalY * MAP_W + goalX;
+    const done = new Uint8Array(w * nav.h);
+    const goal = goalY * w + goalX;
     this.dist[goal] = 0;
     open.push(0, goal);
     while (open.size > 0) {
       const cur = open.pop();
       if (done[cur]) continue;
       done[cur] = 1;
-      const cx = cur % MAP_W, cy = (cur - cx) / MAP_W;
+      const cx = cur % w, cy = (cur - cx) / w;
       for (const [dx, dy, step] of DIRS) {
         const nx = cx + dx, ny = cy + dy;
         if (nav.isBlocked(nx, ny)) continue;
         if (dx !== 0 && dy !== 0 && (nav.isBlocked(cx + dx, cy) || nav.isBlocked(cx, cy + dy))) continue;
-        const ni = ny * MAP_W + nx;
+        const ni = ny * w + nx;
         const nd = this.dist[cur] + step;
         if (!done[ni] && nd < this.dist[ni]) { this.dist[ni] = nd; open.push(nd, ni); }
       }
@@ -147,17 +148,18 @@ export class FlowField {
 
   /** Follow the field downhill from a tile. Null when the goal cannot be reached from there. */
   trace(nav: NavGrid, sx: number, sy: number): number[] | null {
-    let cur = sy * MAP_W + sx;
+    const { w } = nav;
+    let cur = sy * w + sx;
     if (!Number.isFinite(this.dist[cur])) return null;
     const out = [cur];
     while (this.dist[cur] > 0) {
-      const cx = cur % MAP_W, cy = (cur - cx) / MAP_W;
+      const cx = cur % w, cy = (cur - cx) / w;
       let next = -1, bestD = this.dist[cur];
       for (const [dx, dy] of DIRS) {
         const nx = cx + dx, ny = cy + dy;
         if (nav.isBlocked(nx, ny)) continue;
         if (dx !== 0 && dy !== 0 && (nav.isBlocked(cx + dx, cy) || nav.isBlocked(cx, cy + dy))) continue;
-        const ni = ny * MAP_W + nx;
+        const ni = ny * w + nx;
         if (this.dist[ni] < bestD) { bestD = this.dist[ni]; next = ni; }
       }
       if (next < 0) return null;
@@ -168,14 +170,14 @@ export class FlowField {
   }
 }
 
-export const tileCenter = (i: number): [number, number] =>
-  [((i % MAP_W) + 0.5) * TILE, (Math.floor(i / MAP_W) + 0.5) * TILE];
+export const tileCenter = (i: number, w: number): [number, number] =>
+  [((i % w) + 0.5) * TILE, (Math.floor(i / w) + 0.5) * TILE];
 
 /** Pull the string tight: drop every waypoint that the previous one can already see past. */
 export function smoothPath(nav: NavGrid, x: number, y: number, tiles: number[], r: number, end?: [number, number]): number[] {
-  const pts: [number, number][] = tiles.slice(1).map(tileCenter);
+  const pts: [number, number][] = tiles.slice(1).map((i) => tileCenter(i, nav.w));
   if (end) pts.push(end);
-  if (pts.length === 0) return tiles.length > 0 ? [...tileCenter(tiles[0])] : [];
+  if (pts.length === 0) return tiles.length > 0 ? [...tileCenter(tiles[0], nav.w)] : [];
   const out: number[] = [];
   let ax = x, ay = y;
   for (let i = 0; i < pts.length - 1; i++) {

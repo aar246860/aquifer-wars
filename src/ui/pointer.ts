@@ -8,6 +8,7 @@ export interface Scene {
   /** A shot of the story is on, or the match stands still: a click gives no order. */
   still: boolean;
   mode: CursorMode['m'];
+  /** `own` also stands for an ally: nobody shoots at either. */
   over: 'ground' | 'own' | 'foe' | 'resource';
   /** Units of the player are selected, and there are workers among them. */
   armed: boolean; workers: boolean;

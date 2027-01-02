@@ -71,14 +71,14 @@ export function distill(sim: Sim, u: Unit, target: Entity): void {
   gain(sim, u, res, DISTILL[res] * (u.squad ? SQUAD.distillFactor : 1), target);
   // Hits of a squad charge nothing, or one drop would pay for the next.
   const p = sim.players[u.owner];
-  if (!u.squad) p.charge = Math.min(CHARGE.max, p.charge + CHARGE.perDistill);
+  if (!u.squad) p.charge = Math.min(CHARGE.max, p.charge + CHARGE.perDistill * sim.rush.charge);
 }
 
 /** Workers near a finished enemy building take compute out of its owner's account, never more than is there. */
 function siphon(sim: Sim, u: Unit, reach: number): void {
   if (u.distillCd > 0) return;
   for (const b of sim.buildings.values()) {
-    if (b.owner === u.owner || !b.done || b.dead || sim.edgeDistance(u.x, u.y, b) > reach) continue;
+    if (sim.truce || !sim.foes(b.owner, u.owner) || !b.done || b.dead || sim.edgeDistance(u.x, u.y, b) > reach) continue;
     const victim = sim.players[b.owner];
     const amount = Math.min(DISTILL.compute, victim.compute - DISTILL.floor);
     if (amount <= 0) return;

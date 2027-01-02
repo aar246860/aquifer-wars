@@ -193,7 +193,7 @@ void main() {
   n.xy += vec2(dx, dy) * 3.2 - vec2(rx, ry) * 1.8; c = mix(c, c * 1.18 + .004, d.b * .5); c *= 1. - .8 * d.r; c *= 1. - .35 * d.g;
   float metal = .0, sun = a.a * (1. - .34 * cloud), lamps = 1., wet = 0.; vec3 glow = vec3(0.);
   // Ground water: where it has been drawn down the ground is stained in bands, and every metre has left a groove like an old shore.
-  vec4 low = smoothly(G, u, vec2(${real(MAP_W)}, ${real(MAP_H)})); float fall = low.r + (g2.r - .5) * .22 * smoothstep(.2, 2., low.r);
+  vec4 low = smoothly(G, u, world / ${real(TILE)}); float fall = low.r + (g2.r - .5) * .22 * smoothstep(.2, 2., low.r);
   if (low.r > .04) {
     float slope = fwidth(low.r) + 1e-5, k = smoothstep(.0, 7., low.r), line = low.r + (g2.r - .5) * min(.10, slope * 9.), way = (fract(line + .5) - .5) / slope, five = abs(fract(line / 5. + .5) - .5) * 5. / slope, firm = smoothstep(.0006, .004, slope) * low.b * smoothstep(11., 4., z);
     c = mix(c, mix(vec3(dot(c, vec3(.3, .59, .11))), c, .35) * vec3(.42, .86, 1.22), k * .92 * low.b); c *= 1. - .10 * smoothstep(.55, .0, fract(fall)) * low.b * smoothstep(.0, 1., low.r);
@@ -231,7 +231,10 @@ void main() {
   float under = smoothstep(1., .2, length(vec2(t.x * 1.05, (t.y - .04) * 5.))) * .5 * (1. - f.y); vec3 c = mix(mix(scrubC.rgb, vec3(dot(scrubC.rgb, vec3(.3, .59, .11))), .35) * .85, scrubC.rgb * vec3(.55, .75, .55), f.y * .8) * (.26 + .34 * t.y) * (.75 + .45 * shade); c = mix(vec3(.012, .012, .018), c, a); a = max(a * .92, under);
   if (a < .02) discard; oA = vec4(c, a); oN = vec4(normalize(vec3(t.x * .4 - .2, -.1, 1.)) * .5 + .5, a); oE = vec4(0., 0., 0., a); oM = vec4(0., f.z, mix(.45, .02, f.y), a); }`;
 
-export const SPRITE_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E, S; uniform float time;
+/** The line around whoever belongs to another side, as linear light and in the order of `SIDE_COLOR`: the first enemy, an ally, two more enemies. */
+const SIDES = 'const vec3 SIDE[4] = vec3[4](vec3(.95, .075, .045), vec3(.055, .24, .95), vec3(.95, .50, .035), vec3(.62, .13, .95));';
+
+export const SPRITE_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E, S; uniform float time; ${SIDES}
 layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM; ${NOISE}
 float cover(vec3 p) { return any(lessThan(p.xy, r.xy)) || any(greaterThan(p.xy, r.zw)) ? 0. : texture(A, p).a; }
 void main() {
@@ -242,7 +245,9 @@ void main() {
     // Bands slip sideways, and red, green and blue stand beside the thing.
     float beat = floor(time * 12.), band = floor(w.y / 7.), q = hash(vec2(band * .37 + 3., beat * .61)), off = (2. + k.w * 4.) * px.x * 1.6; if (q > 1. - .45 * k.w) u.x += (hash(vec2(beat, band)) - .5) * 19. * k.w * px.x;
     float jump = (hash(vec2(beat, 7.)) - .5) * 5. * k.w * px.x; ghost = vec3(cover(u + vec3(off + jump, 0., 0.)), cover(u + vec3(0., off * 1.4, 0.)), cover(u - vec3(off - jump, 0., 0.))); haze = max(ghost.r, max(ghost.g, ghost.b)) * (.5 + .25 * k.w); }
-  vec4 a = texture(A, u); a.a = cover(u); float c = a.a, rim = 0., wide = k.y < 0. || k.y > 2.5 ? 2.6 : k.y > 1.5 ? 1.8 : 1.;
+  // Two numbers for every other side: seen, and seen for sure.
+  float other = floor(k.y * .5 + .01), ky = k.y > 3.5 ? k.y - other * 2. + 2. : k.y;
+  vec4 a = texture(A, u); a.a = cover(u); float c = a.a, rim = 0., wide = k.y < 0. || ky > 2.5 ? 2.6 : ky > 1.5 ? 1.8 : 1.;
   // At -2 and below: the faction in the whole part, the strength of the light behind the point.
   float some = -k.y - 2., glow = some < 0. ? 1. : fract(some); vec3 line = some < 0. ? vec3(.12, 1., .55) : mix(${HOLO}[int(some)], vec3(1.), glow * glow) * glow * 1.6;
   // One dark px around everything: what keeps a unit legible on any ground. Below zero it is a line of light instead, and above one a red one: the other side.
@@ -252,19 +257,19 @@ void main() {
     oA = vec4(tint * .03, all); oN = vec4(.5, .5, 1., all); oE = vec4(tint * (rim * (1. - c) * .9 + c * (.1 + l * 1.3) * scan), all); oM = vec4(0., 1., f.z / 85., all); return; }
   float edge = max(rim * .82, haze), all = max(c, edge) * f.w; if (all < .02) discard;
   float body = c / max(max(c, edge), .001); vec4 b = texture(B, u), s = texture(S, u); vec3 e = texture(E, u).rgb; e *= e * (e * .305 + .682) + .0125;
-  vec2 n = (b.xy * 255. - 128.) / 127.; vec3 side = ghost * vec3(.9, .5, 1.) * haze + (k.y < 0. ? line * rim : k.y > 1.5 ? vec3(.95, .075, .045) * rim * (k.y - 1.2) : vec3(0.));
+  vec2 n = (b.xy * 255. - 128.) / 127.; vec3 side = ghost * vec3(.9, .5, 1.) * haze + (k.y < 0. ? line * rim : ky > 1.5 ? SIDE[int(clamp(other, 1., 4.)) - 1] * rim * (ky - 1.2) : vec3(0.));
   oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * 1.06, 1.), body), all); oN = vec4(vec3(n, sqrt(max(0., 1. - dot(n, n)))) * .5 + .5, all); oE = vec4((e * f.y + vec3(1., .97, .9) * f.x * .9) * body + side * (1. - body), all); oM = vec4(b.b * body, s.b, (s.g * 127.5 + f.z) / 85., all);
 }`;
 
 /** Whoever is in the air, once more above water and smoke: the sun, the sky, their own lamps and a bright line around them. */
-export const FLY_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E; layout(location=0) out vec4 o; layout(location=1) out vec4 glow;
+export const FLY_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E; ${SIDES} layout(location=0) out vec4 o; layout(location=1) out vec4 glow;
 float cover(vec3 p) { return any(lessThan(p.xy, r.xy)) || any(greaterThan(p.xy, r.zw)) ? 0. : texture(A, p).a; }
 void main() {
   vec4 a = texture(A, t); float c = cover(t), rim = 0.; vec2 d = 3.6 / vec2(textureSize(A, 0).xy);
   if (c < .95) rim = max(max(cover(t + vec3(d.x, 0., 0.)), cover(t - vec3(d.x, 0., 0.))), max(cover(t + vec3(0., d.y, 0.)), cover(t - vec3(0., d.y, 0.))));
   float all = max(c, rim); if (all < .05) discard;
   vec4 b = texture(B, t); vec2 n = (b.xy * 255. - 128.) / 127.; vec3 m = vec3(n, sqrt(max(0., 1. - dot(n, n)))), e = texture(E, t).rgb; e *= e * (e * .305 + .682) + .0125;
-  vec3 s = a.rgb * (vec3(.42, .48, .6) + vec3(1.9, 1.62, 1.26) * max(dot(m, vec3(${SUN.join(',')})), 0.) + vec3(.1, .5, .95) * max(-m.y * -1., 0.) * .6) + e * f.y * 1.2 + vec3(1., .97, .9) * f.x * .5, line = k.y > 1.5 ? vec3(1.9, .16, .09) : vec3(.5, 1.6, 1.15);
+  vec3 s = a.rgb * (vec3(.42, .48, .6) + vec3(1.9, 1.62, 1.26) * max(dot(m, vec3(${SUN.join(',')})), 0.) + vec3(.1, .5, .95) * max(-m.y * -1., 0.) * .6) + e * f.y * 1.2 + vec3(1., .97, .9) * f.x * .5, line = k.y > 1.5 ? SIDE[int(clamp(floor(k.y * .5 + .01), 1., 4.)) - 1] * 2. : vec3(.5, 1.6, 1.15);
   o = vec4(mix(line, s, c), 1.) * all; glow = vec4(mix(line * .5, e, c), 1.) * all; }`;
 
 export const LIGHT_FS = `${HEAD}in vec2 t; uniform sampler2D A, N, E, M, Q; uniform vec4 view; uniform float lift, time; uniform int count; uniform vec4 P[${MAX_LIGHTS}]; uniform vec3 K[${MAX_LIGHTS}]; uniform vec4 wave, low, sunC, skyC, bounceC;
@@ -333,7 +338,7 @@ void main() {
   float l = dot(c, vec3(.3, .59, .11)); c *= mix(darkC.rgb, brightC.rgb, smoothstep(.10, .62, l));
   if (veil > .5) {
     // What is remembered is a cool, faded picture; what was never seen is night. Between them the colour runs like ink on wet paper.
-    vec4 q = texture(Q, p / 420.), q2 = texture(Q, p / 133. + .4); float rag = (q.r - .5) * .16 + (q2.g - .5) * .10, v = min(smoothly(V, p / world, vec2(${real(MAP_W)}, ${real(MAP_H)})).r, smoothly(V, (p + (textureLod(Q, p / 420., 3.5).gb - .5) * 210. + (textureLod(Q, p / 133., 2.5).rb - .5) * 34.) / world, vec2(${real(MAP_W)}, ${real(MAP_H)})).r), gone = smoothstep(.10, .40, v + rag * .5 * smoothstep(0., .1, v)), night = (1. - texture(A, u).a) * smoothstep(.58, .96, v + rag * .5 * smoothstep(.5, .6, v) * smoothstep(1., .92, v));
+    vec4 q = texture(Q, p / 420.), q2 = texture(Q, p / 133. + .4); float rag = (q.r - .5) * .16 + (q2.g - .5) * .10, v = min(smoothly(V, p / world, world / ${real(TILE)}).r, smoothly(V, (p + (textureLod(Q, p / 420., 3.5).gb - .5) * 210. + (textureLod(Q, p / 133., 2.5).rb - .5) * 34.) / world, world / ${real(TILE)}).r), gone = smoothstep(.10, .40, v + rag * .5 * smoothstep(0., .1, v)), night = (1. - texture(A, u).a) * smoothstep(.58, .96, v + rag * .5 * smoothstep(.5, .6, v) * smoothstep(1., .92, v));
     l = dot(c, vec3(.3, .59, .11)); c = mix(c, mix(vec3(l), c, .42) * vec3(.42, .47, .60) + vec3(.006, .008, .016), gone);
     c = mix(c, vec3(.027, .032, .050) + vec3(.022, .027, .040) * (texture(Q, p / 1900. + vec2(time * .0009, 0.)).r - .4), night);
   }

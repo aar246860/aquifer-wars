@@ -103,7 +103,7 @@ export class Effects {
           this.rings.push({ x: ev.x, y: ev.y, life: 0.3, max: 0.3, r0: 8, r1: 70, color: '#B8F53A', width: 3 });
           // One count for everything that goes off in quick succession.
           this.chain = { n: this.chain.left > 0 ? this.chain.n + 1 : 1, left: 1.2 };
-          if (this.chain.n > 1) { this.labels = this.labels.filter((l) => !l.chain); this.labels.push({ x: ev.x, y: ev.y - 96, life: 1, text: t('連鎖 {0} 次', this.chain.n), color: ev.owner === viewer ? '#D8FF6A' : '#FF8A7D', chain: true, size: Math.min(26, 13 + this.chain.n * 1.5) }); }
+          if (this.chain.n > 1) { this.labels = this.labels.filter((l) => !l.chain); this.labels.push({ x: ev.x, y: ev.y - 96, life: 1, text: t('連鎖 {0} 次', this.chain.n), color: !sim.foes(ev.owner, viewer) ? '#D8FF6A' : '#FF8A7D', chain: true, size: Math.min(26, 13 + this.chain.n * 1.5) }); }
           break;
         }
         case 'reflect':
@@ -114,12 +114,12 @@ export class Effects {
         case 'tide':
           if (!seen(ev.x, ev.y)) break;
           this.rings.push({ x: ev.x, y: ev.y, life: 0.35, max: 0.35, r0: ev.phase === 'ebb' ? 100 : 10, r1: ev.phase === 'ebb' ? 10 : ev.phase === 'rise' ? 100 : 60, color: '#7DEBFF', width: 4 });
-          if (ev.phase === 'clash' && ev.ids.length > 1) this.labels.push({ x: ev.x, y: ev.y - 92, life: 1, text: t('集中 {0} 名', ev.ids.length), color: ev.owner === viewer ? '#8FF5E6' : '#FF8A7D', size: Math.min(26, 15 + ev.ids.length) });
+          if (ev.phase === 'clash' && ev.ids.length > 1) this.labels.push({ x: ev.x, y: ev.y - 92, life: 1, text: t('集中 {0} 名', ev.ids.length), color: !sim.foes(ev.owner, viewer) ? '#8FF5E6' : '#FF8A7D', size: Math.min(26, 15 + ev.ids.length) });
           break;
         case 'stream': {
           for (const a of ev.arms) if (a.tip && seen(a.x1, a.y1)) { this.rings.push({ x: a.x1, y: a.y1, life: 0.3, max: 0.3, r0: 5, r1: 38, color: '#6EF0B8', width: 3 }); this.sparks(a.x1, a.y1, '#8FE8D0', 8, 140); }
           const last = ev.arms[Math.floor(ev.arms.length / 2)];
-          if (ev.level === 3 && seen(last.x0, last.y0)) this.labels.push({ x: last.x0, y: Math.min(...ev.arms.map((a) => a.y1)) - 68, life: 1.1, text: t('再分一次'), color: ev.owner === viewer ? '#8CFFC8' : '#FF8A7D', size: 20 });
+          if (ev.level === 3 && seen(last.x0, last.y0)) this.labels.push({ x: last.x0, y: Math.min(...ev.arms.map((a) => a.y1)) - 68, life: 1.1, text: t('再分一次'), color: !sim.foes(ev.owner, viewer) ? '#8CFFC8' : '#FF8A7D', size: 20 });
           break;
         }
         case 'erupt':

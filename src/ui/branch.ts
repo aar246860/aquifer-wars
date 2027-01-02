@@ -19,16 +19,19 @@ export interface BranchState {
   left: number;
   /** Why the choice, or the power, cannot be had yet. Empty when it can. */
   why: string;
-  /** What the other side has chosen. It is announced to both, so this gives nothing away. */
+  /** What the other side has chosen. It is announced to both, so this gives nothing away. Always null among `many`: there the bar of the sides tells it. */
   foe: BranchDef | null;
+  many: boolean;
+  /** Seconds until a choice takes effect. */
+  seconds: number;
 }
 
 /** Pure function of the game state, or null in a match without second stages. */
 export function branchFor(sim: Sim, me: PlayerId): BranchState | null {
   const { traits } = sim;
   if (!traits) return null;
-  const s = traits.stages[me], { faction, data, compute } = sim.players[me], pair = pairFor(faction), other = traits.stages[me === 0 ? 1 : 0].branch;
-  const base = { pair, foe: other && BRANCHES[other], chosen: s.branch && BRANCHES[s.branch], left: 0 };
+  const s = traits.stages[me], { faction, data, compute } = sim.players[me], pair = pairFor(faction), many = sim.players.length > 2, other = many ? null : traits.stages[me === 0 ? 1 : 0].branch, seconds = Math.round(pair[0].seconds / sim.rush.research);
+  const base = { many, seconds, pair, foe: other && BRANCHES[other], chosen: s.branch && BRANCHES[s.branch], left: 0 };
   const hall = t('需要先建造：{0}', buildingFor(faction, 'hall').name);
   if (!s.branch) {
     const [d] = pair, why = traits.problem(me, d.id);
@@ -42,11 +45,11 @@ export function branchFor(sim: Sim, me: PlayerId): BranchState | null {
   }
   const d = BRANCHES[s.branch];
   if (!s.ready) {
-    const k = 1 - s.left / (d.seconds * TICK_RATE);
+    const k = Math.min(1, 1 - s.left / (seconds * TICK_RATE));
     return { ...base, step: 'building', label: t('升階 {0}%', Math.floor(k * 100)), detail: d.short, progress: k, why: t('升階完成後才能施放') };
   }
   const wait = Math.ceil(Math.max(0, s.powerAt - sim.tick) / TICK_RATE), problem = traits.powerProblem(me), detail = d.power.short;
-  if (wait > 0) return { ...base, step: 'waiting', left: wait, label: t('冷卻 {0} 秒', wait), detail, progress: 1 - wait / d.power.cooldown, why: t('冷卻中，剩 {0} 秒', wait) };
+  if (wait > 0) return { ...base, step: 'waiting', left: wait, label: t('冷卻 {0} 秒', wait), detail, progress: 1 - (wait * sim.rush.cooldown) / d.power.cooldown, why: t('冷卻中，剩 {0} 秒', wait) };
   if (problem === 'noCompute') return { ...base, step: 'waiting', label: t('需算力 {0}', d.power.compute), detail, progress: compute / d.power.compute, why: t('算力經費不足') };
   if (problem) return { ...base, step: 'waiting', label: t('需主堡'), detail, progress: 0, why: hall };
   return { ...base, step: 'ready', label: t('可施放'), detail, progress: 1, why: '' };

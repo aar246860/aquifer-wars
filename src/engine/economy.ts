@@ -37,7 +37,7 @@ function release(sim: Sim, b: Building, type: UnitType): void {
 }
 
 function advance(sim: Sim, b: Building): void {
-  const step = 1 / secs(BUILDINGS[b.type].buildTime);
+  const step = sim.rush.build / secs(BUILDINGS[b.type].buildTime);
   b.progress = Math.min(1, b.progress + step);
   b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.9 * step);
   b.shield = Math.min(b.maxShield, b.shield + b.maxShield * 0.9 * step);
@@ -155,7 +155,7 @@ export function doGather(sim: Sim, u: Unit, o: OrderOf<'gather'>): void {
     }
     r.user = u.id;
     o.phase = 'mine';
-    o.timer = secs(r.res === 'data' ? ECONOMY.mineTime : ECONOMY.computeTime);
+    o.timer = secs((r.res === 'data' ? ECONOMY.mineTime : ECONOMY.computeTime) / sim.rush.mine);
     clearRoute(u);
     return;
   }
@@ -206,7 +206,7 @@ export function doBuild(sim: Sim, u: Unit, o: OrderOf<'build'>): void {
   const x0 = o.tx * TILE, y0 = o.ty * TILE, x1 = x0 + d.w * TILE, y1 = y0 + d.h * TILE;
   for (const v of sim.units.values()) {
     if (v.dead || v.x + v.r <= x0 || v.x - v.r >= x1 || v.y + v.r <= y0 || v.y - v.r >= y1) continue;
-    if (v.owner !== u.owner) { sim.notice(u.owner, 'enemyOnSite'); finishBuild(sim, u); return; }
+    if (sim.foes(v.owner, u.owner)) { sim.notice(u.owner, 'enemyOnSite'); finishBuild(sim, u); return; }
     crowded = true;
     const out = [v.x + v.r - x0, x1 - v.x + v.r, v.y + v.r - y0, y1 - v.y + v.r];
     const side = out.indexOf(Math.min(...out));

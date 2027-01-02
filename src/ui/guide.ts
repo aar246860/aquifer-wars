@@ -1,7 +1,7 @@
 import { said } from './touch/device';
 import { ECONOMY, orderBandwidth, type BuildingDef } from '../data';
 import { BUILDINGS, FIELD_NAME, UNITS, buildingFor, unitFor } from '../i18n/names';
-import { MAP_H, MAP_W, TILE } from '../engine/constants';
+import { TILE } from '../engine/constants';
 import type { Sim } from '../engine/sim';
 import type { Building, PlayerId, Resource, Unit } from '../engine/types';
 import { english, t } from '../i18n';
@@ -50,7 +50,7 @@ function reach(sim: Sim, me: PlayerId, d: BuildingDef, node: Resource, hall: { x
   const far = (d.field! - 0.5) * TILE, tiles = Math.ceil(d.field!);
   let best: Advice['mark'] = null, least = Infinity;
   const wells = sim.wells.filter((w) => Math.hypot(w.x - hall.x, w.y - hall.y) < 12 * TILE);
-  for (let ty = Math.max(0, node.ty - tiles - 1); ty <= Math.min(MAP_H - d.h, node.ty + tiles + 1); ty++) for (let tx = Math.max(0, node.tx - tiles - 1); tx <= Math.min(MAP_W - d.w, node.tx + tiles + 1); tx++) {
+  for (let ty = Math.max(0, node.ty - tiles - 1); ty <= Math.min(sim.layout.h - d.h, node.ty + tiles + 1); ty++) for (let tx = Math.max(0, node.tx - tiles - 1); tx <= Math.min(sim.layout.w - d.w, node.tx + tiles + 1); tx++) {
     const x = (tx + d.w / 2) * TILE, y = (ty + d.h / 2) * TILE, away = Math.hypot(x - node.x, y - node.y), cost = Math.hypot(x - hall.x, y - hall.y);
     // The ways of the workers, from the hall to the wells and to the node, had better stay free.
     const tight = away < 2.6 * TILE || cost < 5.2 * TILE || wells.some((w) => Math.hypot(w.x - x, w.y - y) < 3.6 * TILE) ? 1e6 : 0;

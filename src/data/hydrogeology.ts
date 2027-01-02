@@ -48,6 +48,7 @@ export const FAULT_TRACES: Record<MapId, readonly FaultTrace[]> = {
   river: [],
   // Runs a little askew within its belt, clear of the wells there.
   fault: [{ angle: 0.45, reach: 17.5 }, { angle: -0.5, reach: 13 }],
+  basin: [{ angle: 0.64, reach: 20 }, { angle: -0.64, reach: 20 }],
 };
 /** Half the width of a core, tiles: just enough for a line of cells without a gap. */
 export const CORE_HALF_WIDTH = 0.71;

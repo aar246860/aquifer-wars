@@ -208,11 +208,11 @@ export function TouchMap({ game }: { game: Game }): ReactElement {
 
 const Line = ({ kind, share }: { kind: string; share: number }): ReactElement => <span className={`t-line ${kind}`}><span style={{ width: `${Math.max(0, Math.min(100, share * 100))}%` }} /></span>;
 
-function One({ e, mine, name, tick }: { e: Unit | Building; mine: boolean; name: string; tick: number }): ReactElement {
+function One({ e, mine, ally, name, tick }: { e: Unit | Building; mine: boolean; ally: boolean; name: string; tick: number }): ReactElement {
   const low = e.hp / e.maxHp > 0.3 ? 'hp' : 'hp low';
   let status: string;
-  if (e.kind === 'unit') status = mine ? unitStatus(e, tick) : t('敵方單位');
-  else if (!mine) status = t('敵方建築');
+  if (e.kind === 'unit') status = mine ? unitStatus(e, tick) : ally ? t('友軍單位') : t('敵方單位');
+  else if (!mine) status = ally ? t('友軍建築') : t('敵方建築');
   else if (!e.done) status = `${t('施工')} ${Math.floor(e.progress * 100)}%`;
   else status = e.queue.length > 0 ? `${UNITS[e.queue[0].type].name} ${Math.ceil(e.queue[0].left / 24)}${t(' 秒')}` : FACTION_NAME[BUILDINGS[e.type].faction];
   const q = e.kind === 'building' ? e.queue[0] : undefined, d = e.kind === 'unit' ? UNITS[e.type] : null;
@@ -239,7 +239,7 @@ export function TouchSelection({ game, hud }: Props): ReactElement | null {
   const { selected, resource } = hud, one = selected.length === 1 ? selected[0] : null;
   if (selected.length === 0 && !resource) return null;
   let body: ReactElement;
-  if (one) body = <One e={one} mine={one.owner === 0} name={hud.campaign?.names.get(one.id)?.name ?? (one.kind === 'unit' ? UNITS[one.type] : BUILDINGS[one.type]).name} tick={game.sim.tick} />;
+  if (one) body = <One e={one} mine={one.owner === 0} ally={one.owner !== 0 && !game.sim.foes(one.owner, 0)} name={hud.campaign?.names.get(one.id)?.name ?? (one.kind === 'unit' ? UNITS[one.type] : BUILDINGS[one.type]).name} tick={game.sim.tick} />;
   else if (resource) body = (
     <div className="t-facts">
       <h2>{resource.name}<small>{resource.amount}/{resource.max}</small></h2>

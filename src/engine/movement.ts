@@ -1,7 +1,8 @@
-import { TILE, WORLD_H, WORLD_W } from './constants';
+import { TILE } from './constants';
 import { findPath, smoothPath } from '../map/pathfinding';
 import type { TileRect } from '../map/navGrid';
 import { UNITS } from '../data';
+import { beyond, confine, within } from './ruleset';
 import type { Sim } from './sim';
 import { stepPush } from './ultimates';
 import { rooted, type Unit } from './types';
@@ -175,6 +176,7 @@ export function stepMovement(sim: Sim): void {
     }
     for (const u of list) collideTiles(sim, u);
   }
+  if (sim.truce) for (const u of list) confine(sim, u);
   hash.rebuild(list);
 
   // 3. progress check, twice a second
@@ -221,8 +223,8 @@ function collideTiles(sim: Sim, u: Unit): void {
       u.y += (dy / d) * (u.r - d);
     }
   }
-  u.x = Math.max(u.r, Math.min(WORLD_W - u.r, u.x));
-  u.y = Math.max(u.r, Math.min(WORLD_H - u.r, u.y));
+  u.x = Math.max(u.r, Math.min(nav.w * TILE - u.r, u.x));
+  u.y = Math.max(u.r, Math.min(nav.h * TILE - u.r, u.y));
 }
 
 /** Slots around a destination, matched so that units keep their relative order and paths do not cross. */
@@ -247,8 +249,10 @@ export function formation(sim: Sim, units: Unit[], x: number, y: number): { x: n
     members.forEach((idx, col) => {
       const f = ((rows - 1) / 2 - row) * gap, s = (col - (members.length - 1) / 2) * gap;
       let sx = x + fx * f - fy * s, sy = y + fy * f + fx * s;
+      const own = units[0].owner;
+      if (sim.truce) ({ x: sx, y: sy } = within(sim, own, sx, sy));
       if (sim.nav.isBlockedAt(sx, sy)) {
-        const free = sim.nav.nearestFree(tileOf(sx), tileOf(sy));
+        const free = sim.nav.nearestFree(tileOf(sx), tileOf(sy), sim.truce ? (tx, ty) => !beyond(sim, own, (tx + 0.5) * TILE, (ty + 0.5) * TILE) : undefined);
         if (free) { sx = (free.tx + 0.5) * TILE; sy = (free.ty + 0.5) * TILE; }
       }
       out[idx] = { x: sx, y: sy };

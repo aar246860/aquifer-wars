@@ -113,12 +113,12 @@ export function BranchPicker({ game, state, touch, stock, unseen = false }: { ga
         <header className="branch-head">
           <div><h2>{settled ? t('我方分支') : t('主堡升階：二選一')}</h2><p>{settled ? t('選定後整場有效') : t('選定後，另一條分支永久鎖定')}</p></div>
           {stock && <span className="branch-stock">{chosen && <><span className="res"><DataMark /><b>{stock.data}</b></span><span className="res"><ComputeMark /><b>{stock.compute}</b></span></>}<b>{stock.clock}</b></span>}
-          {!chosen && <span className="branch-price"><small>{t('費用')}</small><span className="res"><DataMark /><b className={short && short.data < d.data ? 'lack' : ''}>{d.data}</b>{short && <i>/ {short.data}</i>}</span><span className="res"><ComputeMark /><b className={short && short.compute < d.compute ? 'lack' : ''}>{d.compute}</b>{short && <i>/ {short.compute}</i>}</span><span className="res"><b>{d.seconds}</b><i>{t('秒')}</i></span></span>}
+          {!chosen && <span className="branch-price"><small>{t('費用')}</small><span className="res"><DataMark /><b className={short && short.data < d.data ? 'lack' : ''}>{d.data}</b>{short && <i>/ {short.data}</i>}</span><span className="res"><ComputeMark /><b className={short && short.compute < d.compute ? 'lack' : ''}>{d.compute}</b>{short && <i>/ {short.compute}</i>}</span><span className="res"><b>{state.seconds}</b><i>{t('秒')}</i></span></span>}
           <button type="button" className="secondary branch-close" data-testid="branch-close" aria-label={t('關閉')} onClick={() => game.closeBranches()}>×</button>
         </header>
         <div className="branch-pair">{pair.map((b) => <Leaf key={b.id} d={b} state={state} struck={struck} onTake={() => take(b.id)} />)}</div>
         <footer className="branch-foot">
-          <p className="branch-foe">{foe ? <><BranchSign id={foe.id} size={20} /><b>{t('對手已選{0}', foe.short)}</b><span>{WORDS[foe.id].weak}</span></> : <span>{t('對手尚未選擇分支')}</span>}</p>
+          <p className="branch-foe">{foe ? <><BranchSign id={foe.id} size={20} /><b>{t('對手已選{0}', foe.short)}</b><span>{WORDS[foe.id].weak}</span></> : <span>{state.many ? t('各方的分支列在戰場上方') : t('對手尚未選擇分支')}</span>}</p>
           {!chosen && <p className="branch-once">{t('選定後，另一條分支永久鎖定')}</p>}
           {why && !chosen ? <p className="branch-why" data-testid="branch-why">{why}</p> : <p className="branch-how">{touch ? t('點一下看完整說明') : t('移到圖示上看完整說明')}</p>}
         </footer>

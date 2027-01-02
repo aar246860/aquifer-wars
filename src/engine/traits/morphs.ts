@@ -122,7 +122,7 @@ const MORPHS: Record<MorphSpec['trait'], (unit: MorphSpec['unit'], n: Numbers) =
       return 1;
     },
     strike(t, p, from, to, damage) {
-      if (from?.type !== unit || to.kind !== 'unit' || !(t.of(to).zones & (p === 0 ? 1 : 2))) return damage;
+      if (from?.type !== unit || to.kind !== 'unit' || !(t.of(to).zones & (1 << p))) return damage;
       return Math.min(Math.max(damage, n.top), damage * t.of(from).shot);
     },
   }),

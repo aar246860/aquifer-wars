@@ -1,6 +1,7 @@
 import { DARCY, ENKF, SQUAD, THM, ULTIMATES, UNITS } from '../data';
 import { drain } from './combat';
 import { DT, TILE, Terrain, secs } from './constants';
+import { beyond } from './ruleset';
 import type { Sim } from './sim';
 import { rooted, type PlayerId, type Ultimate, type Unit } from './types';
 import { cos, sin } from './exact';
@@ -24,13 +25,14 @@ export function castUltimate(sim: Sim, p: PlayerId, x: number, y: number): void 
   const everywhere = d.radius === 0;
   const problem = ultimateProblem(sim, p) ?? (!everywhere && sim.fog[p].at(Math.floor(x / TILE), Math.floor(y / TILE)) === 0 ? 'unexplored' : null);
   if (problem) { sim.notice(p, problem); return; }
+  if (!everywhere && beyond(sim, p, x, y)) { sim.notice(p, 'ceasefire'); return; }
   // Without a place of its own it starts from the building.
   if (everywhere) for (const b of sim.buildings.values()) if (b.owner === p && b.type === d.building && b.done) { x = b.x; y = b.y; }
   const bent = everywhere ? null : sim.traits?.bend(p, x, y);
   if (bent) { x = bent.x; y = bent.y; }
   me.compute -= d.compute;
   if (d.charge > 0) me.charge = 0;
-  me.ultimateAt = sim.tick + secs(d.cooldown);
+  me.ultimateAt = sim.tick + secs(d.cooldown / sim.rush.cooldown);
   me.stats.ultimates++;
 
   const base = { id: sim.newId(), owner: p, x, y, at: sim.tick };
@@ -78,7 +80,7 @@ export function bufferDamage(sim: Sim, u: Unit, raw: number, armor: number): num
 function stepDarcy(sim: Sim, f: Of<'darcy'>): Ultimate | null {
   const lost = !sim.has(f.owner, ULTIMATES.analyticals.building);
   if (!lost && sim.tick < f.until) return f;
-  const foe: PlayerId = f.owner === 0 ? 1 : 0;
+  const foe = sim.rival(f.owner);
   for (const u of sim.units.values()) {
     if (u.owner !== f.owner || u.dead || u.delayed === 0) continue;
     const amount = u.delayed * (lost ? 1 : DARCY.settled);
@@ -99,7 +101,7 @@ function stepWave(sim: Sim, f: Of<'wave'>): Ultimate | null {
   const k = Math.min(1, (sim.tick - f.at) / secs(DARCY.waveTime)), front = DARCY.waveRadius * k;
   if (f.damage > 0) {
     for (const u of sim.units.values()) {
-      if (u.dead || u.owner === f.owner || f.hit.includes(u.id) || !inside(f, u.x, u.y, front)) continue;
+      if (u.dead || !sim.foes(u.owner, f.owner) || f.hit.includes(u.id) || !inside(f, u.x, u.y, front)) continue;
       f.hit.push(u.id);
       sim.events.push({ e: 'waveHit', id: u.id, x: u.x, y: u.y });
       drain(sim, u, f.damage, f.owner);
@@ -127,7 +129,7 @@ export const solverRuns = (sim: Sim, p: PlayerId): boolean => sim.ultimates.some
 
 /** Does this unit stand on ground its enemy is compacting? */
 export const compacted = (sim: Sim, u: Unit): boolean =>
-  sim.ultimates.some((f) => f.k === 'thm' && f.owner !== u.owner && inside(f, u.x, u.y, ULTIMATES.numerics.radius));
+  sim.ultimates.some((f) => f.k === 'thm' && sim.foes(f.owner, u.owner) && inside(f, u.x, u.y, ULTIMATES.numerics.radius));
 
 function stepThm(sim: Sim, f: Of<'thm'>): Ultimate | null {
   if (sim.tick >= f.until) {
@@ -140,7 +142,7 @@ function stepThm(sim: Sim, f: Of<'thm'>): Ultimate | null {
     return null;
   }
   for (const b of sim.buildings.values()) {
-    if (b.dead || b.owner === f.owner || sim.edgeDistance(f.x, f.y, b) > ULTIMATES.numerics.radius * TILE) continue;
+    if (b.dead || !sim.foes(b.owner, f.owner) || sim.edgeDistance(f.x, f.y, b) > ULTIMATES.numerics.radius * TILE) continue;
     drain(sim, b, THM.damage * DT, f.owner);
     if ((sim.tick - f.at) % secs(0.5) !== 0) continue;
     sim.events.push({ e: 'compact', x: b.x, y: b.y, owner: b.owner }, { e: 'attacked', owner: b.owner, x: b.x, y: b.y, building: true });
