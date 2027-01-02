@@ -54,6 +54,25 @@ test('the field is never empty after a change of size, and a second picture move
   expect([mini, await wide(page, '[data-testid=minimap]')]).toEqual([212, 424]);
 });
 
+test('the basin for four is never empty after a change of size, with its barrier up', async ({ page }) => {
+  await watch(page);
+  await page.goto('/?debug&seed=7&format=ffa&turbo=1&ceasefire=5');
+  await page.waitForFunction(() => !!window.__AW__);
+  await toVersus(page);
+  await page.getByTestId('start').click();
+  await page.waitForFunction(() => { const s = window.__AW__.getSnapshot(); return s.phase === 'playing' && !s.loading; }, undefined, { timeout: 60_000 });
+  // While the card learns the lit picture, the page stands still and would sleep through every change of size.
+  if (GPU) { await page.waitForFunction(() => !!window.__AW__.renderer.stage, undefined, { timeout: 60_000 }); await page.waitForTimeout(9000); }
+  await page.evaluate(() => { const g = window.__AW__; g.fastForward(24 * 24); g.centerOn(40 * 32, 30 * 32); });
+  const seen = await resize(page, WINDOWS);
+  expect(seen.writes).toBeGreaterThan(5);
+  expect(seen.blank).toEqual([]);
+  await clear(page);
+  await denser(page, 2);
+  await page.waitForTimeout(1000);
+  expect((await read(page)).blank).toEqual([]);
+});
+
 test('the corridor is never empty: after a change of size, when it gets coarser, and on a denser display', async ({ page }) => {
   await watch(page);
   await page.goto('/?corridor&debug&picks=eos,zhou,lin,null,pinn,mist');

@@ -42,6 +42,8 @@
 .shell[data-layout=phone] .crowd-call { position: absolute; top: 28px; left: 0; }
 .shell[data-layout=phone] .crowd-call button { height: 44px; padding-inline: var(--sp-12); font-size: 13px; }
 .shell[data-layout] .crowd-call kbd { display: none; }
+/* The guide stands beside the button, not under it. */
+.shell[data-layout=phone] .field:has(.crowd-call) > .guide { left: calc(var(--rail) + 96px); max-width: calc(100% - var(--rail) - var(--deck) - 96px); }
 .shell[data-layout=phone] .truce { top: var(--st); left: calc(50% + 20px); right: auto; translate: -50% 0; height: 30px; padding: 0 var(--sp-8); gap: var(--sp-8); }
 .shell[data-layout=phone] .truce span { font-size: 12px; }
 .shell[data-layout=phone] .truce b { font-size: 16px; }
