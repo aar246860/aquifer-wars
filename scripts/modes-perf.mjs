@@ -1,5 +1,5 @@
 // The heaviest picture of the longer matches, measured on the real graphics card: four players, turbo, every ultimate at once.
-//   npm run dev, then (it loads the computer players from the sources)
+//   npm run dev, or npm run build and npx vite preview, then
 //   node scripts/modes-perf.mjs <address> [folder for the result]
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ const [home = 'http://localhost:5188', out = 'artifacts/modes'] = process.argv.s
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ headless: process.env.HEADED !== '1', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });
 
+const bundled = async (name) => { const { rolldown } = await import('rolldown'), b = await rolldown({ input: `src/${name}/index.ts` }), { output } = await b.generate({ format: 'esm', codeSplitting: false }); await b.close(); return output[0].code; };
 async function measure({ name, width, height, touch = false, slowdown = 1, density = 1, query = 'format=ffa&turbo=1&ceasefire=5' }) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: density, locale: 'zh-TW' }), page = await context.newPage(), errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -16,6 +17,8 @@ async function measure({ name, width, height, touch = false, slowdown = 1, densi
     window.__draws = 0;
     for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) if (C) for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = C.prototype[k]; if (f) C.prototype[k] = function (...a) { window.__draws++; return f.apply(this, a); }; }
   });
+  // A finished build has no source files to hand out: the two that the test needs are put together here.
+  for (const name of ['ai', 'data']) await page.route(`**/src/${name}/index.ts`, async (route) => { const r = await route.fetch(); if ((r.headers()['content-type'] ?? '').includes('javascript')) return route.fulfill({ response: r }); return route.fulfill({ contentType: 'text/javascript', body: await bundled(name) }); });
   await page.goto(`${home}/?debug&seed=7&${query}`);
   await page.waitForFunction(() => !!window.__AW__);
   await page.getByTestId('versus').click();
@@ -68,6 +71,10 @@ async function measure({ name, width, height, touch = false, slowdown = 1, densi
     return { frames: times.length, fps: +(1000 * times.length / sum).toFixed(1), p50: +q(0.5).toFixed(1), p95: +q(0.95).toFixed(1), p99: +q(0.99).toFixed(1), max: +sorted.at(-1).toFixed(1), over50: times.filter((t) => t > 50).length, over25: times.filter((t) => t > 25).length,
       draws: { mean: Math.round(draws.reduce((a, b) => a + b, 0) / draws.length), max: Math.max(...draws) }, units: { min: Math.min(...units), max: Math.max(...units) }, heapMB: { start: +(heap0 / 1048576).toFixed(1), peak: +(peak / 1048576).toFixed(1) }, casts, slow: slow.slice(0, 12), long: long.slice(0, 12), lit: !!g.renderer.stage, second: Math.round(sim.tick / 24), card: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '' };
   }, FRAMES);
+  // From a click in the middle of the fight to the picture that answers it.
+  await page.evaluate(() => { window.__late = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (/^pointer(down|up)$/.test(e.name)) window.__late.push(e.duration); }).observe({ type: 'event', durationThreshold: 16 }); });
+  for (let i = 0; i < 20; i++) { if (i % 4 === 0) await page.evaluate((k) => { window.meet(); window.cast(k); }, i / 4); await page.mouse.click(width / 2 + (i % 5) * 20 - 40, height / 2 + (i % 3) * 20 - 20, { button: i % 2 ? 'right' : 'left' }); await page.waitForTimeout(150); }
+  const late = (await page.evaluate(() => window.__late)).sort((a, b) => a - b); result.clickMs = { n: late.length, p50: late[late.length >> 1], max: late.at(-1) };
   await page.screenshot({ path: `${out}/perf-${name}.png` });
   await context.close();
   return { name, width, height, density, slowdown, ...field, ...result, errors };

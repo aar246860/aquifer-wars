@@ -1,0 +1,1468 @@
+{
+ "standard": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 317,
+   "median": 648,
+   "max": 1256,
+   "mean": 652
+  },
+  "wins": {
+   "analyticals": "14/24 (58 %)",
+   "numerics": "13/24 (54 %)",
+   "agents": "7/24 (29 %)",
+   "stochastics": "14/24 (58 %)"
+  },
+  "seats": [
+   14,
+   34,
+   0,
+   0
+  ],
+  "high": {
+   "first": {
+    "n": 88,
+    "min": 137,
+    "median": 156,
+    "max": 623,
+    "mean": 177
+   },
+   "share": "10 %",
+   "perMatch": 15.7,
+   "within": "71/96 (74 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 95,
+    "min": 232,
+    "median": 273,
+    "max": 379,
+    "mean": 280
+   },
+   "within": "0/96 (0 %)",
+   "all": "95/96 (99 %)"
+  },
+  "ultimate": {
+   "built": "67/96 (70 %)",
+   "builtAt": {
+    "n": 67,
+    "min": 317,
+    "median": 359,
+    "max": 828,
+    "mean": 421
+   },
+   "cast": "45/96 (47 %)",
+   "firstCast": {
+    "n": 45,
+    "min": 338,
+    "median": 462,
+    "max": 855,
+    "mean": 488
+   },
+   "castsPerMatch": 2.1,
+   "within": "0/96 (0 %)",
+   "firstPower": {
+    "n": 86,
+    "min": 247,
+    "median": 299,
+    "max": 462,
+    "mean": 313
+   },
+   "powersPerMatch": 5.6
+  },
+  "fallen": null,
+  "firstFallen": null,
+  "homeless": 0,
+  "rebuilt": 0,
+  "mostUnits": {
+   "n": 48,
+   "min": 48,
+   "median": 68,
+   "max": 118,
+   "mean": 74
+  },
+  "ms": {
+   "mean": 1.07,
+   "p99": 11.37,
+   "max": 429.97
+  }
+ },
+ "ceasefire5": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 422,
+   "median": 567,
+   "max": 1070,
+   "mean": 627
+  },
+  "wins": {
+   "analyticals": "18/24 (75 %)",
+   "numerics": "8/24 (33 %)",
+   "agents": "14/24 (58 %)",
+   "stochastics": "8/24 (33 %)"
+  },
+  "seats": [
+   18,
+   30,
+   0,
+   0
+  ],
+  "high": {
+   "first": {
+    "n": 90,
+    "min": 213,
+    "median": 248,
+    "max": 376,
+    "mean": 254
+   },
+   "share": "19 %",
+   "perMatch": 26.6,
+   "within": "0/96 (0 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 96,
+    "min": 121,
+    "median": 123,
+    "max": 140,
+    "mean": 123
+   },
+   "within": "96/96 (100 %)",
+   "all": "96/96 (100 %)"
+  },
+  "ultimate": {
+   "built": "96/96 (100 %)",
+   "builtAt": {
+    "n": 96,
+    "min": 189,
+    "median": 202,
+    "max": 260,
+    "mean": 214
+   },
+   "cast": "95/96 (99 %)",
+   "firstCast": {
+    "n": 95,
+    "min": 300,
+    "median": 304,
+    "max": 389,
+    "mean": 305
+   },
+   "castsPerMatch": 5.7,
+   "within": "0/96 (0 %)",
+   "firstPower": {
+    "n": 94,
+    "min": 300,
+    "median": 303,
+    "max": 460,
+    "mean": 307
+   },
+   "powersPerMatch": 6.5
+  },
+  "fallen": null,
+  "firstFallen": null,
+  "homeless": 0,
+  "rebuilt": 0,
+  "mostUnits": {
+   "n": 48,
+   "min": 76,
+   "median": 86,
+   "max": 121,
+   "mean": 92
+  },
+  "ms": {
+   "mean": 0.99,
+   "p99": 10.33,
+   "max": 274.77
+  },
+  "truce": {
+   "crossed": 0,
+   "hits": 0,
+   "damage": 0,
+   "shots": 0,
+   "men": {
+    "n": 96,
+    "min": 11,
+    "median": 19,
+    "max": 39,
+    "mean": 20
+   },
+   "full": null,
+   "atHome": {
+    "n": 96,
+    "min": 0,
+    "median": 1,
+    "max": 4,
+    "mean": 1
+   },
+   "spread": {
+    "n": 96,
+    "min": 2.8,
+    "median": 5,
+    "max": 6.1,
+    "mean": 5
+   },
+   "high": {
+    "n": 96,
+    "min": 0,
+    "median": 3,
+    "max": 6,
+    "mean": 3
+   },
+   "bandwidth": {
+    "n": 96,
+    "min": 33,
+    "median": 51,
+    "max": 57,
+    "mean": 49
+   },
+   "readyAtBarrier": "92 %",
+   "halls": {
+    "n": 96,
+    "min": 1,
+    "median": 2,
+    "max": 2,
+    "mean": 2
+   },
+   "data": {
+    "n": 96,
+    "min": 18,
+    "median": 215,
+    "max": 1181,
+    "mean": 339
+   },
+   "compute": {
+    "n": 96,
+    "min": 82,
+    "median": 187,
+    "max": 701,
+    "mean": 266
+   },
+   "workers": {
+    "n": 96,
+    "min": 16,
+    "median": 25,
+    "max": 25,
+    "mean": 23
+   }
+  }
+ },
+ "ceasefire8": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 566,
+   "median": 786,
+   "max": 1126,
+   "mean": 795
+  },
+  "wins": {
+   "analyticals": "8/24 (33 %)",
+   "numerics": "20/24 (83 %)",
+   "agents": "7/24 (29 %)",
+   "stochastics": "13/24 (54 %)"
+  },
+  "seats": [
+   23,
+   25,
+   0,
+   0
+  ],
+  "high": {
+   "first": {
+    "n": 96,
+    "min": 170,
+    "median": 179,
+    "max": 431,
+    "mean": 220
+   },
+   "share": "30 %",
+   "perMatch": 51.2,
+   "within": "61/96 (64 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 96,
+    "min": 175,
+    "median": 177,
+    "max": 189,
+    "mean": 179
+   },
+   "within": "69/96 (72 %)",
+   "all": "96/96 (100 %)"
+  },
+  "ultimate": {
+   "built": "90/96 (94 %)",
+   "builtAt": {
+    "n": 90,
+    "min": 266,
+    "median": 289,
+    "max": 348,
+    "mean": 294
+   },
+   "cast": "90/96 (94 %)",
+   "firstCast": {
+    "n": 90,
+    "min": 480,
+    "median": 483,
+    "max": 488,
+    "mean": 483
+   },
+   "castsPerMatch": 4.3,
+   "within": "0/96 (0 %)",
+   "firstPower": {
+    "n": 95,
+    "min": 480,
+    "median": 482,
+    "max": 728,
+    "mean": 490
+   },
+   "powersPerMatch": 5.2
+  },
+  "fallen": null,
+  "firstFallen": null,
+  "homeless": 0,
+  "rebuilt": 0,
+  "mostUnits": {
+   "n": 48,
+   "min": 107,
+   "median": 121,
+   "max": 152,
+   "mean": 123
+  },
+  "ms": {
+   "mean": 1.01,
+   "p99": 10.08,
+   "max": 184.68
+  },
+  "truce": {
+   "crossed": 0,
+   "hits": 0,
+   "damage": 0,
+   "shots": 0,
+   "men": {
+    "n": 96,
+    "min": 25,
+    "median": 34,
+    "max": 53,
+    "mean": 36
+   },
+   "full": {
+    "n": 90,
+    "min": 409,
+    "median": 423,
+    "max": 464,
+    "mean": 426
+   },
+   "atHome": {
+    "n": 96,
+    "min": 0,
+    "median": 1,
+    "max": 8,
+    "mean": 2
+   },
+   "spread": {
+    "n": 96,
+    "min": 3.8,
+    "median": 5,
+    "max": 6.2,
+    "mean": 5
+   },
+   "high": {
+    "n": 96,
+    "min": 3,
+    "median": 15,
+    "max": 18,
+    "mean": 15
+   },
+   "bandwidth": {
+    "n": 96,
+    "min": 44,
+    "median": 76,
+    "max": 76,
+    "mean": 74
+   },
+   "readyAtBarrier": "86 %",
+   "halls": {
+    "n": 96,
+    "min": 2,
+    "median": 2,
+    "max": 2,
+    "mean": 2
+   },
+   "data": {
+    "n": 96,
+    "min": 520,
+    "median": 2014,
+    "max": 3883,
+    "mean": 2026
+   },
+   "compute": {
+    "n": 96,
+    "min": 359,
+    "median": 558,
+    "max": 1835,
+    "mean": 615
+   },
+   "workers": {
+    "n": 96,
+    "min": 22,
+    "median": 25,
+    "max": 25,
+    "mean": 25
+   }
+  }
+ },
+ "turbo": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 186,
+   "median": 395,
+   "max": 687,
+   "mean": 411
+  },
+  "wins": {
+   "analyticals": "10/24 (42 %)",
+   "numerics": "17/24 (71 %)",
+   "agents": "9/24 (38 %)",
+   "stochastics": "12/24 (50 %)"
+  },
+  "seats": [
+   23,
+   25,
+   0,
+   0
+  ],
+  "high": {
+   "first": {
+    "n": 96,
+    "min": 55,
+    "median": 86,
+    "max": 145,
+    "mean": 86
+   },
+   "share": "16 %",
+   "perMatch": 29,
+   "within": "96/96 (100 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 96,
+    "min": 22,
+    "median": 22,
+    "max": 22,
+    "mean": 22
+   },
+   "within": "96/96 (100 %)",
+   "all": "96/96 (100 %)"
+  },
+  "ultimate": {
+   "built": "95/96 (99 %)",
+   "builtAt": {
+    "n": 95,
+    "min": 40,
+    "median": 43,
+    "max": 127,
+    "mean": 50
+   },
+   "cast": "91/96 (95 %)",
+   "firstCast": {
+    "n": 91,
+    "min": 75,
+    "median": 154,
+    "max": 288,
+    "mean": 141
+   },
+   "castsPerMatch": 7.2,
+   "within": "90/96 (94 %)",
+   "firstPower": {
+    "n": 96,
+    "min": 56,
+    "median": 154,
+    "max": 251,
+    "mean": 133
+   },
+   "powersPerMatch": 7.7
+  },
+  "fallen": null,
+  "firstFallen": null,
+  "homeless": 0,
+  "rebuilt": 0,
+  "mostUnits": {
+   "n": 48,
+   "min": 58,
+   "median": 90,
+   "max": 129,
+   "mean": 90
+  },
+  "ms": {
+   "mean": 1,
+   "p99": 14.13,
+   "max": 172.35
+  }
+ },
+ "turboCeasefire5": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 391,
+   "median": 628,
+   "max": 1015,
+   "mean": 653
+  },
+  "wins": {
+   "analyticals": "4/24 (17 %)",
+   "numerics": "17/24 (71 %)",
+   "agents": "7/24 (29 %)",
+   "stochastics": "20/24 (83 %)"
+  },
+  "seats": [
+   23,
+   25,
+   0,
+   0
+  ],
+  "high": {
+   "first": {
+    "n": 96,
+    "min": 55,
+    "median": 86,
+    "max": 159,
+    "mean": 88
+   },
+   "share": "24 %",
+   "perMatch": 55.2,
+   "within": "96/96 (100 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 96,
+    "min": 22,
+    "median": 22,
+    "max": 22,
+    "mean": 22
+   },
+   "within": "96/96 (100 %)",
+   "all": "96/96 (100 %)"
+  },
+  "ultimate": {
+   "built": "96/96 (100 %)",
+   "builtAt": {
+    "n": 96,
+    "min": 40,
+    "median": 42,
+    "max": 69,
+    "mean": 47
+   },
+   "cast": "96/96 (100 %)",
+   "firstCast": {
+    "n": 96,
+    "min": 300,
+    "median": 303,
+    "max": 307,
+    "mean": 303
+   },
+   "castsPerMatch": 8.9,
+   "within": "0/96 (0 %)",
+   "firstPower": {
+    "n": 95,
+    "min": 300,
+    "median": 302,
+    "max": 756,
+    "mean": 308
+   },
+   "powersPerMatch": 9.2
+  },
+  "fallen": null,
+  "firstFallen": null,
+  "homeless": 0,
+  "rebuilt": 0,
+  "mostUnits": {
+   "n": 48,
+   "min": 90,
+   "median": 104,
+   "max": 141,
+   "mean": 108
+  },
+  "ms": {
+   "mean": 1.07,
+   "p99": 13.51,
+   "max": 187.47
+  },
+  "truce": {
+   "crossed": 0,
+   "hits": 0,
+   "damage": 0,
+   "shots": 0,
+   "men": {
+    "n": 96,
+    "min": 17,
+    "median": 24,
+    "max": 51,
+    "mean": 27
+   },
+   "full": {
+    "n": 91,
+    "min": 143,
+    "median": 180,
+    "max": 230,
+    "mean": 185
+   },
+   "atHome": {
+    "n": 96,
+    "min": 0,
+    "median": 1,
+    "max": 8,
+    "mean": 2
+   },
+   "spread": {
+    "n": 96,
+    "min": 3.7,
+    "median": 5,
+    "max": 6.4,
+    "mean": 5
+   },
+   "high": {
+    "n": 96,
+    "min": 5,
+    "median": 10,
+    "max": 12,
+    "mean": 9
+   },
+   "bandwidth": {
+    "n": 96,
+    "min": 48,
+    "median": 60,
+    "max": 60,
+    "mean": 59
+   },
+   "readyAtBarrier": "86 %",
+   "halls": {
+    "n": 96,
+    "min": 2,
+    "median": 2,
+    "max": 2,
+    "mean": 2
+   },
+   "data": {
+    "n": 96,
+    "min": 3426,
+    "median": 4834,
+    "max": 5807,
+    "mean": 4873
+   },
+   "compute": {
+    "n": 96,
+    "min": 1258,
+    "median": 2003,
+    "max": 2891,
+    "mean": 2091
+   },
+   "workers": {
+    "n": 96,
+    "min": 22,
+    "median": 25,
+    "max": 25,
+    "mean": 25
+   }
+  }
+ },
+ "teams": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 387,
+   "median": 599,
+   "max": 868,
+   "mean": 606
+  },
+  "wins": {
+   "analyticals": "34/48 (71 %)",
+   "numerics": "22/48 (46 %)",
+   "agents": "16/48 (33 %)",
+   "stochastics": "24/48 (50 %)"
+  },
+  "seats": [
+   31,
+   16,
+   0,
+   1
+  ],
+  "high": {
+   "first": {
+    "n": 181,
+    "min": 137,
+    "median": 152,
+    "max": 651,
+    "mean": 182
+   },
+   "share": "11 %",
+   "perMatch": 27.8,
+   "within": "144/192 (75 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 187,
+    "min": 231,
+    "median": 256,
+    "max": 374,
+    "mean": 280
+   },
+   "within": "0/192 (0 %)",
+   "all": "187/192 (97 %)"
+  },
+  "ultimate": {
+   "built": "109/192 (57 %)",
+   "builtAt": {
+    "n": 109,
+    "min": 317,
+    "median": 367,
+    "max": 665,
+    "mean": 408
+   },
+   "cast": "78/192 (41 %)",
+   "firstCast": {
+    "n": 78,
+    "min": 322,
+    "median": 449,
+    "max": 782,
+    "mean": 454
+   },
+   "castsPerMatch": 3,
+   "within": "0/192 (0 %)",
+   "firstPower": {
+    "n": 182,
+    "min": 245,
+    "median": 304,
+    "max": 465,
+    "mean": 310
+   },
+   "powersPerMatch": 11.3
+  },
+  "fallen": {
+   "n": 97,
+   "min": 280,
+   "median": 552,
+   "max": 868,
+   "mean": 569
+  },
+  "firstFallen": {
+   "n": 48,
+   "min": 280,
+   "median": 507,
+   "max": 837,
+   "mean": 527
+  },
+  "homeless": 97,
+  "rebuilt": 0,
+  "help": "250/387 (65 %)",
+  "mostUnits": {
+   "n": 48,
+   "min": 132,
+   "median": 140,
+   "max": 155,
+   "mean": 140
+  },
+  "ms": {
+   "mean": 1.51,
+   "p99": 75.44,
+   "max": 206.85
+  }
+ },
+ "ffa": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 388,
+   "median": 637,
+   "max": 1295,
+   "mean": 666
+  },
+  "wins": {
+   "analyticals": "11/48 (23 %)",
+   "numerics": "22/48 (46 %)",
+   "agents": "10/48 (21 %)",
+   "stochastics": "5/48 (10 %)"
+  },
+  "seats": [
+   8,
+   15,
+   10,
+   15
+  ],
+  "high": {
+   "first": {
+    "n": 192,
+    "min": 134,
+    "median": 152,
+    "max": 338,
+    "mean": 182
+   },
+   "share": "16 %",
+   "perMatch": 31.1,
+   "within": "144/192 (75 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 192,
+    "min": 232,
+    "median": 275,
+    "max": 348,
+    "mean": 278
+   },
+   "within": "0/192 (0 %)",
+   "all": "192/192 (100 %)"
+  },
+  "ultimate": {
+   "built": "128/192 (67 %)",
+   "builtAt": {
+    "n": 128,
+    "min": 316,
+    "median": 342,
+    "max": 577,
+    "mean": 355
+   },
+   "cast": "103/192 (54 %)",
+   "firstCast": {
+    "n": 103,
+    "min": 327,
+    "median": 368,
+    "max": 610,
+    "mean": 381
+   },
+   "castsPerMatch": 4.6,
+   "within": "0/192 (0 %)",
+   "firstPower": {
+    "n": 186,
+    "min": 325,
+    "median": 331,
+    "max": 631,
+    "mean": 344
+   },
+   "powersPerMatch": 9.1
+  },
+  "fallen": {
+   "n": 144,
+   "min": 346,
+   "median": 469,
+   "max": 1295,
+   "mean": 523
+  },
+  "firstFallen": {
+   "n": 48,
+   "min": 346,
+   "median": 374,
+   "max": 662,
+   "mean": 404
+  },
+  "homeless": 145,
+  "rebuilt": 1,
+  "mostUnits": {
+   "n": 48,
+   "min": 131,
+   "median": 159,
+   "max": 175,
+   "mean": 161
+  },
+  "ms": {
+   "mean": 1.21,
+   "p99": 20.68,
+   "max": 228.79
+  }
+ },
+ "teamsTurbo": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 219,
+   "median": 331,
+   "max": 619,
+   "mean": 359
+  },
+  "wins": {
+   "analyticals": "28/48 (58 %)",
+   "numerics": "14/48 (29 %)",
+   "agents": "18/48 (38 %)",
+   "stochastics": "36/48 (75 %)"
+  },
+  "seats": [
+   23,
+   24,
+   0,
+   1
+  ],
+  "high": {
+   "first": {
+    "n": 192,
+    "min": 55,
+    "median": 82,
+    "max": 122,
+    "mean": 82
+   },
+   "share": "20 %",
+   "perMatch": 54.8,
+   "within": "192/192 (100 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 192,
+    "min": 21,
+    "median": 21,
+    "max": 22,
+    "mean": 21
+   },
+   "within": "192/192 (100 %)",
+   "all": "192/192 (100 %)"
+  },
+  "ultimate": {
+   "built": "192/192 (100 %)",
+   "builtAt": {
+    "n": 192,
+    "min": 40,
+    "median": 42,
+    "max": 90,
+    "mean": 48
+   },
+   "cast": "192/192 (100 %)",
+   "firstCast": {
+    "n": 192,
+    "min": 153,
+    "median": 156,
+    "max": 224,
+    "mean": 159
+   },
+   "castsPerMatch": 13.1,
+   "within": "184/192 (96 %)",
+   "firstPower": {
+    "n": 190,
+    "min": 43,
+    "median": 156,
+    "max": 335,
+    "mean": 158
+   },
+   "powersPerMatch": 14.9
+  },
+  "fallen": {
+   "n": 97,
+   "min": 174,
+   "median": 313,
+   "max": 619,
+   "mean": 329
+  },
+  "firstFallen": {
+   "n": 48,
+   "min": 174,
+   "median": 289,
+   "max": 575,
+   "mean": 301
+  },
+  "homeless": 97,
+  "rebuilt": 0,
+  "help": "170/305 (56 %)",
+  "mostUnits": {
+   "n": 48,
+   "min": 152,
+   "median": 158,
+   "max": 175,
+   "mean": 160
+  },
+  "ms": {
+   "mean": 1.31,
+   "p99": 11.76,
+   "max": 229.19
+  }
+ },
+ "ffaTurbo": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 256,
+   "median": 583,
+   "max": 1037,
+   "mean": 585
+  },
+  "wins": {
+   "analyticals": "9/48 (19 %)",
+   "numerics": "11/48 (23 %)",
+   "agents": "7/48 (15 %)",
+   "stochastics": "21/48 (44 %)"
+  },
+  "seats": [
+   13,
+   15,
+   15,
+   5
+  ],
+  "high": {
+   "first": {
+    "n": 192,
+    "min": 55,
+    "median": 82,
+    "max": 141,
+    "mean": 87
+   },
+   "share": "22 %",
+   "perMatch": 71.4,
+   "within": "192/192 (100 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 192,
+    "min": 21,
+    "median": 21,
+    "max": 22,
+    "mean": 21
+   },
+   "within": "192/192 (100 %)",
+   "all": "192/192 (100 %)"
+  },
+  "ultimate": {
+   "built": "192/192 (100 %)",
+   "builtAt": {
+    "n": 192,
+    "min": 40,
+    "median": 43,
+    "max": 90,
+    "mean": 48
+   },
+   "cast": "191/192 (99 %)",
+   "firstCast": {
+    "n": 191,
+    "min": 155,
+    "median": 179,
+    "max": 306,
+    "mean": 184
+   },
+   "castsPerMatch": 15.1,
+   "within": "125/192 (65 %)",
+   "firstPower": {
+    "n": 190,
+    "min": 157,
+    "median": 179,
+    "max": 380,
+    "mean": 191
+   },
+   "powersPerMatch": 17.1
+  },
+  "fallen": {
+   "n": 144,
+   "min": 205,
+   "median": 370,
+   "max": 1037,
+   "mean": 414
+  },
+  "firstFallen": {
+   "n": 48,
+   "min": 205,
+   "median": 254,
+   "max": 457,
+   "mean": 275
+  },
+  "homeless": 144,
+  "rebuilt": 0,
+  "mostUnits": {
+   "n": 48,
+   "min": 153,
+   "median": 157,
+   "max": 175,
+   "mean": 159
+  },
+  "ms": {
+   "mean": 1.06,
+   "p99": 8.37,
+   "max": 84.28
+  }
+ },
+ "ffaCeasefire5": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 424,
+   "median": 801,
+   "max": 1282,
+   "mean": 814
+  },
+  "wins": {
+   "analyticals": "9/48 (19 %)",
+   "numerics": "17/48 (35 %)",
+   "agents": "7/48 (15 %)",
+   "stochastics": "15/48 (31 %)"
+  },
+  "seats": [
+   11,
+   14,
+   12,
+   11
+  ],
+  "high": {
+   "first": {
+    "n": 190,
+    "min": 211,
+    "median": 258,
+    "max": 394,
+    "mean": 261
+   },
+   "share": "18 %",
+   "perMatch": 51.7,
+   "within": "0/192 (0 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 192,
+    "min": 120,
+    "median": 124,
+    "max": 164,
+    "mean": 124
+   },
+   "within": "192/192 (100 %)",
+   "all": "192/192 (100 %)"
+  },
+  "ultimate": {
+   "built": "192/192 (100 %)",
+   "builtAt": {
+    "n": 192,
+    "min": 189,
+    "median": 207,
+    "max": 252,
+    "mean": 214
+   },
+   "cast": "188/192 (98 %)",
+   "firstCast": {
+    "n": 188,
+    "min": 300,
+    "median": 305,
+    "max": 574,
+    "mean": 313
+   },
+   "castsPerMatch": 12.4,
+   "within": "0/192 (0 %)",
+   "firstPower": {
+    "n": 190,
+    "min": 300,
+    "median": 304,
+    "max": 409,
+    "mean": 315
+   },
+   "powersPerMatch": 14.1
+  },
+  "fallen": {
+   "n": 144,
+   "min": 355,
+   "median": 578,
+   "max": 1282,
+   "mean": 616
+  },
+  "firstFallen": {
+   "n": 48,
+   "min": 355,
+   "median": 423,
+   "max": 789,
+   "mean": 452
+  },
+  "homeless": 144,
+  "rebuilt": 0,
+  "mostUnits": {
+   "n": 48,
+   "min": 152,
+   "median": 163,
+   "max": 185,
+   "mean": 164
+  },
+  "ms": {
+   "mean": 0.83,
+   "p99": 4.98,
+   "max": 65.9
+  },
+  "truce": {
+   "crossed": 0,
+   "hits": 0,
+   "damage": 0,
+   "shots": 0,
+   "men": {
+    "n": 192,
+    "min": 11,
+    "median": 18,
+    "max": 41,
+    "mean": 20
+   },
+   "full": {
+    "n": 148,
+    "min": 239,
+    "median": 262,
+    "max": 298,
+    "mean": 262
+   },
+   "atHome": {
+    "n": 192,
+    "min": 0,
+    "median": 1,
+    "max": 4,
+    "mean": 1
+   },
+   "spread": {
+    "n": 192,
+    "min": 1.6,
+    "median": 5,
+    "max": 5.8,
+    "mean": 4
+   },
+   "high": {
+    "n": 192,
+    "min": 0,
+    "median": 3,
+    "max": 5,
+    "mean": 2
+   },
+   "bandwidth": {
+    "n": 192,
+    "min": 34.5,
+    "median": 43,
+    "max": 44,
+    "mean": 42
+   },
+   "readyAtBarrier": "92 %",
+   "halls": {
+    "n": 192,
+    "min": 1,
+    "median": 2,
+    "max": 2,
+    "mean": 2
+   },
+   "data": {
+    "n": 192,
+    "min": 6,
+    "median": 884,
+    "max": 1933,
+    "mean": 848
+   },
+   "compute": {
+    "n": 192,
+    "min": 153,
+    "median": 397,
+    "max": 695,
+    "mean": 427
+   },
+   "workers": {
+    "n": 192,
+    "min": 16,
+    "median": 21,
+    "max": 21,
+    "mean": 20
+   }
+  }
+ },
+ "teamsTurboCeasefire5": {
+  "matches": 48,
+  "errors": 0,
+  "undecided": 0,
+  "draws": 0,
+  "seconds": {
+   "n": 48,
+   "min": 423,
+   "median": 543,
+   "max": 1018,
+   "mean": 562
+  },
+  "wins": {
+   "analyticals": "21/48 (44 %)",
+   "numerics": "17/48 (35 %)",
+   "agents": "17/48 (35 %)",
+   "stochastics": "41/48 (85 %)"
+  },
+  "seats": [
+   28,
+   19,
+   0,
+   1
+  ],
+  "high": {
+   "first": {
+    "n": 192,
+    "min": 55,
+    "median": 82,
+    "max": 157,
+    "mean": 88
+   },
+   "share": "25 %",
+   "perMatch": 98.1,
+   "within": "192/192 (100 %)"
+  },
+  "branch": {
+   "first": {
+    "n": 192,
+    "min": 21,
+    "median": 21,
+    "max": 22,
+    "mean": 21
+   },
+   "within": "192/192 (100 %)",
+   "all": "192/192 (100 %)"
+  },
+  "ultimate": {
+   "built": "192/192 (100 %)",
+   "builtAt": {
+    "n": 192,
+    "min": 40,
+    "median": 42,
+    "max": 88,
+    "mean": 48
+   },
+   "cast": "192/192 (100 %)",
+   "firstCast": {
+    "n": 192,
+    "min": 300,
+    "median": 302,
+    "max": 355,
+    "mean": 304
+   },
+   "castsPerMatch": 17.9,
+   "within": "0/192 (0 %)",
+   "firstPower": {
+    "n": 192,
+    "min": 300,
+    "median": 302,
+    "max": 405,
+    "mean": 307
+   },
+   "powersPerMatch": 19.7
+  },
+  "fallen": {
+   "n": 97,
+   "min": 338,
+   "median": 527,
+   "max": 1018,
+   "mean": 532
+  },
+  "firstFallen": {
+   "n": 48,
+   "min": 338,
+   "median": 511,
+   "max": 739,
+   "mean": 496
+  },
+  "homeless": 97,
+  "rebuilt": 0,
+  "help": "223/399 (56 %)",
+  "mostUnits": {
+   "n": 48,
+   "min": 150,
+   "median": 154,
+   "max": 165,
+   "mean": 156
+  },
+  "ms": {
+   "mean": 1.04,
+   "p99": 9.27,
+   "max": 69.99
+  },
+  "truce": {
+   "crossed": 0,
+   "hits": 0,
+   "damage": 0,
+   "shots": 0,
+   "men": {
+    "n": 192,
+    "min": 14,
+    "median": 19,
+    "max": 39,
+    "mean": 22
+   },
+   "full": {
+    "n": 192,
+    "min": 96,
+    "median": 132,
+    "max": 160,
+    "mean": 131
+   },
+   "atHome": {
+    "n": 192,
+    "min": 1,
+    "median": 3,
+    "max": 7,
+    "mean": 3
+   },
+   "spread": {
+    "n": 192,
+    "min": 3,
+    "median": 5,
+    "max": 5.7,
+    "mean": 5
+   },
+   "high": {
+    "n": 192,
+    "min": 5,
+    "median": 7,
+    "max": 10,
+    "mean": 8
+   },
+   "bandwidth": {
+    "n": 192,
+    "min": 43,
+    "median": 44,
+    "max": 44,
+    "mean": 44
+   },
+   "readyAtBarrier": "84 %",
+   "halls": {
+    "n": 192,
+    "min": 2,
+    "median": 2,
+    "max": 2,
+    "mean": 2
+   },
+   "data": {
+    "n": 192,
+    "min": 3274,
+    "median": 3991,
+    "max": 4775,
+    "mean": 3975
+   },
+   "compute": {
+    "n": 192,
+    "min": 2002,
+    "median": 2317,
+    "max": 3079,
+    "mean": 2406
+   },
+   "workers": {
+    "n": 192,
+    "min": 16,
+    "median": 16,
+    "max": 17,
+    "mean": 16
+   }
+  }
+ }
+}
