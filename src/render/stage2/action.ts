@@ -40,10 +40,15 @@ interface Row { x0: number; y0: number; x1: number; y1: number; life: number; ma
 export const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const roll = (a: number, b: number): number => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
-/** Who may have hurt somebody: the nearest enemy soldier. */
-function blameOf(sim: Sim, hurt: { x: number; y: number; owner: PlayerId }): PlayerId {
+/** Who may have hurt somebody: the nearest enemy soldier. Asked once in a while for each of them, as many hits follow each other. */
+const blamed = new Map<number, { by: PlayerId; tick: number }>();
+function blameOf(sim: Sim, hurt: { id: number; x: number; y: number; owner: PlayerId }): PlayerId {
+  const known = blamed.get(hurt.id);
+  if (known && sim.tick >= known.tick && sim.tick - known.tick < 24) return known.by;
+  if (blamed.size > 400) blamed.clear();
   let best: PlayerId = hurt.owner, near = Infinity;
   for (const u of sim.units.values()) { if (!sim.foes(u.owner, hurt.owner)) continue; const d = (u.x - hurt.x) ** 2 + (u.y - hurt.y) ** 2; if (d < near) { near = d; best = u.owner; } }
+  blamed.set(hurt.id, { by: best, tick: sim.tick });
   return best;
 }
 

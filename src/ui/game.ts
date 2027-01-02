@@ -21,7 +21,7 @@ import { cased } from '../render/groundFx';
 import { Effects } from '../render/effects';
 import { Feel, type PingKind } from '../render/feel';
 import { crestRow, midOf } from '../render/flood';
-import { ALLY, SIDE_COLOR, slotsOf } from '../render/sideMarks';
+import { badge, ALLY, SIDE_COLOR, slotsOf } from '../render/sideMarks';
 import { LATE } from '../render/truceFx';
 import { DANGER } from '../render/subsidence';
 import { WorldRenderer, type Placement, type View } from '../render/worldRenderer';
@@ -36,7 +36,7 @@ import { cardFor, freeScrollKeys, withStance, type CardButton, type CardAction }
 import { SCENARIOS, type ScenarioId } from './scenarios';
 import { Hydro, type HydroView } from './hydro';
 import { HydroLog, saveText, type WaterView } from './hydroLog';
-import { DEFAULT_SETUP, choose, lineup, rulesOf, type MatchSetup } from './setup';
+import { DEFAULT_SETUP, choose, lineup, rulesOf, type MatchSetup, eliminationRule } from './setup';
 import { SIDE, allSeeing, bothPlayers, handheld, type Speed } from './spectate';
 import { answer } from './shell/faces';
 import { Guide, computeAdvice, guideWanted, keepGuide, type Advice, type GuideView } from './guide';
@@ -51,7 +51,7 @@ import { Gestures, bindGestures, type Ground } from './touch/gestures';
 export type Phase = 'menu' | 'playing' | 'over';
 export type CursorMode =
   | { m: 'none' }
-  | { m: 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast' | 'skill' | 'ultimate' | 'power' }
+  | { m: 'move' | 'amove' | 'patrol' | 'gather' | 'repair' | 'rally' | 'cast' | 'skill' | 'ultimate' | 'power' | 'call' }
   | { m: 'build'; type: BuildingType };
 
 /** The cover, or the choice of sides behind it. */
@@ -70,13 +70,17 @@ export interface SideView { faction: FactionId; data: number; compute: number; u
 export interface WatchView { speed: Speed; sides: [SideView, SideView]; /** There is a fight or an alarm to go to. */ scene: boolean }
 
 /** One of four players in the bar of the sides. `slot`: its place in `SIDE_COLOR`. `branch` is told to everybody, like in a duel. */
-export interface CrowdSide { id: PlayerId; faction: FactionId; slot: number; side: 'me' | 'ally' | 'foe'; branch: { short: string; ready: boolean } | null; /** An ultimate of theirs goes off right now. */ casting: boolean; /** Second in which the last hall fell. */ out: number | null }
+export interface CrowdSide { id: PlayerId; faction: FactionId; slot: number; side: 'me' | 'ally' | 'foe'; branch: { short: string; ready: boolean } | null; /** An ultimate of theirs goes off right now. */ casting: boolean; /** Somebody is at their buildings. */ struck: boolean; /** Seconds left to finish a new hall, after the last one fell. */ rebuild: number | null; /** Second in which they were out. */ out: number | null }
 
 export interface HudState {
   /** Everybody in a match of four; null in a duel. */
   crowd: CrowdSide[] | null;
   /** Seconds until the ceasefire ends; null without one. */
   truce: number | null;
+  /** Out, while an ally goes on: whoever plays only watches now. */
+  outlived: boolean;
+  /** The next place that is pointed at is where the ally is called to. */
+  calling: boolean;
   page: Page;
   phase: Phase; paused: boolean; muted: boolean; 
   /** null: this build carries none, so there is no button. */
@@ -171,23 +175,23 @@ const NOTICE_TEXT: Record<Notice, string> = {
   noData: t('現地數據不足'), noCompute: t('算力經費不足'), noBandwidth: t('研究頻寬不足，需要更多{0}'),
   queueFull: t('生產佇列已滿'), badSite: t('此處無法建造'), noTarget: t('目標附近沒有可標記的敵軍'), needField: t('必須建於{0}內'),
   needNode: t('必須建於超算節點上'), enemyOnSite: t('建造位置遭敵軍佔據'), tooCloseToWells: t('主堡離資源太近'),
-  ceasefire: t('停火期間無法越過屏障，也不能開火'), needTech: t('尚未解鎖前置科技'), noEnergy: t('能量不足'), onCooldown: t('技能冷卻中'),
+  ceasefire: t('停火期間無法越過屏障，也不能開火'), waits: t('停火期間無法越過屏障；部隊先在屏障前待命，停火結束後出發'), needTech: t('尚未解鎖前置科技'), noEnergy: t('能量不足'), onCooldown: t('技能冷卻中'),
   runaway: t('代理幻覺失控，暫時不聽指令'), deployed: t('攻城車架設中，無法移動'), unexplored: t('尚未探勘此區域'), unseen: t('只能指定看得見的地方'), busy: t('交戰中，2 秒內不能隱匿'),
   burrowed: t('潛伏者潛地中，需先鑽出才能移動'), noSeed: t('選取的種子體皆已指派建造任務'),
   onlyOne: t('終極建築同時限建一座'), needUltimate: t('需要先建成終極建築'), noCharge: t('蒸餾充能不足'),
   branchLocked: t('已選定另一條分支'), needHall: t('需要一座完工的主堡'), needStage: t('需要先建成兵營與採集建築'), needBranch: t('尚未選擇分支'),
 };
 /** What the player reads when a command is refused. */
-const explain = (code: Notice, faction: FactionId, full = false): string => code === 'noBandwidth' && full ? t('研究頻寬已達上限，先讓部隊出動') : fill(NOTICE_TEXT[code], code === 'noBandwidth' ? buildingFor(faction, 'supply').name : FIELD_NAME[faction]);
+const explain = (code: Notice, faction: FactionId, full: 'war' | 'peace' | null = null): string => code === 'noBandwidth' && full ? (full === 'war' ? t('研究頻寬已達上限，先讓部隊出動') : t('研究頻寬已達上限；停火期間可加蓋建築或升階')) : fill(NOTICE_TEXT[code], code === 'noBandwidth' ? buildingFor(faction, 'supply').name : FIELD_NAME[faction]);
 const HINT: Record<string, string> = {
   move: t('移動：左鍵指定目的地'), amove: t('攻擊移動：左鍵指定目的地或敵人'), patrol: t('巡邏：左鍵指定折返點'),
   gather: t('採集：左鍵指定資源'), repair: t('修復：左鍵指定機械單位或建築'), rally: t('集結點：左鍵指定位置'),
-  cast: t('邊界力場牆：左鍵指定位置'), skill: t('技能：左鍵指定位置，右鍵或 Esc 取消'), ultimate: t('王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消'), power: t('階段王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消'), build: t('建造：左鍵放置，右鍵或 Esc 取消'),
+  cast: t('邊界力場牆：左鍵指定位置'), skill: t('技能：左鍵指定位置，右鍵或 Esc 取消'), ultimate: t('王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消'), power: t('階段王牌：左鍵在戰場或小地圖指定落點，右鍵或 Esc 取消'), call: t('呼叫友軍：左鍵在戰場或小地圖指定地點，右鍵或 Esc 取消'), build: t('建造：左鍵放置，右鍵或 Esc 取消'),
 };
 /** The same for a finger. Whatever waits for a yes has buttons of its own. */
 const HINT_FINGER: Record<string, string> = {
   move: t('移動：點選目的地'), amove: t('攻擊移動：點選目的地或敵人'), patrol: t('巡邏：點選折返點'),
-  gather: t('採集：點選資源'), repair: t('修復：點選機械單位或建築'), rally: t('集結點：點選位置'),
+  gather: t('採集：點選資源'), repair: t('修復：點選機械單位或建築'), rally: t('集結點：點選位置'), call: t('呼叫友軍：點選地點'),
 };
 
 export class Game {
@@ -219,6 +223,9 @@ export class Game {
   private slots: readonly number[] = [0, 1];
   /** ms at which each player last launched something, for the bar of the sides. */
   private readonly casts = new Map<PlayerId, number>();
+  /** When the buildings of each were last hit, and where our last call went. */
+  private readonly struck = new Map<PlayerId, number>();
+  private called = { x: 0, y: 0, at: -Infinity };
   /** The computer that plays the side of the user, in a match that is only watched. */
   private stand: AiPlayer | null = null;
   /** The match without fog, for the eyes and ears of whoever watches. Null: somebody plays. */
@@ -419,6 +426,8 @@ export class Game {
       if (this.stage) await wait(CURTAIN.shortest - (performance.now() - began));
       if (this.curtain !== curtain) return;
       this.curtain = null;
+      this.renderer.rehearse = 0;
+      if (this.crowded && !this.sight) this.news(eliminationRule(this.setup), 9000);
       this.acc = 0;
       this.last = performance.now();
       this.publish();
@@ -431,6 +440,7 @@ export class Game {
     // The curtain has to be on the screen before anything takes the page's time.
     await picture(); await picture();
     if (this.curtain !== curtain) return;
+    this.renderer.rehearse = 3;
     if (lit) await this.openStage();
     curtain.smooth = 0;
     // Where the ground is drawn by the processor, waiting would not make it any smoother.
@@ -674,7 +684,7 @@ export class Game {
     this.slots = slotsOf(sim, ME);
     this.camera.map(sim.layout.w * TILE, sim.layout.h * TILE);
     this.others = [];
-    this.casts.clear();
+    this.casts.clear(); this.struck.clear(); this.called.at = -Infinity;
     this.renderer.showHeads = this.headLines;
     this.miniTerrain = null;
     this.fx = new Effects();
@@ -888,6 +898,8 @@ export class Game {
     if (this.phase === 'playing' && this.campaign?.director) drawMarks(g, this.campaign.director, this.view(), now, this.calm?.matches ?? false);
   }
 
+  /** No building gives more bandwidth: in a fight, or behind the barrier of a ceasefire. */
+  private get full(): 'war' | 'peace' | null { const { sim } = this; return sim.bandwidthCap(ME) < sim.maxBandwidth ? null : sim.truce ? 'peace' : 'war'; }
   /** More than two players. */
   private get crowded(): boolean { return this.sim.players.length > 2; }
   /** How it has ended for the user, or null while it goes on. Whoever is out and has no ally left, or has given up, need not wait for the others. */
@@ -913,7 +925,13 @@ export class Game {
   /** Somebody among four has lost the last hall. */
   private fallen(p: PlayerId): void {
     const alone = p === ME && this.result === null;
-    this.cast = { text: alone ? t('我方主堡全失，戰局由友軍延續；可留下觀看，或從暫停選單認輸') : t('{0}主堡全失，退出戰局', this.who(p)), faction: this.sim.players[p].faction, until: performance.now() + (alone ? 7000 : 4200) };
+    this.cast = { text: alone ? t('我方主堡全失，由友軍接續作戰') : t('{0}主堡全失，退出戰局', this.who(p)), faction: this.sim.players[p].faction, until: performance.now() + (alone ? 7000 : 4200) };
+    this.publish();
+  }
+  /** The last hall is gone, or a new one stands in time. The clock of it runs in the bar of the sides. */
+  private homeless(p: PlayerId, until: number | null): void {
+    if (p !== ME) { this.publish(); return; }
+    this.cast = { text: until === null ? t('新主堡完工，我方繼續作戰') : t('主堡全失：{0} 秒內未完成新主堡即遭淘汰', Math.ceil((until - this.sim.tick) * DT)), faction: this.sim.players[p].faction, until: performance.now() + 7000 };
     this.publish();
   }
 
@@ -934,7 +952,8 @@ export class Game {
     for (const ev of this.sim.events) {
       if (this.sight && this.watch(ev)) continue;
       if (ev.e === 'notice' && ev.owner === ME) this.refuse(ev.code);
-      else if (ev.e === 'attacked' && ev.owner === ME) this.raiseAlert(ev.x, ev.y, ev.building);
+      else if (ev.e === 'attacked' && ev.owner === ME) { this.struck.set(ME, performance.now()); this.raiseAlert(ev.x, ev.y, ev.building); }
+      else if (ev.e === 'attacked' && this.crowded && !this.sight && !this.sim.foes(ev.owner, ME)) { if (ev.building) { this.struck.set(ev.owner, performance.now()); this.raiseAlert(ev.x, ev.y, true, t('友軍')); } }
       else if (ev.e === 'crack') this.warnOfCrack(ev.x, ev.y);
       else if (ev.e === 'flood' && ev.phase === 'warn') this.showNotice(t('河水快要回湧，請離開橋面與河邊'), 3600);
       else if (ev.e === 'placed' && ev.owner === ME && present) this.audio.place();
@@ -946,6 +965,8 @@ export class Game {
       else if (ev.e === 'power') this.announce(ev.owner, BRANCHES[ev.branch].faction, ev.x, ev.y, present, BRANCHES[ev.branch].power);
       else if (ev.e === 'branch') this.herald(ev.owner, ev.branch, ev.ready);
       else if (ev.e === 'fallen') this.fallen(ev.owner);
+      else if (ev.e === 'homeless') this.homeless(ev.owner, ev.until);
+      else if (ev.e === 'answer' && ev.owner !== ME && !this.sim.foes(ev.owner, ME)) this.news(ev.yes ? t('友軍收到，部隊出發') : this.sim.truce ? t('友軍：停火結束後才能出兵') : t('友軍：兵力不足，暫時無法支援'));
     }
     if (present) {
       this.fx.consume(this.seen, ME, !!this.sight);
@@ -1155,11 +1176,11 @@ export class Game {
   /** The user first, then an ally, then the others. */
   private crowd(now: number): CrowdSide[] {
     const { sim, slots } = this, rank = (s: CrowdSide): number => (s.side === 'me' ? 0 : s.side === 'ally' ? 1 : 2);
-    return sim.players.map(({ id, faction, out }): CrowdSide => {
+    return sim.players.map(({ id, faction, out, rebuild }): CrowdSide => {
       const stage = sim.traits?.stages[id];
       return {
         id, faction, slot: slots[id], side: id === ME ? 'me' : slots[id] === ALLY ? 'ally' : 'foe', branch: stage?.branch ? { short: BRANCHES[stage.branch].short, ready: stage.ready } : null,
-        casting: now - (this.casts.get(id) ?? -Infinity) < 1600, out: out === undefined ? null : Math.floor(out * DT),
+        casting: now - (this.casts.get(id) ?? -Infinity) < 1600, struck: now - (this.struck.get(id) ?? -Infinity) < 3000, rebuild: out === undefined && rebuild !== undefined && rebuild > 0 ? Math.max(0, Math.ceil((rebuild - sim.tick) * DT)) : null, out: out === undefined ? null : Math.floor(out * DT),
       };
     }).sort((a, b) => rank(a) - rank(b));
   }
@@ -1171,7 +1192,7 @@ export class Game {
     const selected = this.selected(), advice = this.phase === 'playing' ? this.advice : null, helping = !!this.help && this.help.until > now;
     const r = this.resourceId ? sim.resources.get(this.resourceId) : undefined;
     return {
-      crowd: this.crowded ? this.crowd(now) : null, truce: this.phase === 'playing' ? this.truceLeft : null,
+      crowd: this.crowded ? this.crowd(now) : null, truce: this.phase === 'playing' ? this.truceLeft : null, calling: this.mode.m === 'call', outlived: this.crowded && p.out !== undefined && this.result === null,
       page: this.page, phase: this.phase, paused: this.paused, muted: this.audio.muted, voice: this.audio.voiceOn, music: this.audio.musicOn, scrollKeys: this.scrollKeys,
       data: p.data, compute: p.compute, used: sim.bandwidthUsed(ME), cap: sim.bandwidthCap(ME),
       seconds: Math.floor(sim.tick * DT), idle: this.idleWorkers().length,
@@ -1223,13 +1244,15 @@ export class Game {
   /** Says why something was refused. Without compute it also says where that comes from, and points to it. */
   private refuse(code: Notice, asked = 0): void {
     const { sim } = this, { faction, compute } = sim.players[ME];
-    if (code !== 'noCompute') { this.showNotice(explain(code, faction, this.sim.bandwidthCap(ME) >= this.sim.maxBandwidth)); return; }
+    if (code !== 'noCompute') { this.showNotice(explain(code, faction, this.full)); return; }
     const without: readonly string[] = this.campaign?.director?.mission.without ?? [], advice = this.lesson || without.includes(buildingFor(faction, 'extractor').id) ? null : computeAdvice(sim, ME);
     if (advice) this.help = { advice, until: performance.now() + HELP_FOR };
     const short = Math.ceil(asked - compute);
     this.showNotice(advice ? t('{0}。{1}', NOTICE_TEXT.noCompute, advice.text) : short > 0 ? t('{0}，還差 {1}', NOTICE_TEXT.noCompute, short) : NOTICE_TEXT.noCompute, advice ? HELP_FOR : undefined);
   }
 
+  /** News, without the sound of a refusal. */
+  private news(text: string, ms = 3600): void { this.notice = { text, until: performance.now() + ms }; this.publish(); }
   private showNotice(text: string, ms = 2200): void {
     this.notice = { text, until: performance.now() + ms };
     this.audio.error();
@@ -1239,7 +1262,7 @@ export class Game {
   private raiseAlert(x: number, y: number, building: boolean, whose = ''): void {
     const now = performance.now(), called = this.campaign?.director?.play.alarm?.(x, y);
     if (!called && now - this.alert.last < 9000) { this.alert.x = x; this.alert.y = y; return; }
-    this.alert = { text: called ?? whose + (building ? t('基地遇襲') : t('工兵遇襲')), until: now + 4200, x, y, last: now };
+    this.alert = { text: called ?? (whose && !this.sight ? t('友軍基地遇襲') : whose + (building ? t('基地遇襲') : t('工兵遇襲'))), until: now + 4200, x, y, last: now };
   }
 
   togglePause(): void { if (this.phase === 'playing' && !this.curtain) { this.paused = !this.paused; this.audio.click(); this.publish(); } }
@@ -1465,9 +1488,16 @@ export class Game {
         this.publish();
         return;
       }
+      case 'call':
+        this.feel.ping(x, y, 'move');
+        this.called = { x, y, at: performance.now() };
+        this.issue({ c: 'call', player: ME, x, y });
+        this.mode = { m: 'none' };
+        this.publish();
+        return;
       case 'build': {
         const p = this.placementAt(mode.type, x, y);
-        if (p.problem) { this.showNotice(explain(p.problem, sim.players[ME].faction, this.sim.bandwidthCap(ME) >= this.sim.maxBandwidth)); return; }
+        if (p.problem) { this.showNotice(explain(p.problem, sim.players[ME].faction, this.full)); return; }
         if (sim.players[ME].data < BUILDINGS[mode.type].data) { this.showNotice(NOTICE_TEXT.noData); return; }
         if (sim.players[ME].compute < BUILDINGS[mode.type].compute) { this.refuse('noCompute', BUILDINGS[mode.type].compute); return; }
         this.audio.place();
@@ -1543,6 +1573,15 @@ export class Game {
     this.mode = this.mode.m === 'ultimate' ? { m: 'none' } : { m: 'ultimate' };
     this.at = this.touch ? this.middle() : null;
     this.lasso = 'off';
+    this.publish();
+  }
+
+  /** Key C or the button in the bar of the sides: the next place that is pointed at is where the ally is wanted. */
+  callAlly(): void {
+    if (this.phase !== 'playing' || this.paused || this.held || !this.snap.crowd?.some((s) => s.side === 'ally' && s.out === null) || this.sim.players[ME].out !== undefined) return;
+    this.audio.click();
+    this.mode = this.mode.m === 'call' ? { m: 'none' } : { m: 'call' };
+    this.at = null; this.lasso = 'off';
     this.publish();
   }
 
@@ -1840,7 +1879,7 @@ export class Game {
   }
   private canDo(): boolean {
     const { mode } = this;
-    if (mode.m === 'none' || mode.m === 'ultimate' || mode.m === 'power') return true;
+    if (mode.m === 'none' || mode.m === 'ultimate' || mode.m === 'power' || mode.m === 'call') return true;
     if (mode.m === 'rally') return this.selected().some((b) => b.kind === 'building' && b.owner === ME);
     const own = this.ownUnits();
     if (mode.m === 'cast') return own.some((u) => UNITS[u.type].wall);
@@ -1877,7 +1916,7 @@ export class Game {
     if (mode.m === 'skill') return { what: 'aim', name: this.aimName(this.ownUnits().map((u) => UNITS[u.type].skill?.name).find(Boolean) ?? ''), why: this.unready(), off };
     if (mode.m !== 'build') return null;
     const d = BUILDINGS[mode.type], { problem } = this.placementAt(mode.type, at.x, at.y);
-    return { what: 'build', name: d.name, why: problem ? explain(problem, p.faction, this.sim.bandwidthCap(ME) >= this.sim.maxBandwidth) : p.data < d.data ? NOTICE_TEXT.noData : p.compute < d.compute ? NOTICE_TEXT.noCompute : '', off };
+    return { what: 'build', name: d.name, why: problem ? explain(problem, p.faction, this.full) : p.data < d.data ? NOTICE_TEXT.noData : p.compute < d.compute ? NOTICE_TEXT.noCompute : '', off };
   }
 
   /** Where that stands on the screen, in CSS px of the field. */
@@ -2137,6 +2176,7 @@ export class Game {
     if (e.code === 'Escape') { this.cancel(); this.publish(); return; }
     if (e.code === 'KeyV' && this.campaign) { e.preventDefault(); if (!e.repeat) this.pullLever(); return; }
     if (e.code === 'KeyN' && this.log) { e.preventDefault(); if (!e.repeat) this.toggleHeadLines(); return; }
+    if (e.code === 'KeyC' && this.snap.crowd?.some((s) => s.side === 'ally')) { e.preventDefault(); if (!e.repeat) this.callAlly(); return; }
     if (e.code === 'KeyU') { e.preventDefault(); if (!e.repeat) this.aimUltimate(); return; }
     if (e.code === 'KeyI' && this.sim.traits) { e.preventDefault(); if (e.repeat) return; if (e.shiftKey) this.showBranches(); else this.useBranch(); return; }
     // A hotkey on the current command card wins; otherwise WASD and the arrows scroll.
@@ -2199,7 +2239,7 @@ export class Game {
       return;
     }
     if (this.sited && this.mode.m !== 'build') { this.follow = 0; this.led = false; if (!this.everywhere) this.at = { x, y }; }
-    else if (first && (this.mode.m === 'amove' || this.mode.m === 'move' || this.mode.m === 'patrol' || this.mode.m === 'ultimate' || this.mode.m === 'power')) { this.aimedOrder(x, y, queued); return; }
+    else if (first && (this.mode.m === 'amove' || this.mode.m === 'move' || this.mode.m === 'patrol' || this.mode.m === 'ultimate' || this.mode.m === 'power' || this.mode.m === 'call')) { this.aimedOrder(x, y, queued); return; }
     this.centerOn(x, y);
   }
 
@@ -2247,14 +2287,18 @@ export class Game {
       if (crowded) { g.fillStyle = '#0B0F12'; g.fillRect(x - 1, y - 1, dx + 2, dy + 2); g.fillStyle = fill; }
       g.fillRect(x, y, dx, dy);
     };
+    // The halls of four sides have the shape of their side as well: who cannot tell the colours apart tells these.
+    const hall = (owner: number, tx: number, ty: number, w0: number, h0: number): void => { if (crowded) badge(g, slots[owner], (tx + w0 / 2) * TILE * sx, (ty + h0 / 2) * TILE * sy, 7); };
     for (const gh of fog.ghosts.values()) {
       g.fillStyle = color(gh.owner);
       block(gh.tx, gh.ty, gh.w, gh.h);
+      if (BUILDINGS[gh.type].role === 'hall') hall(gh.owner, gh.tx, gh.ty, gh.w, gh.h);
     }
     for (const b of sim.buildings.values()) {
       if (!this.sight && sim.foes(b.owner, ME)) continue;
       g.fillStyle = color(b.owner);
       block(b.tx, b.ty, b.w, b.h);
+      if (BUILDINGS[b.type].role === 'hall') hall(b.owner, b.tx, b.ty, b.w, b.h);
     }
     for (const u of sim.units.values()) {
       if (!sim.canSee(ME, u)) continue;
@@ -2296,6 +2340,7 @@ export class Game {
       g.lineWidth = 2;
       g.strokeRect(Math.round(mark.x * sx) - r, Math.round(mark.y * sy) - r, r * 2, r * 2);
     }
+    if (now - this.called.at < 6000) { g.strokeStyle = SIDE_COLOR[ALLY]; g.lineWidth = 2; g.beginPath(); g.arc(this.called.x * sx, this.called.y * sy, 5 + Math.floor((now / 250) % 3) * 2, 0, Math.PI * 2); g.stroke(); }
     if (this.alert.until > now) {
       const k = ((now / 500) % 1);
       g.strokeStyle = '#FF5A47';

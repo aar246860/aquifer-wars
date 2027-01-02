@@ -19,6 +19,19 @@ export function slotsOf(sim: Pick<Sim, 'players' | 'foes'>, me: PlayerId): reado
 /** Structure and shield of the sides over the heads of units. Whose it is comes first; how much is left is told by the length. */
 export const SIDE_BAR = { hp: ['#3FE0A0', '#FF4438', '#5C96FF', '#FFBE2E', '#D884FF'], shield: ['#8FF3F2', '#FFB4A6', '#C2D8FF', '#FFE7A8', '#F0CCFF'] } as const;
 
+/** The sign of a side, as it stands in the bar of the sides: disc, diamond, ring, triangle, square. For the small map. */
+export function badge(g: CanvasRenderingContext2D, side: number, x: number, y: number, r: number): void {
+  g.beginPath();
+  if (side === 0 || side === ALLY) g.arc(x, y, r * 0.86, 0, Math.PI * 2);
+  else if (side === 1) { g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); }
+  else if (side === 3) { g.moveTo(x, y - r); g.lineTo(x + r, y + r * 0.8); g.lineTo(x - r, y + r * 0.8); g.closePath(); }
+  else g.rect(x - r * 0.8, y - r * 0.8, r * 1.6, r * 1.6);
+  g.lineJoin = 'miter';
+  g.strokeStyle = '#0B0F12'; g.lineWidth = 4; g.stroke();
+  g.fillStyle = side === ALLY ? '#0B0F12' : SIDE_COLOR[side]; g.fill();
+  if (side === ALLY) { g.strokeStyle = SIDE_COLOR[side]; g.lineWidth = 2; g.stroke(); }
+}
+
 /** Somebody who has not been picked, at the place where they are drawn. `dim`: remembered, not seen. */
 export interface Marked { e: Pick<Entity, 'kind'> & Partial<{ r: number; tx: number; ty: number; w: number; h: number }>; x: number; y: number }
 

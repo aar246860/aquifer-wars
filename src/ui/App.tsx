@@ -3,7 +3,7 @@ import type { Game } from './game';
 import { AceSlot } from './AceSlot';
 import { BranchPicker, BranchSlot } from './BranchPicker';
 import { CommsPortrait } from './CommsPortrait';
-import { CrowdBar, TruceClock } from './Crowd';
+import { CrowdBar, Outlived, TruceClock } from './Crowd';
 import { Curtain } from './Curtain';
 import { GuideStrip } from './GuideStrip';
 import { CommandCard, Minimap, SelectionPanel, TopBar } from './Hud';
@@ -90,7 +90,8 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
             {hud.hint && !hud.notice && <div className="msg hint">{hud.hint}{touch && <button type="button" className="plate small" data-testid="hint-no" onClick={() => game.dropSite()}>{t('取消')}</button>}</div>}
           </div>
         )}
-        {hud.phase === 'playing' && !hud.loading && hud.crowd && <CrowdBar crowd={hud.crowd} />}
+        {hud.phase === 'playing' && !hud.loading && hud.crowd && <CrowdBar game={game} crowd={hud.crowd} calling={hud.calling} />}
+        {hud.phase === 'playing' && !hud.loading && hud.outlived && <Outlived game={game} />}
         {hud.phase === 'playing' && !hud.loading && hud.truce !== null && <TruceClock left={hud.truce} />}
         {hud.phase === 'playing' && !hud.paused && !hud.loading && !hud.picking && hud.guide && <GuideStrip game={game} guide={hud.guide} small={phone} />}
         {hud.phase === 'playing' && !hud.paused && hud.lesson && <TutorialPanel game={game} lesson={hud.lesson} />}

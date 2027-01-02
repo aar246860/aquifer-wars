@@ -1,6 +1,6 @@
 /* The four sides of a match on the basin, and the clock of a ceasefire. Both only tell; the pointer goes through to the field. */
 .crowd { position: absolute; z-index: 2; top: 8px; left: 8px; display: flex; gap: var(--sp-4); list-style: none; pointer-events: none; }
-.crowd li { display: flex; align-items: center; gap: var(--sp-8); height: 36px; padding: 0 var(--sp-12) 0 var(--sp-8); background: rgba(8, 12, 15, 0.86); border-top: 2px solid var(--side); transition: opacity 0.4s; }
+.crowd li:not(.crowd-call) { position: relative; display: flex; align-items: center; gap: var(--sp-8); height: 36px; padding: 0 var(--sp-12) 0 var(--sp-8); background: rgba(8, 12, 15, 0.86); border-top: 2px solid var(--side); transition: opacity 0.4s; }
 .crowd-who { display: grid; line-height: 1.2; white-space: nowrap; }
 .crowd-who b { font-size: 13px; color: #F1F4F4; }
 .crowd-who i { font-style: normal; font-size: 12px; color: var(--side); }
@@ -9,6 +9,16 @@
 .crowd li[data-out=true] > * { opacity: 0.55; }
 .crowd li[data-out=true] i { color: #C9D3D6; }
 .crowd li[data-out=true] b { text-decoration: line-through; }
+/* The own pair stands apart from the others. */
+.crowd li:not([data-side=foe]) + li[data-side=foe] { margin-left: var(--sp-12); }
+.crowd li[data-struck=true]::after { content: ''; position: absolute; inset: 0; background: #FF5A47; opacity: 0; animation: struck 0.5s ease-in-out infinite alternate; }
+@keyframes struck { to { opacity: 0.45; } }
+.crowd li[data-rebuild=true] i { color: #FFC46B; }
+.crowd-call button { min-height: 36px; height: 36px; pointer-events: auto; }
+.shell[data-layout=tablet] .crowd-call button { height: 44px; }
+.crowd-call button[aria-pressed=true] { --rim: #5C96FF; }
+.outlived { position: absolute; z-index: 3; bottom: 16px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-4) var(--sp-4) var(--sp-4) var(--sp-16); background: rgba(8, 12, 15, 0.9); border-top: 2px solid #5C96FF; white-space: nowrap; }
+.outlived button { min-height: 44px; }
 .crowd li[data-casting=true] .side-mark { animation: cast-beat 0.4s ease-out 4 alternate; }
 @keyframes cast-beat { from { transform: none; } to { transform: scale(1.5); } }
 
@@ -25,10 +35,13 @@
 @media (max-width: 1240px) { .field:has(.crowd) > .truce { left: auto; right: 8px; translate: none; } }
 
 .shell[data-layout=phone] .crowd { top: calc(var(--st) + 36px); left: var(--rail); gap: var(--sp-4); }
-.shell[data-layout=phone] .crowd li { height: 24px; padding: 0 var(--sp-8) 0 var(--sp-4); gap: var(--sp-4); }
+.shell[data-layout=phone] .crowd li:not(.crowd-call) { height: 24px; padding: 0 var(--sp-8) 0 var(--sp-4); gap: var(--sp-4); }
 .shell[data-layout=phone] .crowd-who { display: flex; gap: var(--sp-4); align-items: center; }
 .shell[data-layout=phone] .crowd-who b { font-size: 12px; }
-.shell[data-layout=phone] .crowd li:not([data-out=true]) i { display: none; }
+.shell[data-layout=phone] .crowd li:not([data-out=true], [data-rebuild=true], [data-side=ally]) i { display: none; }
+.shell[data-layout=phone] .crowd-call { position: absolute; top: 28px; left: 0; }
+.shell[data-layout=phone] .crowd-call button { height: 44px; padding-inline: var(--sp-12); font-size: 13px; }
+.shell[data-layout] .crowd-call kbd { display: none; }
 .shell[data-layout=phone] .truce { top: var(--st); left: calc(50% + 20px); right: auto; translate: -50% 0; height: 30px; padding: 0 var(--sp-8); gap: var(--sp-8); }
 .shell[data-layout=phone] .truce span { font-size: 12px; }
 .shell[data-layout=phone] .truce b { font-size: 16px; }
@@ -39,4 +52,4 @@
 .ending .result th .side-mark { display: block; width: 100%; }
 .ending .result table.many :is(th, td) { padding-inline: var(--sp-4); font-size: 13px; }
 
-@media (prefers-reduced-motion: reduce) { .truce.late b, .crowd li[data-casting=true] .side-mark { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .truce.late b, .crowd li[data-casting=true] .side-mark { animation: none; } .crowd li[data-struck=true]::after { animation: none; opacity: 0.35; } }

@@ -37,7 +37,7 @@ import { markable } from '../engine/skills';
 import { drawLinks, drawMark, markLeft, targets } from './markFx';
 import { aimPreview, drawStrike, type Aim } from './strikeFx';
 import { drawBraid, drawTide } from './streamFx';
-import { clipToSight, drawUltimate, isLocal, landingSpots, solverMark, ultimateArea } from './ultimateFx';
+import { clipToSight, drawUltimate, isLocal, landingSpots, solverMark, ultimateArea, type LocalUltimate } from './ultimateFx';
 
 export interface Placement { type: BuildingType; tx: number; ty: number; problem: Notice | null }
 
@@ -122,6 +122,13 @@ export class WorldRenderer {
   private sideOf(view: View, owner: PlayerId): number { return view.all ? owner : this.slots[owner]; }
   private ringColor(view: View, owner: PlayerId): string { return !view.all && owner === view.player ? '#8DFFB8' : SIDE_COLOR[this.sideOf(view, owner)]; }
 
+  /** Who gets a mark on the ground, by side: emptied and filled again for every picture. */
+  private readonly marked: Marked[][] = SIDE_COLOR.map(() => []);
+  private readonly chosen: Marked[][] = SIDE_COLOR.map(() => []);
+  private readonly ghosts: Marked[][] = SIDE_COLOR.map(() => []);
+  private readonly all: Entity[] = [];
+  /** Pictures left in which an ultimate is drawn that nobody has cast: the card learns its brushes behind the curtain, and the first real one does not stall. */
+  rehearse = 0;
   private readonly clay = new WeakMap<Gate, number>();
 
   render(g: CanvasRenderingContext2D, sim: Sim, view: View, fx: Effects, alpha: number, dt: number): void {
@@ -180,6 +187,7 @@ export class WorldRenderer {
       // Its lines run across the whole map. Only the caster sees them: they would give away every well it knows.
       const looking = sim.ultimates.find((f) => f.k === 'enkf' && (view.all || f.owner === player));
       const effects = sim.ultimates.filter(isLocal).filter((f) => { const a = ultimateArea(f); return a.x1 > camX && a.x0 < camX + w && a.y1 > camY && a.y0 < camY + h; });
+      if (this.rehearse > 0) { this.rehearse--; effects.push({ k: 'darcy', id: -1, owner: player, x: camX + w / 2, y: camY + h / 2, at: sim.tick - 24 } as LocalUltimate); }
       const solving = units.filter((u) => UNITS[u.type].siege && solverRuns(sim, u.owner));
       const areas = [
         ...(looking ? [{ x0: camX, y0: camY, x1: camX + w, y1: camY + h }] : []),
@@ -372,8 +380,12 @@ export class WorldRenderer {
       else frame(g, e.tx * TILE - 4, e.ty * TILE - 4, e.w * TILE + 8, e.h * TILE + 8, 14, color);
       g.globalAlpha = 1;
     };
-    const { feel } = view, marked: Marked[][] = SIDE_COLOR.map(() => []), chosen: Marked[][] = SIDE_COLOR.map(() => []), ghosts: Marked[][] = SIDE_COLOR.map(() => []);
-    for (const e of [...buildings, ...units]) {
+    const { feel } = view, { marked, chosen, ghosts, all } = this;
+    for (let i = 0; i < SIDE_COLOR.length; i++) marked[i].length = chosen[i].length = ghosts[i].length = 0;
+    all.length = 0;
+    for (const b of buildings) all.push(b);
+    for (const u of units) all.push(u);
+    for (const e of all) {
       // A ring lies on the ground, and there is none under somebody in a hole. The outline tells the side.
       if (e.kind === 'unit' && !view.selection.has(e.id) && this.depth(sim, e, px(e), py(e)) > 5) continue;
       // Whoever is picked has the ring of the selection instead, which is thicker and brighter.
@@ -383,7 +395,7 @@ export class WorldRenderer {
     for (const m of fog.ghosts.values()) if (!fog.rectVisible(m.tx, m.ty, m.w, m.h)) ghosts[this.sideOf(view, m.owner as PlayerId)].push({ e: { kind: 'building', tx: m.tx, ty: m.ty, w: m.w, h: m.h }, x: 0, y: 0 });
     ghosts.forEach((all, side) => { sideMarks(g, all, side, 0.5); });
     for (let side = 0; side < SIDE_COLOR.length; side++) { sideMarks(g, marked[side], side, side === 0 && chosen[0].length > 0 ? STEP_BACK : undefined); pickedMarks(g, chosen[side], side); }
-    for (const e of [...buildings, ...units]) {
+    for (const e of all) {
       const x = e.kind === 'unit' ? px(e) : e.x, y = e.kind === 'unit' ? py(e) : e.y, chosen = view.selection.has(e.id), picked = chosen ? 1 : view.boxed?.has(e.id) ? 0.7 : 0;
       const pulse = chosen ? feel?.pulse(e.id) : null, color = pulse?.white ? '#FFFFFF' : this.ringColor(view, e.owner), size = pulse?.size ?? 1, struck = feel?.struck(e.id) ?? null;
       // Only the ring springs, never the unit: in a crowd it would hide the others.

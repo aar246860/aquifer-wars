@@ -261,7 +261,8 @@ body { overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callo
 .shell[data-layout=phone] .sheet.small button { padding: var(--sp-8) var(--sp-12); font-size: 15px; }
 
 /* The way on is always in sight, however long the report is. */
-.shell[data-layout=phone] .ending .actions { position: sticky; bottom: 0; z-index: 1; padding: var(--sp-8) 0; background: #0A0F13; }
+.shell[data-layout=phone] .ending .actions :is(.primary, .secondary) { flex: 1 1 auto; min-height: 44px; padding: var(--sp-4) var(--sp-8); font-size: 13px; white-space: nowrap; }
+.shell[data-layout=phone] .ending .actions { flex-wrap: nowrap; gap: var(--sp-8); position: sticky; bottom: -24px; z-index: 1; padding: var(--sp-8) 0 var(--sp-12); background: #0A0F13; }
 
 /* ---- a phone held upright ---- */
 .t-turn { z-index: 15; background: rgba(5, 8, 10, 0.86); }

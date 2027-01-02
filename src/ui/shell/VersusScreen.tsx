@@ -3,7 +3,7 @@ import type { FactionId } from '../../data';
 import { FACTION_NAME, quote } from '../../i18n/names';
 import type { Game, HudState } from '../game';
 import { PHYSICS_MODES, type PhysicsMode } from '../../engine/physics/engine';
-import { COMPUTED, DIFFICULTIES, FACTIONS, FORMATS, MAPS, PEACE, PHYSICS, PRESETS, RULES, TURBO_TEXT, applyPreset, choose, lineup, presetOf, type Difficulty, type Format, type MapId, type PresetId } from '../setup';
+import { COMPUTED, DIFFICULTIES, FACTIONS, FORMATS, MAPS, PEACE, PHYSICS, PRESETS, RULES, TURBO_TEXT, applyPreset, choose, difficultyText, digest, lineup, presetOf, type Difficulty, type Format, type MapId, type PresetId } from '../setup';
 import { FACE, answer } from './faces';
 import { Painted, Tools } from './parts';
 import { StageView, Still } from './StageView';
@@ -46,7 +46,7 @@ function Picks<K extends string | number>({ name, legend, ids, chosen, label, on
 /** Choice of sides, opponent and ground before a match. The rings are plain radio buttons, so the keyboard works as well. */
 export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): ReactElement {
   const { setup } = hud, { faction, spectate = false } = setup, hovered = useRef<FactionId | null>(null), latest = useRef(faction);
-  const [tuning, setTuning] = useState(false), wanted = lineup(setup).join(' ');
+  const [tuning, setTuning] = useState(false), wanted = lineup(setup).join(' '), { says, rules } = digest(setup);
   latest.current = faction;
   const pickPhysics = (mode: PhysicsMode): void => { const { physics: _, lag: __, ...rest } = setup; game.setSetup(mode === 'pde2d' ? { ...rest, physics: mode } : rest); };
   // Whoever is only flicking through the sides does not load them all.
@@ -117,7 +117,7 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
           )}
           <button type="button" className="plate small tune" data-testid="tune" aria-expanded={tuning} aria-controls="tuning" onClick={() => setTuning(!tuning)}>{tuning ? t('收起微調') : t('進階微調')}</button>
           <div className="tuning" id="tuning" data-testid="tuning" data-open={tuning}>
-            <Picks name="difficulty" legend={t('電腦難度')} ids={DIFFICULTY_IDS} chosen={setup.difficulty} label={(d) => DIFFICULTIES[d]} onPick={(d) => game.setSetup(choose(setup, { difficulty: d }))} />
+            <Picks name="difficulty" legend={t('電腦難度')} ids={DIFFICULTY_IDS} chosen={setup.difficulty} label={(d) => ({ name: DIFFICULTIES[d].name, text: difficultyText(setup, d) })} onPick={(d) => game.setSetup(choose(setup, { difficulty: d }))} />
             <Picks name="format" legend={t('對戰人數')} ids={FORMAT_IDS} chosen={setup.format ?? 'duel'} label={(f) => FORMATS[f]} off={(f) => spectate && f !== 'duel'} title={(f) => (spectate && f !== 'duel' ? t('電腦觀戰只有一對一') : undefined)}
               onPick={(f) => game.setSetup(choose(setup, { format: f === 'duel' ? undefined : f }))} />
             <Picks name="ceasefire" legend={t('停火協議')} ids={PEACE_IDS} chosen={setup.ceasefire ?? 0} label={(n) => PEACE[n]} id={(n) => String(n / 60)} onPick={(n) => { const { ceasefire: _, ...rest } = setup; game.setSetup(n ? { ...rest, ceasefire: n } : rest); }} />
@@ -127,7 +127,10 @@ export function VersusScreen({ game, hud }: { game: Game; hud: HudState }): Reac
             <Picks name="rules" legend={t('對戰規則')} ids={RULE_IDS} chosen={setup.branches ? 'branches' : 'classic'} label={(k) => RULES[k]} onPick={(k) => { const { branches: _, ...rest } = setup; game.setSetup(k === 'branches' ? { ...rest, branches: true } : rest); }} />
           </div>
         </div>
-        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>{spectate ? t('開始觀戰') : t('開始對戰')}</b><span>Enter</span><small>{[setup.format ? FORMATS[setup.format].name : FACTION_NAME[setup.opponent], DIFFICULTIES[setup.difficulty].name, MAPS[setup.map].name].join('・')}</small></button>
+        <div className="launch">
+        <button type="submit" className="plate lit go" data-testid="start" autoFocus><b>{spectate ? t('開始觀戰') : t('開始對戰')}</b><span>Enter</span><small>{says}</small></button>
+        <p className="digest" data-testid="digest"><b>{says}</b>{rules.map((r) => <span key={r}>{r}</span>)}</p>
+        </div>
       </div>
     </form>
   );

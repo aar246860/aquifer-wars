@@ -117,6 +117,12 @@ export class Stage {
   }
 
   private readonly sites: Sites;
+  /** The colours of the sides, as long as the same match is seen by the same player. */
+  private slots: { sim: Sim; viewer: PlayerId; all: readonly number[] } | null = null;
+  private slotsFor(sim: Sim, viewer: PlayerId): readonly number[] {
+    if (this.slots?.sim !== sim || this.slots.viewer !== viewer) this.slots = { sim, viewer, all: slotsOf(sim, viewer) };
+    return this.slots.all;
+  }
   private order: number[] = [];
   private shades: number[] = [];
   /** What building sites throw into the air. */
@@ -427,7 +433,7 @@ export class Stage {
       const look = this.looks.get(f.id);
       if (!look || (f.owner !== viewer && !sim.fog[viewer].visibleAt(f.x, f.y))) continue;
       const s = look.sprites.slice();
-      for (let i = 0; i < s.length; i += 16) { s[i + 8] = 0; s[i + 9] = 0.1; s[i + 13] = f.owner === viewer ? 1 : edgeOf(slotsOf(sim, viewer)[f.owner]); }
+      for (let i = 0; i < s.length; i += 16) { s[i + 8] = 0; s[i + 9] = 0.1; s[i + 13] = f.owner === viewer ? 1 : edgeOf(this.slotsFor(sim, viewer)[f.owner]); }
       this.flying.push(...s);
     }
     for (const [id, l] of this.looks) if (action.time - l.at > 0.6) this.looks.delete(id);

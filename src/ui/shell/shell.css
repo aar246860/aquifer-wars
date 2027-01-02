@@ -152,6 +152,12 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
 .go { align-items: center; min-height: 96px; padding: var(--sp-16) var(--sp-32); }
 .go b { font-size: 25px; white-space: nowrap; }
 .go small { display: none; }
+/* The whole choice in words, under the button that starts it. */
+.launch { display: grid; align-content: center; gap: var(--sp-12); width: max-content; }
+/* The button sets the width, the words below it wrap. */
+.digest, .go small { width: 0; min-width: 100%; }
+.digest { display: grid; gap: var(--sp-8); font-size: 13px; line-height: 1.45; color: #B9C9CF; }
+.digest b { font-size: 14px; color: #F3E6C4; }
 @media (max-width: 1199px) { .tactics { grid-template-columns: minmax(0, 1fr) auto; } .dossier { display: none; } .pick span { display: none; } .tactics-rows { gap: var(--sp-8) var(--sp-12); } .choice { column-gap: var(--sp-8); } .picks { gap: var(--sp-4); } }
 @media (max-width: 1100px) { .tactics { gap: var(--sp-16); padding: var(--sp-12) var(--sp-16); } .go { padding: var(--sp-12) var(--sp-16); } .pick { padding: var(--sp-4) var(--sp-8); } .pick b { font-size: 13px; } }
 @container stage (max-height: 380px) { .telemetry-mesh, .telemetry q { display: none; } .telemetry { --rise: 12px; padding: var(--sp-16) var(--sp-32) var(--sp-4); } .telemetry-who { flex-wrap: nowrap; } .telemetry-who b { flex: none; } .telemetry strong { font-size: 32px; } .ring-name { bottom: 14px; } .ring-name b, .stage-box .telemetry-who b { font-size: 16px; } .ring-name i { font-size: 13px; } }
@@ -214,7 +220,10 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .tuning .choice.difficulty { grid-column: span 5; }
   .choice.ceasefire { grid-column: span 7; }
   .choice.turbo { grid-column: span 5; }
-  .go { min-height: 88px; }
+  .launch { align-content: stretch; }
+  .digest, .go span { display: none; }
+  .go { min-height: 88px; gap: var(--sp-4); }
+  .go small { display: block; font-size: 12px; line-height: 15px; text-align: center; color: #F3E6C4; }
 }
 @media (max-width: 899px) and (orientation: landscape) {
   .versus-head h1 { font-size: 18px; letter-spacing: 0; }
@@ -222,7 +231,7 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .pick b { font-size: 12px; line-height: 16px; white-space: normal; text-align: center; }
   .tactics .pick { padding-inline: var(--sp-4); }
   .choice > :is(legend, .legend) { min-width: 0; font-size: 12px; }
-  .go { padding-inline: var(--sp-16); }
+  .go { padding: var(--sp-4) var(--sp-8); }
   .go b { font-size: 20px; }
 }
 
@@ -260,7 +269,9 @@ dialog.intro.leaving { opacity: 0; pointer-events: none; }
   .pick { text-align: center; }
   .pick b { white-space: normal; }
   /* What is set further down is said on the button; the list fades out above it, as it goes on. */
-  .go { position: sticky; bottom: 0; min-height: 58px; padding: var(--sp-4) var(--sp-8); gap: 0; box-shadow: 0 -20px 24px 8px #0A0E11; }
+  .launch { position: sticky; bottom: 0; width: auto; }
+  .digest { display: none; }
+  .go { min-height: 58px; padding: var(--sp-4) var(--sp-8); gap: 0; box-shadow: 0 -20px 24px 8px #0A0E11; }
   .go span { display: none; }
   .go small { display: block; font-size: 13px; color: #E9DDBF; }
   .ending { grid-template-columns: minmax(0, 1fr); }

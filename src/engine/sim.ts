@@ -2,7 +2,7 @@ import {
   AQUIFER, BUILDINGS, ECONOMY, ENKF, SHIELD, SQUAD, SUBSIDENCE, THM, UNITS, buildingFor, orderBandwidth, unitFor,
   type BuildingDef, type BuildingType, type FactionId, type UnitDef, type UnitType, type WeaponDef,
 } from '../data';
-import { COLLAPSE_PER_TICK, TURBO, USUAL, type MatchRuleset } from '../data/ruleset';
+import { COLLAPSE_PER_TICK, REBUILD, TURBO, USUAL, type MatchRuleset } from '../data/ruleset';
 import { FogMap } from '../map/fog';
 import { createLayout, type MapId, type MapLayout } from '../map/mapData';
 import { NavGrid, type TileRect } from '../map/navGrid';
@@ -95,6 +95,8 @@ export class Sim {
   readonly maxBandwidth: number;
   /** The barrier between the sides while a ceasefire lasts. */
   truce: Truce | null = null;
+  /** The last call of each player to an ally. Only computers read it. */
+  readonly calls: ({ x: number; y: number; tick: number } | undefined)[] = [];
   events: SimEvent[] = [];
   winner: PlayerId | 'draw' | null = null;
   private queue: Command[] = [];
@@ -479,13 +481,20 @@ export class Sim {
     this.winner = alive[0] ? 0 : alive[1] ? 1 : 'draw';
   }
 
-  /** With more than two players whoever loses the last hall is out; the match goes on until one side is left. */
+  /**
+   * With more than two players whoever has no finished hall left is out, unless workers put up another one in time. The match goes
+   * on until one side is left.
+   */
   private checkSides(): void {
     let halls = 0;
-    for (const b of this.buildings.values()) if (this.bdef(b).role === 'hall') halls |= 1 << b.owner;
+    for (const b of this.buildings.values()) if (b.done && this.bdef(b).role === 'hall') halls |= 1 << b.owner;
     for (const p of this.players) {
       if (p.out !== undefined) { this.crumble(p.id); continue; }
-      if (halls & (1 << p.id)) continue;
+      const has = (halls & (1 << p.id)) !== 0;
+      if (has && p.rebuild === undefined) continue;
+      if (has && p.rebuild !== -1) { p.rebuild = undefined; this.events.push({ e: 'homeless', owner: p.id, until: null }); continue; }
+      if (p.rebuild === undefined) { p.rebuild = this.tick + secs(REBUILD / this.rush.build); this.events.push({ e: 'homeless', owner: p.id, until: p.rebuild }); }
+      if (this.tick < p.rebuild && this.hasWorker(p.id)) continue;
       p.out = this.tick;
       let at: { x: number; y: number } | null = null;
       for (const b of this.buildings.values()) if (b.owner === p.id) at ??= b;
@@ -494,9 +503,11 @@ export class Sim {
       for (const b of this.buildings.values()) if (b.owner === p.id) b.queue = [];
       this.events.push({ e: 'fallen', owner: p.id, x: at?.x ?? (s.tx + 2) * TILE, y: at?.y ?? (s.ty + 1.5) * TILE });
     }
-    const left = this.players.filter((p) => p.out === undefined);
-    if (left.every((p) => !this.foes(p.id, left[0].id))) this.winner = left[0]?.id ?? 'draw';
+    let first: PlayerId | null = null;
+    for (const p of this.players) { if (p.out !== undefined) continue; if (first === null) first = p.id; else if (this.foes(p.id, first)) return; }
+    this.winner = first ?? 'draw';
   }
+  private hasWorker(p: PlayerId): boolean { for (const u of this.units.values()) if (u.owner === p && !u.dead && this.def(u).role === 'worker') return true; return false; }
 
   /** What is left of a fallen player goes down piece by piece. */
   private crumble(p: PlayerId): void {

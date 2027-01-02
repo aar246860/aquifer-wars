@@ -37,9 +37,12 @@ export function applyCommand(sim: Sim, cmd: Command): void {
   const p = cmd.player;
   if (sim.players[p].out !== undefined) return;
   // Nothing crosses the barrier of a ceasefire: ways end at it, and nothing can be aimed past it.
-  if (sim.truce && 'x' in cmd && cmd.c !== 'ultimate' && beyond(sim, p, cmd.x, cmd.y)) {
-    sim.notice(p, 'ceasefire');
+  // A new order takes back what somebody was to do once it is down.
+  if (sim.truce && 'units' in cmd && !('queued' in cmd && cmd.queued)) for (const id of cmd.units) if (sim.units.get(id)?.owner === p) sim.truce.later.delete(id);
+  if (sim.truce && 'x' in cmd && cmd.c !== 'ultimate' && cmd.c !== 'call' && beyond(sim, p, cmd.x, cmd.y)) {
+    sim.notice(p, cmd.c === 'move' || cmd.c === 'amove' ? 'waits' : 'ceasefire');
     if (cmd.c === 'power' || cmd.c === 'cast' || cmd.c === 'skill') return;
+    if (cmd.c === 'move' || cmd.c === 'amove') for (const u of owned(sim, p, cmd.units)) sim.truce.later.set(u.id, { t: cmd.c, x: cmd.x, y: cmd.y });
     cmd = { ...cmd, ...within(sim, p, cmd.x, cmd.y) };
   }
   const building = (id: number): Building | undefined => {
@@ -207,7 +210,14 @@ export function applyCommand(sim: Sim, cmd: Command): void {
     case 'ultimate': castUltimate(sim, p, cmd.x, cmd.y); return;
     case 'branch': sim.traits?.choose(p, cmd.branch); return;
     case 'power': sim.traits?.call(p, cmd.x, cmd.y); return;
+    case 'call':
+      if (sim.players.length < 3) return;
+      sim.calls[p] = { x: cmd.x, y: cmd.y, tick: sim.tick };
+      sim.events.push({ e: 'call', owner: p, x: cmd.x, y: cmd.y });
+      return;
+    case 'answer': sim.events.push({ e: 'answer', owner: p, yes: cmd.yes }); return;
     case 'resign':
+      sim.players[p].rebuild = -1;
       for (const b of sim.buildings.values()) if (b.owner === p && !b.dead) kill(sim, b, p);
       return;
   }

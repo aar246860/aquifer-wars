@@ -31,5 +31,11 @@ export type Ceasefire = (typeof CEASEFIRES)[number];
 
 /** Most bandwidth each of four players can have: fewer bodies than in a duel, so that four late armies still fit one field. */
 export const CROWD_BANDWIDTH = 44;
+/** Most bandwidth in a duel with the long ceasefire: eight minutes would fill the usual 60 long before the barrier falls. */
+export const LONG_TRUCE_BANDWIDTH = 76;
+/** Most bandwidth by the number of players and the length of the ceasefire; undefined: the usual one. */
+export const bandwidthFor = (players: number, ceasefire = 0): number | undefined => (players > 2 ? CROWD_BANDWIDTH : ceasefire >= 480 ? LONG_TRUCE_BANDWIDTH : undefined);
+/** Seconds in which one of four can finish a new hall after losing the last one, by the usual pace of building. Without workers there is nothing to wait for. */
+export const REBUILD = 90;
 /** What is left of a fallen side goes down at this many pieces per tick. */
 export const COLLAPSE_PER_TICK = 2;

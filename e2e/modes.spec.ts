@@ -48,8 +48,13 @@ test('a ceasefire counts down, refuses to attack, and ends', async ({ page }) =>
   await begin(page, 'ceasefire=5&branches=1');
   await expect(page.getByTestId('truce')).toContainText('停火協議剩餘');
   await expect(page.getByTestId('truce').locator('b')).toHaveText(/0[45]:\d\d/);
-  await page.evaluate(() => { const g = window.__AW__, u = [...g.sim.units.values()].find((x) => x.owner === 0)!; g.sim.issue({ c: 'move', player: 0, units: [u.id], x: 60 * 32, y: 40 * 32 }); });
-  await expect(page.getByTestId('notice')).toContainText('無法越過屏障');
+  // The note stays for two seconds only, so the order is given again until it is read.
+  await expect.poll(() => page.evaluate(async () => {
+    const g = window.__AW__, u = [...g.sim.units.values()].find((x) => x.owner === 0)!;
+    g.sim.issue({ c: 'move', player: 0, units: [u.id], x: 60 * 32, y: 40 * 32 });
+    await new Promise((done) => setTimeout(done, 400));
+    return document.querySelector('[data-testid=notice]')?.textContent ?? '';
+  }), { timeout: 20_000 }).toContain('無法越過屏障');
   await later(page, 291);
   await expect(page.locator('.truce.late')).toBeVisible();
   await shot(page, 'modes-truce');
@@ -71,6 +76,24 @@ test('four players: everybody in the bar, one falls, and the allied side wins', 
   await expect(page.getByTestId('result')).toContainText('勝利');
   await expect(page.getByTestId('result').locator('thead th')).toHaveCount(5);
   await shot(page, 'modes-result');
+});
+
+test('the ally is called to a place, and the order is over after one click', async ({ page }) => {
+  await begin(page, 'format=teams&ally=agents');
+  await page.getByTestId('call-ally').click();
+  expect(await page.evaluate(() => window.__AW__.getSnapshot().calling)).toBe(true);
+  await page.mouse.click(700, 400);
+  await expect.poll(() => page.evaluate(() => window.__AW__.getSnapshot().calling)).toBe(false);
+});
+
+test('the menu says what the chosen rules mean', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.getByTestId('versus').click();
+  await expect(page.getByTestId('digest')).toBeVisible();
+  const plain = await page.getByTestId('digest').innerText();
+  await page.getByTestId('preset-ffa').click();
+  await expect(page.getByTestId('digest')).not.toHaveText(plain);
+  await expect(page.getByTestId('digest')).toContainText('90');
 });
 
 test('whoever gives up among four gets the result at once', async ({ page }) => {

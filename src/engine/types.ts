@@ -186,6 +186,8 @@ export interface PlayerState {
   stats: Stats;
   /** With more than two players: the tick on which this one fell. */
   out?: number;
+  /** With more than two players: the tick by which a new hall has to stand, since the last one is gone. */
+  rebuild?: number;
 }
 
 type Base = { player: PlayerId };
@@ -204,13 +206,16 @@ export type Command =
   | (Base & { c: 'rally'; building: number; x: number; y: number; resource?: number })
   | (Base & { c: 'ultimate' | 'power'; x: number; y: number })
   | (Base & { c: 'branch'; branch: BranchId })
-  | (Base & { c: 'resign' });
+  | (Base & { c: 'resign' })
+  /** Among allies: come here. And what a computer says to it. */
+  | (Base & { c: 'call'; x: number; y: number })
+  | (Base & { c: 'answer'; yes: boolean });
 
 export type Notice =
   | 'noData' | 'noCompute' | 'noBandwidth' | 'queueFull' | 'badSite' | 'needField'
   | 'needNode' | 'enemyOnSite' | 'tooCloseToWells' | 'needTech' | 'noEnergy' | 'onCooldown'
   | 'deployed' | 'burrowed' | 'noSeed' | 'unexplored' | 'runaway' | 'onlyOne' | 'needUltimate' | 'noCharge' | 'noTarget'
-  | 'unseen' | 'ceasefire' | 'busy' | 'branchLocked' | 'needHall' | 'needStage' | 'needBranch';
+  | 'unseen' | 'ceasefire' | 'waits' | 'busy' | 'branchLocked' | 'needHall' | 'needStage' | 'needBranch';
 
 /** What happened during a tick. Audio and particles read these; the simulation never does. */
 export type SimEvent =
@@ -273,6 +278,10 @@ export type SimEvent =
   | { e: 'truce'; across: boolean }
   /** One of more than two players has lost the last hall. */
   | { e: 'fallen'; owner: PlayerId; x: number; y: number }
+  /** One of four has lost the last hall and can still build another until tick `until`, or has just finished it (null). */
+  | { e: 'homeless'; owner: PlayerId; until: number | null }
+  | { e: 'call'; owner: PlayerId; x: number; y: number }
+  | { e: 'answer'; owner: PlayerId; yes: boolean }
   | { e: 'notice'; owner: PlayerId; code: Notice };
 
 export type { TileRect };

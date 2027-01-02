@@ -8,7 +8,7 @@ import { ultimateProblem } from '../engine/ultimates';
 import { hypot } from '../engine/exact';
 import type { BranchId } from '../data/branches';
 import { Pilot } from './branches';
-import { within } from '../engine/ruleset';
+import { beyond, within } from '../engine/ruleset';
 import { scheduleOf, type Schedule } from './schedule';
 
 export type AiPhase = 'opening' | 'barracks' | 'scout' | 'mass' | 'attack' | 'defend';
@@ -28,10 +28,19 @@ const SAVE_AHEAD = 15;
 const STAGGER = 3;
 /** The last seconds of a ceasefire, in which the army lines up; tiles it keeps from the barrier; bandwidth it makes do with early on. */
 const MUSTER = { last: 45, back: 4, lull: 8 };
+/**
+ * How the army stands there: tiles that the heavy ones keep behind the line, tiles between its two halves, tiles by which the place may lie
+ * beside the straight way, and the share that stays at home.
+ */
+const ARRAY = { depth: 4, wide: 9, aside: 9, guard: 0.17 };
+/** Among four: share of the way that posts may cover before the first wave, and bandwidth of intruders up to which the army stays where it is. */
+const NEIGHBOURS = { posts: 0.25, scouts: 2 };
+/** Bandwidth of plain line units beyond those that carry a heavy one; in peace the rest of the army is heavy. Seconds before the end from which anything goes. */
+const PLAIN = { most: 14, until: 80 };
 /** Seconds after which a worker looks at the place for an early second hall. */
 const PROSPECT = 40;
-/** How close to home an ally has to be hit before it helps, and how many soldiers it needs for that. */
-const HELP = { reach: 9, least: 8 };
+/** How many soldiers it takes to help an ally, and how much of the strength of the attackers they need. */
+const HELP = { least: 4, share: 0.4 };
 /** Head below which a worker looks for another well. */
 const DRY = 45;
 /** Unseen attackers: seconds they are remembered, tiles from which detectors are called, tiles their spikes reach. */
@@ -126,6 +135,11 @@ export abstract class AiPlayer {
   protected foe: PlayerId;
   /** Who hurt it last, where there are several. */
   private grudge: PlayerId | null = null;
+  /** Tick of the last call of an ally that it has answered. */
+  private heard = -1;
+  /** How far beside the straight way its army lines up, tiles; who stays at home when the barrier falls. */
+  private aside = 0;
+  private readonly guard = new Set<number>();
   /** The barrier has just come down: everybody goes at once. */
   private assault = false;
   /** Data kept aside for the next building. */
@@ -177,10 +191,10 @@ export abstract class AiPlayer {
 
   /** The first look at the match. */
   protected begin(sim: Sim): void {
-    this.plan = scheduleOf(sim, this.style);
+    this.plan = scheduleOf(sim.rules, this.style);
     this.nextWaveAt = sec(this.plan.firstWave);
     if (this.plan.branchFrom !== null) this.pilot.from = this.plan.branchFrom;
-    if (sim.truce) { this.scouted = true; this.assault = true; this.wave = 2; }
+    if (sim.truce) { this.aside = (Math.floor(this.rng.next() * 3) - 1) * ARRAY.aside; this.scouted = true; this.assault = true; this.wave = 2; }
     if (sim.players.length > 2) this.pickFoe(sim);
   }
 
@@ -193,7 +207,8 @@ export abstract class AiPlayer {
     let least = Infinity;
     for (const p of sim.players) {
       if (!sim.foes(p.id, this.me) || p.out !== undefined) continue;
-      const s = starts[p.id], k = hypot(s.tx - home.tx, s.ty - home.ty) * this.rng.range(0.65, 1.35) * (this.grudge === p.id ? 0.6 : 1);
+      // The way counts less than chance, and whoever is known to be at the second stage is worth stopping.
+      const s = starts[p.id], k = (hypot(s.tx - home.tx, s.ty - home.ty) + 45) * this.rng.range(0.6, 1.4) * (this.grudge === p.id ? 0.7 : 1) * (sim.traits?.stages[p.id].ready ? 0.9 : 1);
       if (k < least) { least = k; this.foe = p.id; }
     }
     this.pilot.foe = this.foe;
@@ -206,7 +221,10 @@ export abstract class AiPlayer {
     for (const ev of sim.events) if (ev.e === 'spike' && ev.deep && sim.foes(ev.owner, this.me) && ev.hits.length > 0) this.ambushes.set(ev.id, { x: ev.x0, y: ev.y0, tick: sim.tick });
     const several = sim.players.length > 2, phase = several ? this.me * STAGGER : 0;
     if (sim.tick % (this.style.thinkEvery ?? THINK_EVERY) !== phase || sim.winner !== null || sim.players[this.me].out !== undefined) return;
-    if (!this.plan) this.begin(sim);
+    if (!this.plan) {
+      if (several && (this.style.thinkEvery ?? THINK_EVERY) % (STAGGER * 4) !== 0) throw new Error('Four computers need a thinkEvery that is a multiple of 12');
+      this.begin(sim);
+    }
     if (several && sim.players[this.foe].out !== undefined) { this.pickFoe(sim); this.attackTarget = null; this.searchIndex = 0; }
     const units: Unit[] = [], workers: Unit[] = [], soldiers: Unit[] = [], squad: Unit[] = [];
     for (const u of sim.units.values()) if (u.owner === this.me) units.push(u);
@@ -218,7 +236,8 @@ export abstract class AiPlayer {
     this.construction(sim, workers, buildings, halls);
     this.production(sim, buildings, workers, soldiers);
     this.scouting(sim, workers, soldiers, buildings);
-    if (!sim.truce) this.detach(sim, soldiers, buildings);
+    // Among four nobody sends raiders before the first attack is due: the first to be raided by two neighbours would be out at once.
+    if (!sim.truce && !(several && sim.tick < sec(this.plan.firstWave))) this.detach(sim, soldiers, buildings);
     if (!sim.traits || sim.truce || !this.lastStand(sim, workers, soldiers, buildings)) this.strategy(sim, soldiers, workers, buildings, halls);
     this.watch(sim);
     const foes = this.visibleFoes(sim);
@@ -347,8 +366,12 @@ export abstract class AiPlayer {
     // Nobody can come yet: workers, buildings and research first.
     if (sim.truce && sim.tick < sec(this.plan.lull) && body() >= MUSTER.lull) return;
     if (army && body() >= army[0] + (army[1] * sim.tick) / sec(60)) return;
+    // By the extra rules: no orders that are bound to be refused, and in peace no crowd of line units where heavy ones could stand.
+    const room = sim.rules ? sim.bandwidthCap(this.me) - sim.bandwidthUsed(this.me) : Infinity;
+    const plain = sim.truce && sim.truce.until - sim.tick > sec(PLAIN.until) ? soldiers.reduce((n, u) => n + (UNITS[u.type].role === 'line' ? UNITS[u.type].bandwidth : 0), 0) : 0;
     for (const b of buildings) {
       if (BUILDINGS[b.type].role !== 'barracks' || !b.done || b.queue.length > 0) continue;
+      if (room < sim.orderSize(this.me, lineType)) return;
       const wantGun = sim.unlocked(this.me, UNITS[heavy].requires) && ((line >= this.screen && guns * this.linePerHeavy * this.plan.line < line && guns < this.heavyLimit()) || (guns === 0 && this.ambushes.size > 0)) && (keep.compute === 0 || spare >= gun.compute);
       const extra = this.special && UNITS[this.special];
       if (extra && !wantGun && (guns > 0 || line >= this.specialFrom) && odd < this.specials && odd * this.linePerSpecial < line && sim.unlocked(this.me, extra.requires) && spare >= extra.compute && p.data >= keep.data + extra.data) {
@@ -358,7 +381,7 @@ export abstract class AiPlayer {
       if (p.data < keep.data + (wantGun ? gun : line0).data) continue;
       if (wantGun && spare >= gun.compute) this.issue(sim, { c: 'train', player: this.me, building: b.id, type: heavy });
       // Save up for the gun once the infantry screen stands, but never sit on a full bank.
-      else if (p.compute >= line0.compute && (!wantGun || (p.data >= gun.data + line0.data && (line0.compute === 0 || p.compute >= gun.compute + line0.compute)))) this.issue(sim, { c: 'train', player: this.me, building: b.id, type: lineType });
+      else if (plain < PLAIN.most && p.compute >= line0.compute && (!wantGun || (p.data >= gun.data + line0.data && (line0.compute === 0 || p.compute >= gun.compute + line0.compute)))) this.issue(sim, { c: 'train', player: this.me, building: b.id, type: lineType });
     }
   }
 
@@ -397,6 +420,8 @@ export abstract class AiPlayer {
       { def: supplyDef, when: this.cramped && supplyDef.field !== undefined && pendingSupply === 0 && this.wantsUltimateBuilding(sim, buildings) },
       { def: buildingFor(p.faction, 'ultimate'), when: this.wantsUltimateBuilding(sim, buildings) },
       { def: buildingFor(p.faction, 'hall'), when: halls.length === 1 && t > sec(this.plan.expandAt) && this.phase !== 'defend' },
+      // A long peace fills the bank: a third hall, as long as there is time to profit from it.
+      { def: buildingFor(p.faction, 'hall'), when: !!sim.truce && halls.length === 2 && halls.every((h) => h.done) && p.data > 900 && sim.truce.until - t > sec(90) },
       { def: buildingFor(p.faction, 'barracks'), when: barracks >= 2 && barracks < this.plan.maxBarracks + this.moreBarracks && p.data > this.spareBank },
       { def: buildingFor(p.faction, 'extractor'), when: halls.filter((h) => h.done).length > count('extractor') && count('extractor') > 0 },
     ];
@@ -482,6 +507,8 @@ export abstract class AiPlayer {
   /** A site one step further along the way to the enemy than the foremost post, no further than `limit` of the way. */
   protected forwardSite(sim: Sim, def: BuildingDef, posts: Building[], step: number, limit: number): Site | null {
     const front = this.frontOf(sim, posts);
+    // Among four the neighbours are close: posts that meet before the first wave would start the war right there.
+    if (sim.players.length > 2 && sim.tick < sec(this.plan.firstWave)) limit = Math.min(limit, NEIGHBOURS.posts);
     if (!front || front.share >= limit) return null;
     const total = this.wayToFoe(sim, { ...sim.layout.starts[this.me], w: 4, h: 3 }), from = this.wayToFoe(sim, front.post);
     return this.searchSite(sim, def, front.post.x / TILE, front.post.y / TILE, step, (mx, my) => {
@@ -505,6 +532,7 @@ export abstract class AiPlayer {
       const spots = [start, ...sim.layout.naturals]
         .sort((a, b) => hypot(a.tx - start.tx, a.ty - start.ty) - hypot(b.tx - start.tx, b.ty - start.ty));
       for (const s of spots) {
+        if (sim.truce && beyond(sim, this.me, s.tx * TILE, s.ty * TILE)) continue;
         const problem = sim.siteProblem(this.me, def.id, s.tx, s.ty);
         if (!problem) return s;
         if (problem === 'unexplored') { this.sendExplorer(sim, s); return null; }
@@ -615,7 +643,9 @@ export abstract class AiPlayer {
   /** The place before the barrier halfway to the one it goes for: who goes for it in turn waits on the other side. */
   private gate(sim: Sim): { x: number; y: number } {
     const { starts } = sim.layout, a = starts[this.me], b = starts[this.foe];
-    return within(sim, this.me, ((a.tx + b.tx) / 2 + 2) * TILE, ((a.ty + b.ty) / 2 + 1.5) * TILE);
+    // Beside the straight way: along the line from north to south where the other one is across it, else along the one from west to east.
+    const facing = (a.tx < sim.layout.w / 2) !== (b.tx < sim.layout.w / 2);
+    return within(sim, this.me, ((a.tx + b.tx) / 2 + 2 + (facing ? 0 : this.aside)) * TILE, ((a.ty + b.ty) / 2 + 1.5 + (facing ? this.aside : 0)) * TILE);
   }
 
   /** Where the army gathers between waves. */
@@ -626,17 +656,25 @@ export abstract class AiPlayer {
 
   private strategy(sim: Sim, soldiers: Unit[], workers: Unit[], buildings: Building[], halls: Building[]): void {
     const free = soldiers.filter((u) => u.id !== this.scout && !this.isDetached(u));
-    const threats = this.threats(sim, sim.teams.length > 2 && free.length >= HELP.least ? [...buildings, ...this.allied(sim)] : buildings);
+    const threats = this.threats(sim, buildings);
+    // A scout is shot at by whoever stands there. Running after it would lead the army into the camp of a neighbour.
+    if (sim.players.length > 2 && threats.reduce((n, e) => n + (e.kind === 'unit' ? UNITS[e.type].bandwidth : 0), 0) <= NEIGHBOURS.scouts) threats.length = 0;
+    if (sim.players.length > 2 && threats.length === 0 && !sim.truce && free.length >= HELP.least) {
+      const allies = this.allied(sim), theirs = allies.length > 0 ? this.threats(sim, allies) : threats;
+      if (strength(sim, free) >= HELP.share * strength(sim, theirs)) threats.push(...theirs);
+    }
     const home = halls[0] ?? buildings[0];
     if (!home) return;
 
+    if (sim.players.length > 2 && this.heed(sim, free)) return;
     if (sim.truce) { this.wait(sim, free, workers, buildings, home); return; }
     if (this.assault) {
       this.assault = false;
       this.nextWaveAt = sim.tick;
-      if (free.length > 2) { this.launch(sim, free); return; }
+      const party = free.filter((u) => !this.guard.has(u.id));
+      if (party.length > 2) { this.launch(sim, party); return; }
     }
-    if (threats.length > 0 && sim.players.length > 2) this.grudge = threats[0].owner;
+    if (threats.length > 0 && sim.players.length > 2 && sim.foes(threats[0].owner, this.me)) this.grudge = threats[0].owner;
 
     if (threats.length > 0 && this.phase !== 'attack') {
       this.phase = 'defend';
@@ -681,7 +719,7 @@ export abstract class AiPlayer {
     this.regroup(sim, free, home);
     const size = this.waveSize(this.wave);
     const full = sim.bandwidthUsed(this.me) >= sim.maxBandwidth - 2;
-    const now = this.eager(sim, free);
+    const now = !(sim.players.length > 2 && sim.tick < sec(this.plan.firstWave)) && this.eager(sim, free);
     const patient = sim.tick < this.nextWaveAt + sec(PATIENCE) || free.length < 3;
     if (!now && (sim.tick < this.nextWaveAt || (free.length < size && !full && patient))) return;
     // Early waves are small and leave a garrison; each one brings another gun.
@@ -691,11 +729,11 @@ export abstract class AiPlayer {
     this.launch(sim, [...heavies, ...line.slice(0, full || now ? 99 : size - heavies.length)]);
   }
 
-  private launch(sim: Sim, party: Unit[]): void {
+  private launch(sim: Sim, party: Unit[], to?: { x: number; y: number }): void {
     this.phase = 'attack';
     this.wave++;
     this.army = party.map((u) => u.id);
-    this.attackTarget = this.nextTarget(sim, party[0]);
+    this.attackTarget = to ?? this.nextTarget(sim, party[0]);
     for (const u of party) if (rooted(u) || u.mode === 'implicit') this.issue(sim, { c: 'toggleMode', player: this.me, units: [u.id] });
     this.issue(sim, { c: 'amove', player: this.me, units: this.army, ...this.attackTarget });
   }
@@ -718,13 +756,37 @@ export abstract class AiPlayer {
     this.phase = buildings.some((b) => BUILDINGS[b.type].role === 'barracks' && b.done) ? 'mass' : 'barracks';
     this.repair(sim, workers, free, home);
     if (sim.truce!.until - sim.tick > sec(MUSTER.last)) { this.regroup(sim, free, home); return; }
-    const at = this.gate(sim), d = dist(home, at) || 1, back = Math.min(d, MUSTER.back * TILE);
-    this.gather(sim, free, { x: at.x + ((home.x - at.x) / d) * back, y: at.y + ((home.y - at.y) / d) * back });
+    // Some stay at home. The others stand in two halves beside each other, the line in front and the heavy ones behind it.
+    const line = free.filter((u) => UNITS[u.type].role === 'line');
+    if (this.guard.size === 0) for (const u of line.slice(0, Math.floor(free.length * ARRAY.guard))) this.guard.add(u.id);
+    this.regroup(sim, free.filter((u) => this.guard.has(u.id)), home);
+    const at = this.gate(sim), d = dist(home, at) || 1, x = (home.x - at.x) / d, y = (home.y - at.y) / d;
+    for (const [half, side] of [-1, 1].entries()) for (const front of [true, false]) {
+      const back = Math.min(d, (MUSTER.back + (front ? 0 : ARRAY.depth)) * TILE), off = (side * ARRAY.wide * TILE) / 2;
+      const group = free.filter((u) => !this.guard.has(u.id) && u.id % 2 === half && (UNITS[u.type].role === 'line') === front);
+      const goal = within(sim, this.me, at.x + x * back - y * off, at.y + y * back + x * off);
+      if (group.length > 0) this.gather(sim, group, goal, false, 4);
+    }
   }
 
-  /** Buildings of the allies that are worth running for. */
+  /** An ally has called: whoever is free goes there at once, and it says whether anybody comes. */
+  private heed(sim: Sim, free: Unit[]): boolean {
+    for (const p of sim.players) {
+      const call = sim.calls[p.id];
+      if (!call || p.id === this.me || sim.foes(p.id, this.me) || call.tick <= this.heard) continue;
+      this.heard = call.tick;
+      const yes = !sim.truce && free.length >= Math.max(HELP.least, Math.ceil(this.waveSize(this.wave) * 0.25));
+      this.issue(sim, { c: 'answer', player: this.me, yes });
+      if (!yes) continue;
+      this.launch(sim, free, { x: call.x, y: call.y });
+      return true;
+    }
+    return false;
+  }
+
+  /** What the allies have built. */
   private allied(sim: Sim): Building[] {
-    return [...sim.buildings.values()].filter((b) => b.owner !== this.me && !sim.foes(b.owner, this.me) && BUILDINGS[b.type].role === 'hall');
+    return [...sim.buildings.values()].filter((b) => b.owner !== this.me && !sim.foes(b.owner, this.me));
   }
 
   /**
@@ -804,11 +866,11 @@ export abstract class AiPlayer {
   }
 
   private regroup(sim: Sim, units: Unit[], home: Building, fallBack = false): void { this.gather(sim, units, fallBack ? home : this.rallyPoint(sim, home), fallBack); }
-  private gather(sim: Sim, units: Unit[], at: { x: number; y: number }, fallBack = false): void {
+  private gather(sim: Sim, units: Unit[], at: { x: number; y: number }, fallBack = false, loose = 6): void {
     const free = sim.nav.nearestFree(Math.floor(at.x / TILE), Math.floor(at.y / TILE));
     if (!free) return;
     const rally = { x: (free.tx + 0.5) * TILE, y: (free.ty + 0.5) * TILE };
-    const away = units.filter((u) => (fallBack ? u.orders[0]?.t !== 'move' : u.orders.length === 0 && !u.target) && u.modeTimer === 0 && dist(u, rally) > 6 * TILE);
+    const away = units.filter((u) => (fallBack ? u.orders[0]?.t !== 'move' : u.orders.length === 0 && !u.target) && u.modeTimer === 0 && dist(u, rally) > loose * TILE);
     for (const u of away) if (rooted(u)) this.issue(sim, { c: 'toggleMode', player: this.me, units: [u.id] });
     const go = away.filter((u) => !rooted(u));
     if (go.length > 0) this.issue(sim, { c: fallBack ? 'move' : 'amove', player: this.me, units: go.map((u) => u.id), ...rally });

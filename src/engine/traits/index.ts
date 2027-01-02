@@ -4,6 +4,7 @@ import { TILE, secs } from '../constants';
 import { drain } from '../combat';
 import { cos, sin } from '../exact';
 import { Prng } from '../prng';
+import { beyond } from '../ruleset';
 import type { Sim } from '../sim';
 import type { Building, Entity, Notice, PlayerId, Resource, Unit } from '../types';
 import { MEMORY, REFRESH, Trails, freshExtra, wipe, type Active, type Extra, type Point, type Trait } from './hooks';
@@ -227,7 +228,8 @@ export class Traits {
     sim.events.push({ e: 'power', owner: p, branch: this.stages[p].branch!, x: at.x, y: at.y });
   }
   spec(a: Active): PowerSpec { return BRANCHES[this.stages[a.owner].branch!].power; }
-  inside(a: Active, x: number, y: number): boolean { return (a.x - x) ** 2 + (a.y - y) ** 2 <= (this.spec(a).radius * TILE) ** 2; }
+  /** Within its reach, and not behind the barrier of a ceasefire. */
+  inside(a: Active, x: number, y: number): boolean { return !(this.sim.truce && beyond(this.sim, a.owner, x, y)) && (a.x - x) ** 2 + (a.y - y) ** 2 <= (this.spec(a).radius * TILE) ** 2; }
   private works(a: Active): boolean { return this.sim.tick >= a.from && this.sim.tick < a.until; }
 
   // ---- what the engine asks -----------------------------------------------------------------

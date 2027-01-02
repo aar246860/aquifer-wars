@@ -1,10 +1,11 @@
-import type { Difficulty } from '../ai';
+import { STYLES, type Difficulty } from '../ai';
+import { scheduleOf } from '../ai/schedule';
 import type { FactionId } from '../data';
-import { CROWD_BANDWIDTH, type MatchRuleset } from '../data/ruleset';
+import { REBUILD, TURBO, bandwidthFor, type MatchRuleset } from '../data/ruleset';
 import type { PhysicsMode } from '../engine/physics';
 import { FACTION_NAME } from '../i18n/names';
 import type { MapId } from '../map/mapData';
-import { t } from '../i18n';
+import { english, t } from '../i18n';
 
 export type { Difficulty, MapId };
 export interface MatchSetup { /** Every hall may take one branch out of two. Left out: the classic match. */ branches?: true; faction: FactionId; opponent: FactionId; map: MapId; difficulty: Difficulty; /** The computer plays both sides, and the user watches. */ spectate?: boolean; /** Four players on the basin: two sides of two, or everybody alone. Left out: a duel. */ format?: 'teams' | 'ffa'; /** Who plays at the side of the user; only with `teams`. */ ally?: FactionId; /** Seconds in which nobody can cross the middle. */ ceasefire?: 300 | 480; /** Everything unlocked from the start, and everything faster. */ turbo?: true; /** Left out: the rules the game was balanced with. */ physics?: 'pde2d'; /** Relaxation time of the ground-water flux, h; only with `pde2d`. */ lag?: number }
@@ -73,7 +74,8 @@ export function lineup({ faction, opponent, format, ally }: MatchSetup): Faction
 /** What the simulation is told about it; nothing at all for a standard match. */
 export function rulesOf({ format, ceasefire, turbo }: MatchSetup): MatchRuleset | undefined {
   if (!format && !ceasefire && !turbo) return undefined;
-  return { ...(ceasefire && { ceasefire }), ...(turbo && { turbo }), ...(format && { bandwidth: CROWD_BANDWIDTH }), ...(format === 'teams' && { teams: [0, 1, 1, 0] }) };
+  const bandwidth = bandwidthFor(format ? 4 : 2, ceasefire);
+  return { ...(ceasefire && { ceasefire }), ...(turbo && { turbo }), ...(bandwidth && { bandwidth }), ...(format === 'teams' && { teams: [0, 1, 1, 0] }) };
 }
 
 /** Hours: beyond this the flux would lag for half a match. */
@@ -83,6 +85,31 @@ export const DIFFICULTIES: Record<Difficulty, { name: string; text: string }> = 
   easy: { name: t('簡單'), text: t('進攻晚、兵力少') },
   standard: { name: t('標準'), text: t('約四分鐘後進攻') },
 };
+
+/** What a difficulty means under the rules that are chosen: when the first attack comes is worked out, not written down. */
+export function difficultyText(s: MatchSetup, d: Difficulty): string {
+  const rules = rulesOf(s);
+  if (!rules) return DIFFICULTIES[d].text;
+  if (rules.ceasefire) return d === 'easy' ? t('停火結束後進攻，兵力少') : t('停火結束後立即進攻');
+  const minutes = Math.round(scheduleOf(rules, STYLES[d]).firstWave / 30) / 2;
+  return d === 'easy' ? t('約 {0} 分鐘後進攻，兵力少', minutes) : t('約 {0} 分鐘後進攻', minutes);
+}
+/** When somebody among four is out. */
+export const eliminationRule = (s: MatchSetup): string => t('主堡全失後，{0} 秒內未完成新主堡即遭淘汰', REBUILD / (s.turbo ? TURBO.build : 1));
+
+/** The whole choice in a few words, for the place where the match is started; and what is different from a usual one. */
+export function digest(s: MatchSetup): { says: string; rules: string[] } {
+  const { format, ceasefire, turbo, spectate } = s, names = lineup(s).map((f) => FACTION_SHORT[f]), bandwidth = rulesOf(s)?.bandwidth;
+  const says = [
+    format ? FORMATS[format].name : spectate ? t('{0}對{1}', names[0], names[1]) : t('對手：{0}', names[1]),
+    format === 'teams' && t('對手：{0}', names.slice(1, 3).join(english ? ', ' : '、')),
+    ceasefire && t('停火 {0} 分鐘', ceasefire / 60), turbo && t('超頻'),
+  ].filter(Boolean).join('・');
+  const rules = [difficultyText(s, s.difficulty)];
+  if (format) rules.push(eliminationRule(s));
+  if (bandwidth) rules.push(t('每方研究頻寬上限 {0}', bandwidth));
+  return { says, rules };
+}
 
 const RIVAL: Record<FactionId, FactionId> = { analyticals: 'numerics', numerics: 'analyticals', agents: 'numerics', stochastics: 'numerics' };
 export const DEFAULT_SETUP: MatchSetup = { faction: 'analyticals', opponent: RIVAL.analyticals, map: 'standard', difficulty: 'standard' };

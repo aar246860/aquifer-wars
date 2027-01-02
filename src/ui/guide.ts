@@ -119,12 +119,13 @@ export class Guide {
     const n = this.trained.size + camp.queue.length;
     if (n < SQUAD_SIZE && sim.bandwidthUsed(me) + orderBandwidth(line) > sim.bandwidthCap(me)) return raise(sim, me, supply, said(t('頻寬不足：選工兵，按 B、{0}，再蓋一座{1}', supply.hotkey, supply.name), t('頻寬不足：選工兵，再蓋一座{0}', supply.name)), null);
     if (this.trained.size < SQUAD_SIZE) return { text: n < SQUAD_SIZE ? said(t('點選{0}，按 {1} 生產{2}（{3}/{4}）', barracks.name, line.hotkey, after(line.name), this.trained.size, SQUAD_SIZE), t('點選{0}，再點圖示生產{1}（{2}/{3}）', barracks.name, line.name, this.trained.size, SQUAD_SIZE)) : t('{0}生產中（{1}/{2}）', line.name, this.trained.size, SQUAD_SIZE), mark: spot(camp, 58), glow: n < SQUAD_SIZE ? [`train-${line.id}`] : [], go: n < SQUAD_SIZE ? { building: camp.id } : null };
+    if (sim.truce) return { text: t('繼續採集與升階，部隊先在屏障前集結'), mark: null, glow: [], go: null };
     return { text: said(t('框選部隊，按 {0}，再左鍵點敵方方向推進', attack), t('按「全軍」，再按「攻擊移動」，點敵方方向推進')), mark: null, glow: ['attack'], go: null };
   }
 
   view(sim: Sim, attack: string): GuideView {
     const { faction } = sim.players[this.me], now = this.passed.indexOf(false), advice = this.advice(sim, attack);
-    const text = [t('建造{0}，取得算力', buildingFor(faction, 'extractor').name), t('建造{0}', buildingFor(faction, 'barracks').name), t('生產 {0} 個單位並推進', SQUAD_SIZE)];
+    const text = [t('建造{0}，取得算力', buildingFor(faction, 'extractor').name), t('建造{0}', buildingFor(faction, 'barracks').name), sim.truce ? t('生產 {0} 個單位，在屏障前集結', SQUAD_SIZE) : t('生產 {0} 個單位並推進', SQUAD_SIZE)];
     return { steps: text.map((t, i) => ({ text: t, state: this.passed[i] ? 'done' : i === now ? 'now' : 'next' })), hint: advice?.text ?? '', go: !!advice?.go, finished: this.finished };
   }
 }
