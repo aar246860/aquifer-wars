@@ -1,6 +1,7 @@
 // Bakes the sprites of stage 2 with three.js in headless Chromium: node scripts/stage2/bake.mjs [set,set] [name] [folder] [px per px of the world, 2]
-// One atlas for what every match needs, one for each faction, and one for what its second stages add (kit-). Each has four pictures with the same places:
-// _diffuse (alpha: cover), _normal (red and green: direction, blue: metal), _emissive, _shadow (half the size; red: shadow on the ground, green: height * 2, blue: sun).
+// One atlas for what every match needs, one for each faction, and one for what its second stages add (kit-). Each has five pictures with the same places:
+// _diffuse (alpha: cover), _normal (red and green: direction, blue: metal), _emissive, _shadow (half the size; red: shadow on the ground, green: height * 2, blue: sun),
+// _mask (half the size; red: roughness, green: open to the sky, blue: edges rubbed bright). The mask was added later: the other four come out byte for byte as before.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -24,7 +25,7 @@ const browser = await chromium.launch({ args: ['--enable-gpu', '--ignore-gpu-blo
 /** What each picture may lose: colour a little, directions and shadows less, so those keep their channels apart (no chroma). */
 const webp = (q, pix) => ['webp', ['-c:v', 'libwebp', '-lossless', '0', '-quality', String(q), '-pix_fmt', pix, '-compression_level', '6']];
 const avif = (crf, more = []) => ['avif', [...more, '-c:v', 'libaom-av1', '-still-picture', '1', '-cpu-used', '4', '-crf', String(crf), '-pix_fmt', 'gbrp']];
-const HOW = { diffuse: webp(88, 'yuva420p'), normal: avif(26), emissive: webp(84, 'yuv420p'), shadow: avif(26, ['-vf', 'scale=iw/2:ih/2:flags=area']) };
+const HOW = { diffuse: webp(88, 'yuva420p'), normal: avif(26), emissive: webp(84, 'yuv420p'), shadow: avif(26, ['-vf', 'scale=iw/2:ih/2:flags=area']), mask: avif(30, ['-vf', 'scale=iw/2:ih/2:flags=area']) };
 try {
   for (const set of sets ? sets.split(',') : ALL) {
     const page = await browser.newPage();

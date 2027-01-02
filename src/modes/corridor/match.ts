@@ -17,6 +17,8 @@ export interface Setup { picks: readonly number[]; me: number; seed: number; /**
 /** How fine the pictures are: as the machine can bear it, or as the player says. */
 export type Look = 'auto' | 'high' | 'mid' | 'low';
 const coarse = (): boolean => matchMedia('(pointer: coarse)').matches;
+/** Finish of metal and stone: with its own picture, worked out from what is there, or as it was. */
+const FINISH = { high: 2, mid: 1, low: 0 } as const;
 const tierOf = (look: Look): keyof typeof TIERS => (look === 'auto' ? (coarse() ? 'mid' : 'high') : look);
 
 /** Frames of the last pictures, ms, for the governor and for whoever measures. */
@@ -62,7 +64,7 @@ export class Match {
 
   /** Everything that costs time happens here, and none of it later. */
   static async open(field: HTMLElement, setup: Setup, sound: Sound, tell: (share: number) => void): Promise<Match> {
-    const { ids, who } = cast(setup), [pack, stage] = await Promise.all([loadPack(['field'], ids, TIERS[tierOf(setup.look ?? 'auto')].skin, (s) => tell(s * 0.6)), stageOf(), sound.ready()]);
+    const { ids, who } = cast(setup), [pack, stage] = await Promise.all([loadPack(['field'], ids, TIERS[tierOf(setup.look ?? 'auto')].skin, FINISH[tierOf(setup.look ?? 'auto')] === 2, (s) => tell(s * 0.6)), stageOf(), sound.ready()]);
     await stage.cast(pack, who, (s) => tell(0.6 + s * 0.35)); field.prepend(stage.canvas);
     const m = new Match(setup, stage, pack, sound, field); m.watch(); m.fit(); m.rehearse(); void sound.playTune(ROSTER[setup.picks[setup.me]].faction); tell(1);
     return m;
@@ -73,7 +75,7 @@ export class Match {
   async revive(field: HTMLElement): Promise<void> {
     const { ids, who } = cast(this.setup);
     for (let again = 0; ; again++) {
-      try { const [pack, stage] = await Promise.all([loadPack(['field'], ids, TIERS[this.tier].skin, () => undefined), stageOf()]); await stage.cast(pack, who, () => undefined); this.stage.canvas.remove(); this.stage = stage; break; } catch (e) { if (again > 3) throw e; await new Promise((r) => { setTimeout(r, 700 * (again + 1)); }); }
+      try { const [pack, stage] = await Promise.all([loadPack(['field'], ids, TIERS[this.tier].skin, FINISH[this.tier] === 2, () => undefined), stageOf()]); await stage.cast(pack, who, () => undefined); this.stage.canvas.remove(); this.stage = stage; break; } catch (e) { if (again > 3) throw e; await new Promise((r) => { setTimeout(r, 700 * (again + 1)); }); }
     }
     field.prepend(this.stage.canvas); this.view.move(this.stage); this.watch(); this.fit();
   }
@@ -89,7 +91,7 @@ export class Match {
   private measure(): boolean {
     this.ratio = devicePixelRatio;
     const { canvas } = this.stage, r = canvas.parentElement!.getBoundingClientRect(), css = Math.max(1, r.width), sharp = Math.min(devicePixelRatio || 1, TIERS[this.tier].sharp), wide = Math.min(this.asked === 'auto' ? 2080 : 2560, css * sharp) * this.quality, k = wide / css;
-    const other = this.stage.resize(Math.round(css * k), Math.round(Math.max(1, r.height) * k)); this.view.fit(css, Math.max(1, r.height), k); this.stage.figures.tier = TIERS[this.tier]; this.stage.figures.fit(this.stage.canvas.width / this.view.w);
+    const other = this.stage.resize(Math.round(css * k), Math.round(Math.max(1, r.height) * k)); this.view.fit(css, Math.max(1, r.height), k); this.stage.figures.tier = TIERS[this.tier]; this.stage.finest = FINISH[this.tier]; this.stage.figures.fit(this.stage.canvas.width / this.view.w);
     return other;
   }
   /** Pixels of the display for each px of the page, as last measured. */

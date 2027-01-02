@@ -1,6 +1,7 @@
 import { FLOOD } from '../../data';
 import { MAP_H, MAP_W, TILE } from '../../engine/constants';
 import { BENDS, HALF_WIDTH } from '../../map/layouts/river';
+import { BANK, DRESS, SHEEN } from './metal';
 
 /** Everything that runs on the graphics card. Lengths are px of the world, colours are linear light. */
 export const HEAD = `#version 300 es
@@ -180,7 +181,7 @@ vec4 smoothly(sampler2D m, vec2 u, vec2 size) { vec2 p = u * size - .5, i = floo
 `;
 /** The alpha of the colour tells the ground (0) from what stands on it, the alpha of the glow tells water (1) from land. */
 export const GROUND_FS = `${HEAD}in vec2 t; uniform sampler2D A, B, S, D, F, G; uniform vec4 view; uniform vec2 world; uniform float time;
-layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM; ${NOISE}${SMOOTH}${WAVE}${WATER}${PITS}
+layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM; ${NOISE}${SMOOTH}${WAVE}${WATER}${PITS}${BANK}
 void main() {
   vec2 s = vec2(t.x, 1. - t.y), p = view.xy + s * view.zw, u = p / world;
   if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) { oA = vec4(0.); oN = vec4(.5, .5, 1., 1.); oE = vec4(0.); oM = vec4(0., 0., 0., 1.); return; }
@@ -202,6 +203,8 @@ void main() {
   }
   // Ground that has given way for good: broken small, and lower.
   if (low.g > .02) { vec2 id; float edge = plates(p / 15. + (g2.rg - .5) * .8, id), k = smoothstep(.12, .7, low.g + (g2.b - .5) * .35), wide = .11 * k, gap = smoothstep(wide, wide * .3, edge); c *= 1. - (.30 + .22 * hash(id)) * k; n.xy += (vec2(hash(id), hash(id + 9.)) - .5) * .5 * k; c = mix(c, c * 1.8, smoothstep(wide + .13, wide, edge) * (1. - gap) * .5 * k); c = mix(c, vec3(.004, .004, .005), gap * k * .9); }
+  // The bank drinks: dark, and smooth enough to hold a little of the sky.
+  if (metalOn > 1.5) { float damp = soakedBank((b.b * 255. - 128.) * .5, g, z); c *= 1. - .40 * damp; metal = .5 * damp; n.xy *= 1. - .45 * damp; }
   water(p, (b.b * 255. - 128.) * .5, z, c, n, glow, metal, sun, wet);
   if (busy > .5) land(p, z, c, n, metal, sun, lamps);
   // Light colours of the sheet shine, dark ones cover: a split in the ground has to be black.
@@ -232,7 +235,7 @@ void main() {
   if (a < .02) discard; oA = vec4(c, a); oN = vec4(normalize(vec3(t.x * .4 - .2, -.1, 1.)) * .5 + .5, a); oE = vec4(0., 0., 0., a); oM = vec4(0., f.z, mix(.45, .02, f.y), a); }`;
 
 export const SPRITE_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E, S; uniform float time;
-layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM; ${NOISE}
+layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM; ${NOISE}${DRESS}
 float cover(vec3 p) { return any(lessThan(p.xy, r.xy)) || any(greaterThan(p.xy, r.zw)) ? 0. : texture(A, p).a; }
 void main() {
   vec3 u = t, ghost = vec3(0.); vec2 px = 1.25 / vec2(textureSize(A, 0).xy); float haze = 0.;
@@ -254,10 +257,11 @@ void main() {
   float body = c / max(max(c, edge), .001); vec4 b = texture(B, u), s = texture(S, u); vec3 e = texture(E, u).rgb; e *= e * (e * .305 + .682) + .0125;
   vec2 n = (b.xy * 255. - 128.) / 127.; vec3 side = ghost * vec3(.9, .5, 1.) * haze + (k.y < 0. ? line * rim : k.y > 1.5 ? vec3(.95, .075, .045) * rim * (k.y - 1.2) : vec3(0.));
   oA = vec4(mix(vec3(.006, .008, .01), min(a.rgb * 1.06, 1.), body), all); oN = vec4(vec3(n, sqrt(max(0., 1. - dot(n, n)))) * .5 + .5, all); oE = vec4((e * f.y + vec3(1., .97, .9) * f.x * .9) * body + side * (1. - body), all); oM = vec4(b.b * body, s.b, (s.g * 127.5 + f.z) / 85., all);
+  if (metalOn > .5 && all > .995 && body > .9) dress(metalOn > 1.5 ? texture(R, u).rgb : guessed(b.b, oA.rgb), oA.rgb, oM.r, oN.b);
 }`;
 
 /** Whoever is in the air, once more above water and smoke: the sun, the sky, their own lamps and a bright line around them. */
-export const FLY_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E; layout(location=0) out vec4 o; layout(location=1) out vec4 glow;
+export const FLY_FS = `${HEAD}precision highp sampler2DArray; in vec3 t; in vec2 w; flat in vec4 f, k, r; uniform sampler2DArray A, B, E; layout(location=0) out vec4 o; layout(location=1) out vec4 glow; ${DRESS}${SHEEN.replace('uniform float metalOn;', '')}
 float cover(vec3 p) { return any(lessThan(p.xy, r.xy)) || any(greaterThan(p.xy, r.zw)) ? 0. : texture(A, p).a; }
 void main() {
   vec4 a = texture(A, t); float c = cover(t), rim = 0.; vec2 d = 3.6 / vec2(textureSize(A, 0).xy);
@@ -265,16 +269,22 @@ void main() {
   float all = max(c, rim); if (all < .05) discard;
   vec4 b = texture(B, t); vec2 n = (b.xy * 255. - 128.) / 127.; vec3 m = vec3(n, sqrt(max(0., 1. - dot(n, n)))), e = texture(E, t).rgb; e *= e * (e * .305 + .682) + .0125;
   vec3 s = a.rgb * (vec3(.42, .48, .6) + vec3(1.9, 1.62, 1.26) * max(dot(m, vec3(${SUN.join(',')})), 0.) + vec3(.1, .5, .95) * max(-m.y * -1., 0.) * .6) + e * f.y * 1.2 + vec3(1., .97, .9) * f.x * .5, line = k.y > 1.5 ? vec3(1.9, .16, .09) : vec3(.5, 1.6, 1.15);
+  if (metalOn > .5) { vec3 c2 = a.rgb; float metal = b.b, third; dress(metalOn > 1.5 ? texture(R, t).rgb : guessed(b.b, c2), c2, metal, third); Finish q = finishOf(c2, metal, third); vec3 eye = vec3(0., .5736, .8192); s += sunlit(q, m, vec3(${SUN.join(',')}), vec3(1.4, 1.2, .95), eye) * .55 * metal + mirrored(q, m, eye, vec3(.3, .4, .55), .5) * .6 * metal; }
   o = vec4(mix(line, s, c), 1.) * all; glow = vec4(mix(line * .5, e, c), 1.) * all; }`;
 
-export const LIGHT_FS = `${HEAD}in vec2 t; uniform sampler2D A, N, E, M, Q; uniform vec4 view; uniform float lift, time; uniform int count; uniform vec4 P[${MAX_LIGHTS}]; uniform vec3 K[${MAX_LIGHTS}]; uniform vec4 wave, low, sunC, skyC, bounceC;
+export const LIGHT_FS = `${HEAD}in vec2 t; uniform sampler2D A, N, E, M, Q; uniform vec4 view; uniform float lift, time; uniform int count; uniform vec4 P[${MAX_LIGHTS}]; uniform vec3 K[${MAX_LIGHTS}]; uniform vec4 wave, low, sunC, skyC, bounceC; ${SHEEN}
 layout(location=0) out vec4 o; layout(location=1) out vec4 glow;
 const vec3 SUN = vec3(${SUN.join(',')}), EYE = vec3(0., .5736, .8192);
 vec3 shine(vec3 c, vec3 n, float m, vec3 l, vec3 k) { vec3 h = normalize(l + EYE); float d = max(dot(n, l), 0.), s = pow(max(dot(n, h), 0.), mix(14., 58., m)) * mix(.05, 1.25, m); return k * (c * d * mix(1., .62, m) + mix(vec3(.5), c * 2.3 + .015, m) * s * step(.001, d)); }
 void main() {
   vec4 a = texture(A, t), e4 = texture(E, t), q = texture(M, t); vec3 c = a.rgb, e = e4.rgb, n = normalize(texture(N, t).xyz * 2. - 1.); float solid = a.a, wet = e4.a * (1. - solid), m = q.r, z = q.b * 85.; vec3 p = vec3(view.xy + vec2(t.x, 1. - t.y) * view.zw, z); vec2 at = p.xy; p.y += z * lift;
-  vec3 s = vec3(0.);
-  if (solid > .004) {
+  vec3 s = vec3(0.); Finish f_ = Finish(vec3(0.), vec3(0.), 1., 3., 0., 0.); bool own = false;
+  if (metalOn > .5) { vec3 raw = texture(N, t).xyz; own = solid > .9 && raw.z < .497; if (own) { n.xy = raw.xy * 2. - 1.; n = normalize(vec3(n.xy, sqrt(max(.002, 1. - dot(n.xy, n.xy))))); f_ = finishOf(c, m, raw.z); } }
+  if (own) {
+    // Clouds go by in the metal, slowly, in broad slanting strokes; on smaller devices the sky is empty.
+    float cloud = metalOn > 1.5 ? smoothstep(.38, .62, texture(Q, vec2(dot(at, vec2(.0062, .0040)), dot(at, vec2(-.0009, .0014))) + n.xy * .21 + vec2(time * .0022, time * .0009)).r) : .5;
+    s = f_.body * mix(.58, 1.12, n.z) * mix(vec3(.13, .12, .13), mix(vec3(.25, .31, .41), skyC.rgb, .35), n.z * .5 + .5) + mirrored(f_, n, EYE, skyC.rgb, cloud) + sunlit(f_, n, SUN, mix(vec3(1.72, 1.46, 1.12), sunC.rgb * .74, .45), EYE) * q.g;
+  } else if (solid > .004) {
     vec3 r = reflect(-EYE, n), sky = mix(vec3(.10, .085, .07), vec3(.32, .42, .55), smoothstep(-.35, .85, r.z));
     s = c * mix(vec3(.13, .12, .13), mix(vec3(.25, .31, .41), skyC.rgb, .35), n.z * .5 + .5) * (1. - .5 * m) + (c * 1.5 + .008) * sky * m + shine(c, n, m, SUN, mix(vec3(1.72, 1.46, 1.12), sunC.rgb * .74, .45)) * q.g;
   }
@@ -282,10 +292,12 @@ void main() {
     // The ground: warm light only where something stands up into it, a calm one on the plain, and the colour of the sky in every shadow.
     float level = smoothstep(.93, .992, n.z) * mix(1., .55, smoothstep(9., 24., z)), direct = max(dot(n, low.xyz), 0.) * q.g;
     vec3 g = c * (skyC.rgb * (.62 + .42 * n.z) + bounceC.rgb * max(n.y, 0.) * smoothstep(44., 0., z)) + c * mix(sunC.rgb, mix(vec3(dot(sunC.rgb, vec3(.3, .59, .11))), sunC.rgb, .55) * .60, level) * direct;
+    // A soaked bank holds the sky in broken patches, never as one sheet.
+    if (metalOn > 1.5 && m > .02 && wave.w <= 0.) { float patch_ = smoothstep(.44, .62, texture(Q, at * vec2(.0062, .0130)).b); g += m * (1. - wet) * (.25 + .75 * patch_) * skyC.rgb * .17; }
     s = mix(mix(g, c * (.66 + .34 * q.g), wet), s, solid);
   }
   float bands = 0.; if (wet > .01) bands = smoothstep(.42, .66, texture(Q, (at - vec2(0., time * 9.)) * vec2(.0031, .0290) - vec2(time * .0038, .37)).g);
-  for (int i = 0; i < count; i++) { vec3 d = P[i].xyz - p; float l = length(d), f = max(0., 1. - l / P[i].w); if (f > 0.) { s += shine(c, n, m, d / l, K[i]) * f * f * q.a * (1. - .7 * wet); if (wet > .01) s += K[i] * wet * bands * f * exp(-d.x * d.x / (90. + 5. * max(0., -d.y))) * smoothstep(12., -10., d.y) * .16; } }
+  for (int i = 0; i < count; i++) { vec3 d = P[i].xyz - p; float l = length(d), f = max(0., 1. - l / P[i].w); if (f > 0.) { s += (own ? glint(f_, n, d / l, K[i], EYE) : shine(c, n, m, d / l, K[i])) * f * f * q.a * (1. - .7 * wet); if (wet > .01) s += K[i] * wet * bands * f * exp(-d.x * d.x / (90. + 5. * max(0., -d.y))) * smoothstep(12., -10., d.y) * .16; } }
   if (wave.w > 0.) { vec2 d = p.xy - wave.xy; float l0 = max(length(d), 1.); vec3 l = vec3(d / l0 * (wave.z - l0), 12. - z * .5); float l1 = length(l), f = max(0., 1. - l1 / 95.); s += shine(c, n, m, l / l1, vec3(.3, 3.6, 3.3)) * f * f * wave.w; }
   vec3 g = e * 1.25; o = vec4(s * (1. - .8 * min(1., max(e.r, max(e.g, e.b)))) + g, 1.); glow = vec4(g, 1.);
 }`;

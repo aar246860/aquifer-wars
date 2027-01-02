@@ -1,3 +1,4 @@
+import { DRESS } from '../stage2/metal';
 import { HEAD, NOISE, SUN } from '../stage2/shaders';
 
 /**
@@ -48,8 +49,12 @@ export const SITE_SHADE_FS = `${HEAD}${COMMON}out vec4 o;
 void main() { int k = int(how.x + .5); float a = 0.; vec3 at; if (k == 0) { a = how.w < 1. ? 0. : step(0., inside(t.zw)) * cover(t.zw) * smoothstep(52., 12., how.w); } else if (k == 2 || k == 3 || k == 5) a = form(at) * smoothstep(0., 3., w.z + 1.5) * (k == 2 ? .35 : .85); else if (k == 6) a = .55; else if (k == 4 && how.w > .5) a = 1.; o = vec4(a * how.y); }`;
 
 export const SITE_FS = `${HEAD}${COMMON}uniform sampler2DArray Bn, E, S; uniform sampler2D D; uniform float time;
-layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM; ${NOISE}
-void put(vec3 a, vec3 n, vec3 e, float metal, float sun, float z, float all) { if (all < .02) discard; oA = vec4(a, all); oN = vec4(normalize(n) * .5 + .5, all); oE = vec4(e, all); oM = vec4(metal, sun, z / 85., all); }
+layout(location=0) out vec4 oA; layout(location=1) out vec4 oN; layout(location=2) out vec4 oE; layout(location=3) out vec4 oM; ${NOISE}${DRESS}
+/** Finish of a piece of a picture, or below zero: then it is guessed. */
+vec3 finish = vec3(-1.);
+void put(vec3 a, vec3 n, vec3 e, float metal, float sun, float z, float all) { if (all < .02) discard; oA = vec4(a, all); oN = vec4(normalize(n) * .5 + .5, all); oE = vec4(e, all); oM = vec4(metal, sun, z / 85., all);
+  // Made things only: torn ground and rings of light keep the light of the ground.
+  if (metalOn > .5 && all > .995 && how.x < 6.5) dress(finish.x < 0. ? guessed(metal, a) : finish, oA.rgb, oM.r, oN.b); }
 /** Scratches, dirt and wear on metal. */
 float worn(vec2 p) { return .72 + .34 * noise(p * .33 + how.z) + .20 * (noise(p * vec2(1.7, .35)) - .5); }
 /** Broken ground: how far it is to the next split, and which plate this is. */
@@ -82,6 +87,7 @@ void picture() {
   float seam = smoothstep(1.7, .5, e) + .05 * smoothstep(4., .0, e); vec3 light = glow * g.w * (1. - raw) + g.rgb * seam + g.rgb * line * 2.4;
   if (x.w < 9e3) { float d = dot(h, vec2(.78, .62)) - x.w, band = smoothstep(9., 0., abs(d)); light += (col * 1.1 + .05) * band * band; }
   if (fly > .5) col *= 1. - .5 * smoothstep(1.6, .3, e);
+  if (metalOn > 1.5) finish = mix(texture(R, u).rgb, vec3(.46, 1., smoothstep(1.6, .4, e)), raw);
   put(mix(vec3(.006, .008, .01), col, k), n, light * k, metal * k, s.b, s.g * 127.5 + how.w, all);
 }
 void main() {

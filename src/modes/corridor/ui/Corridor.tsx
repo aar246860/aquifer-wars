@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { Scheme } from '../input';
 import type { Look, Match, Setup } from '../match';
+import { quality, toggleMetal } from '../../../render/quality';
 import { SIDE } from '../sim/field';
 import { HERO_IDS, ROSTER } from '../sim/roster';
 import { Sound } from '../sound';
@@ -52,6 +53,9 @@ const Looks = ({ kept, onKeep }: { kept: Kept; onKeep: (k: Partial<Kept>) => voi
   </fieldset>
 );
 
+/** The finish of towers, cores and small ones; the same choice as on the big maps. */
+const Finish = (): ReactElement => { const [on, setOn] = useState(quality.metal); return <button type="button" className="secondary" data-testid="metal" aria-pressed={on} onClick={() => { toggleMetal(); setOn(quality.metal); }}>{t('金屬材質：')}{on ? t('精細') : t('原版')}</button>; };
+
 /** The mode as a whole: choice, match, result. */
 export function Corridor({ straight }: { straight: Setup | null }): ReactElement {
   const [kept, setKept] = useState(recall), [setup, setSetup] = useState<Setup | null>(straight), [paused, setPaused] = useState(false), [end, setEnd] = useState<Tally | null>(null), help = useRef<HTMLDialogElement>(null), sound = useMemo(() => new Sound(), []);
@@ -75,6 +79,7 @@ export function Corridor({ straight }: { straight: Setup | null }): ReactElement
             <Looks kept={kept} onKeep={onKeep} />
             <label className="cw-volume"><span>{t('音量')}</span><input type="range" min="0" max="1" step="0.05" value={kept.volume} onChange={(e) => onKeep({ volume: Number(e.target.value) })} /></label>
             <div className="cw-two">
+              <Finish />
               <button type="button" className="secondary" aria-pressed={kept.music} onClick={() => onKeep({ music: !kept.music })}>{kept.music ? t('關閉音樂') : t('開啟音樂')}</button>
               <button type="button" className="secondary" onClick={help_}>{t('操作與規則')}</button>
               <button type="button" className="secondary" onClick={() => begin([...setup.picks])}>{t('重新開始')}</button>

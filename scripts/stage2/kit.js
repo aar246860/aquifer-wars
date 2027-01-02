@@ -26,6 +26,13 @@ export const M = {
   rock: { color: '#4A3560', metal: 0.12, wear: '#9A7DB8', pattern: 'rock' }, root: { color: '#6A3E9C', metal: 0.5, emit: '#7A35DC', pattern: 'crystal' }, shaft: { color: '#8653C0', metal: 0.5, emit: '#A45CFF', pattern: 'crystal' }, tip: { color: '#C3A4EC', metal: 0.55, emit: '#C9A2FF', pattern: 'crystal' }, bud: { color: '#4FD9A8', metal: 0.5, emit: '#35F0A8', pattern: 'crystal' },
   emerald: { color: '#06392A', emit: '#12DE9A' }, emeraldHi: { color: '#14503C', emit: '#7DFFCB' }, emeraldLow: { color: '#0A4A36', emit: '#0C6A4A' }, mist: { color: '#2C5244', emit: '#C2FFE2' }, earth: { color: '#4A3B40', metal: 0.03, pattern: 'rock' },
 };
+/** How dull each of them is, 0 a mirror and 1 chalk. Nothing here comes near a mirror: brass is old, armour is worn, stone is dry. */
+const DULL = {
+  brass: 0.46, bronze: 0.56, ivory: 0.54, stone: 0.86, slab: 0.82, lens: 0.2, pool: 0.24, cyan: 0.45, gold: 0.45,
+  gun: 0.5, dark: 0.58, chrome: 0.26, rubber: 0.84, orange: 0.56, hazard: 0.62, plate: 0.5, paint: 0.64, crate: 0.68, rack: 0.5, deck: 0.66, floor: 0.62, soot: 0.52, pitch: 0.62, blaze: 0.42, flare: 0.52, mesh: 0.5, steel: 0.4, main: 0.5, mud: 0.95, glassy: 0.16,
+  obsidian: 0.34, slate: 0.46, ash: 0.42, bone: 0.5, rock: 0.84, root: 0.38, shaft: 0.3, tip: 0.24, bud: 0.32, earth: 0.94,
+};
+for (const [name, rough] of Object.entries(DULL)) M[name].rough = rough;
 const materials = new Map();
 export const mat = (name, extra) => { const key = name + JSON.stringify(extra ?? {}); if (!materials.has(key)) materials.set(key, surface({ ...M[name], ...extra })); return materials.get(key); };
 export const add = (g, geometry, material, at = [0, 0, 0], turn) => { const m = new THREE.Mesh(geometry, typeof material === 'string' ? mat(material) : material); m.position.set(...at); if (turn) m.rotation.set(...turn); g.add(m); return m; };

@@ -16,7 +16,7 @@ import { skillReady } from '../engine/skills';
 import { ultimateProblem } from '../engine/ultimates';
 import type { AnyEntity, Building, Command, Notice, PlayerId, Resource, SimEvent, Stats, Unit } from '../engine/types';
 import { Fog } from '../map/fog';
-import { quality } from '../render/quality';
+import { metalLevel, quality, toggleMetal } from '../render/quality';
 import { cased } from '../render/groundFx';
 import { Effects } from '../render/effects';
 import { Feel, type PingKind } from '../render/feel';
@@ -110,6 +110,8 @@ export interface HudState {
   layout: Layout; tempo: Tempo; lasso: Lasso; site: SiteView | null;
   /** Orders that the tactical pause holds back; own soldiers; picture with fewer sparks and pixels. */
   waiting: number; army: number; light: boolean;
+  /** Finish of buildings and armor: worn metal, or as it was before. Null where the lit picture is not to be had. */
+  metal: boolean | null;
   revision: number;
 }
 
@@ -726,18 +728,27 @@ export class Game {
     this.audio.click();
     keepQuality(!this.light);
     this.strain = { n: 0, ms: 0, spared: 0 };
+    quality.tired = false;
     this.measure();
   }
+  /** Worn metal, or the finish from before; the choice is kept. */
+  toggleMetal(): void {
+    this.audio.click();
+    toggleMetal();
+    this.strain = { n: 0, ms: 0, spared: this.strain.spared };
+    this.publish();
+  }
 
-  /** A device that cannot keep up gets a coarser picture, step by step, instead of a slow match. */
+  /** A device that cannot keep up gets a coarser picture, step by step, instead of a slow match: fewer pixels first where it is held in the hands, then a simpler finish of the metal. */
   private spare(took: number): void {
     const s = this.strain;
-    if (!this.light || !this.byTouch || this.curtain || took > 250) return;
+    if (this.curtain || took > 250) return;
     s.ms += took;
     if (++s.n < STRAIN_OVER) return;
     const slow = s.ms / s.n > STRAIN;
     s.n = s.ms = 0;
-    if (slow && s.spared < 0.5) { s.spared += 0.25; this.sizeField(); }
+    if (!slow) return;
+    if (this.light && this.byTouch && s.spared < 0.5) { s.spared += 0.25; this.sizeField(); } else if (this.stage && metalLevel() > 0) quality.tired = true;
   }
 
   attach(canvas: HTMLCanvasElement): () => void {
@@ -1108,7 +1119,7 @@ export class Game {
       watch: this.sight && this.phase !== 'menu' ? { speed: this.speed, sides: [this.sideView(0), this.sideView(1)], scene: !!this.scene } : null,
       winner: sim.winner, gaveUp: this.gaveUp, stats: [{ ...sim.players[0].stats }, { ...sim.players[1].stats }], hydro: this.hydro.view,
       water: this.log?.view ?? null, headLines: this.headLines,
-      layout: this.layout, tempo: this.tempo, lasso: this.lasso, site: this.siteView(), waiting: this.waiting.length, army: this.army().length, light: this.light,
+      layout: this.layout, tempo: this.tempo, lasso: this.lasso, site: this.siteView(), waiting: this.waiting.length, army: this.army().length, light: this.light, metal: this.stage ? quality.metal : null,
       revision: ++this.revision,
     };
   }

@@ -23,8 +23,10 @@ import { t } from '../i18n';
 
 /** How much the device has to draw. Only where there is something to spare. */
 const Quality = ({ game, light }: { game: Game; light: boolean }): ReactElement => <button className="secondary" data-testid="quality" aria-pressed={!light} onClick={() => game.toggleQuality()}>{t('畫質：')}{light ? t('標準') : t('高')}</button>;
+/** The finish of buildings and armor. Only where the lit picture is. */
+const Metal = ({ game, metal }: { game: Game; metal: boolean | null }): ReactElement | null => metal === null ? null : <button className="secondary" data-testid="metal" aria-pressed={metal} onClick={() => game.toggleMetal()}>{t('金屬材質：')}{metal ? t('精細') : t('原版')}</button>;
 
-function Paused({ game, lesson, scrollKeys, guide, touch, light, sounds }: { game: Game; lesson: boolean; scrollKeys: boolean; guide: boolean; touch: boolean; light: boolean; sounds: ReactNode }): ReactElement {
+function Paused({ game, lesson, scrollKeys, guide, touch, light, metal, sounds }: { game: Game; lesson: boolean; scrollKeys: boolean; guide: boolean; touch: boolean; light: boolean; metal: boolean | null; sounds: ReactNode }): ReactElement {
   if (lesson) {
     return (
       <div className="overlay">
@@ -32,6 +34,7 @@ function Paused({ game, lesson, scrollKeys, guide, touch, light, sounds }: { gam
           <h2>{t('已暫停')}</h2>
           <button className="primary" autoFocus onClick={() => game.togglePause()}>{t('繼續教學')}</button>
           {touch ? <Quality game={game} light={light} /> : <button className="secondary" onClick={() => game.restart()}>{t('重來本章')}</button>}
+          <Metal game={game} metal={metal} />
           {sounds}
           {touch && <Sure touch onSure={() => game.restart()}>{t('重來本章')}</Sure>}
           <Sure touch={touch} id="leave-lesson" onSure={() => game.leaveLesson()}>{t('離開教學')}</Sure>
@@ -47,6 +50,7 @@ function Paused({ game, lesson, scrollKeys, guide, touch, light, sounds }: { gam
         {!touch && <button className="secondary" onClick={() => game.restart()}>{t('重新開始')}</button>}
         {touch ? <Quality game={game} light={light} /> : <><button className="secondary" data-testid="scroll-keys" aria-pressed={scrollKeys} onClick={() => game.toggleScrollKeys()}>{t('WASD 專用捲動：')}{scrollKeys ? t('開') : t('關')}</button>
         <p className="build">{scrollKeys ? t('攻擊移動改用 Q、停止 X、架設 Z') : t('開啟後，攻擊移動改用 Q、停止 X、架設 Z')}</p></>}
+        <Metal game={game} metal={metal} />
         <button className="secondary" data-testid="guide-toggle" aria-pressed={guide} onClick={() => game.setGuide(!guide)}>{t('開局指引：')}{guide ? t('開') : t('關')}</button>
         <ReportButton game={game} />
         {sounds}
@@ -115,7 +119,7 @@ export function App({ game, film: due }: { game: Game; film: boolean }): ReactEl
       {hud.phase === 'playing' && !hud.paused && !watch && (hud.picking || hud.loading) && hud.branch && <BranchPicker key={hud.loading ? 'unseen' : 'gate'} unseen={hud.loading} game={game} state={hud.branch} touch={touch} stock={phone ? { data: hud.data, compute: hud.compute, clock: clock(hud.seconds) } : undefined} />}
       {hud.campaign && hud.phase !== 'playing' && <Screens game={game} view={hud.campaign} />}
       {hud.phase === 'menu' && !hud.campaign && (hud.page === 'title' ? <TitleScreen game={game} hud={hud} onPainted={painted} onFilm={() => show('asked')} /> : <VersusScreen game={game} hud={hud} />)}
-      {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} touch={touch} extra={touch && <><Quality game={game} light={hud.light} />{sounds}</>} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} guide={hud.guideOn} touch={touch} light={hud.light} sounds={sounds} />)}
+      {hud.phase === 'playing' && hud.paused && !watch && (hud.campaign ? <CampaignPaused game={game} touch={touch} extra={<>{touch && <Quality game={game} light={hud.light} />}<Metal game={game} metal={hud.metal} />{touch && sounds}</>} /> : <Paused game={game} lesson={hud.lesson !== null} scrollKeys={hud.scrollKeys} guide={hud.guideOn} touch={touch} light={hud.light} metal={hud.metal} sounds={sounds} />)}
       {hud.phase === 'playing' && layout === 'upright' && !hud.loading && <TurnPlease game={game} />}
       {hud.phase === 'over' && !hud.campaign && <ResultScreen game={game} hud={hud} />}
       {hud.phase === 'playing' && <Curtain hud={hud} />}
