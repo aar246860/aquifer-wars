@@ -3,8 +3,9 @@ import { QUILT, quilt, type Land } from '../../../render/stage2/land';
 import { LOW, paint, type Painting } from '../../../render/stage2/painter';
 import { DECAL_FS, DECAL_VS, DOWN_FS, FULL_VS, LIGHT_FS, MAX_LIGHTS, MAX_PITS, PUFF_VS, SHADOW_FS, TUFT_FS, TUFT_VS, UP_FS } from '../../../render/stage2/shaders';
 import { MAP_H, MAP_W, WORLD_H, WORLD_W } from '../../../engine/constants';
+import { quality, type Metal } from '../../../render/quality';
 import { Figures } from './figures';
-import { CUT, type Pack } from './pack';
+import { CUT, picture, type Pack } from './pack';
 import { CORNER, KNOTS, RIBBONS } from './ribbons';
 import { BAND_FS, BAND_VS, DUSK_FS, LEANING_VS, MARK_FS, MARK_VS, STRUCK_FS, TAG_FS, TAG_VS, TINTED_FS, SPARED_FS } from './shaders';
 
@@ -38,6 +39,12 @@ export class Stage {
   readonly gl: GL;
   private readonly programs: Record<Pass, Program>;
   private readonly atlas: WebGLTexture[] = [];
+  /** Roughness and wear of the field, or null: then the finish is guessed. */
+  private mask: WebGLTexture | null = null;
+  private asked = false; private sets: { set: string; first: number; height: number }[] = []; private pages = 0;
+  /** Most that the sharpness of the match allows for metal and stone. */
+  finest: Metal = 2;
+  get level(): Metal { const want = quality.fixed ?? (quality.metal ? this.finest : 0); return want === 2 && !this.mask ? 1 : want; }
   private painting!: Painting;
   private readonly quilt: WebGLTexture; private readonly water: WebGLTexture; private readonly none: WebGLTexture; private readonly glyphs: WebGLTexture;
   private readonly marksOn: Target;
@@ -119,7 +126,7 @@ export class Stage {
   /** Brings the pictures onto the card, paints the ground, and has every program draw once, far outside: behind the curtain, so that the first great blow of a match costs nothing. */
   async cast(pack: Pack, who: readonly number[], tell: (share: number) => void): Promise<void> {
     const { gl } = this, step = (): Promise<void> => new Promise((done) => { setTimeout(done); });
-    this.wipe(); for (const t of this.atlas) gl.deleteTexture(t); this.atlas.length = 0;
+    this.wipe(); for (const t of this.atlas) gl.deleteTexture(t); this.atlas.length = 0; if (this.mask) { gl.deleteTexture(this.mask); this.mask = null; }
     for (let c = 0; c < CHANNELS.length; c++) {
       const name = CHANNELS[c], t = this.texture(true, gl.TEXTURE_2D_ARRAY), few = name === 'emissive', k = name === 'shadow' ? 2 : 1;
       gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 4 - (k - 1), few ? gl.RGB565 : name === 'diffuse' ? gl.SRGB8_ALPHA8 : gl.RGBA8, PAGE.w / k, PAGE.h / k, pack.pages);
@@ -134,13 +141,34 @@ export class Stage {
       gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
       this.atlas.push(t); tell((c + 1) / 4);
     }
+    this.sets = pack.parts.map(({ set, first, height }) => ({ set, first, height })); this.pages = pack.pages; this.asked = false;
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('atlas');
+    if (pack.parts.every((p) => p.mask)) { this.asked = true; this.wear(pack.parts.map((p) => p.mask!)); }
     this.cuts = new Float32Array(pack.cuts); await step(); this.figures.dress(pack.suits, who);
+  }
+
+  /** Brings the pictures of roughness and wear onto the card. Without room for them the finish is guessed. */
+  private wear(masks: readonly ImageBitmap[]): void {
+    const { gl } = this, kind = gl.TEXTURE_2D_ARRAY, t = this.texture(true, kind); gl.texStorage3D(kind, 3, gl.RGB565, PAGE.w / 2, PAGE.h / 2, this.pages);
+    for (const [i, { first, height }] of this.sets.entries()) {
+      for (let y = 0; y < height; y += PAGE.h) { gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y / 2); gl.texSubImage3D(kind, 0, 0, 0, first + y / PAGE.h, PAGE.w / 2, Math.floor(Math.min(PAGE.h, height - y) / 2), 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, masks[i]); }
+      masks[i].close();
+    }
+    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.generateMipmap(kind); if (gl.getError() !== gl.NO_ERROR) gl.deleteTexture(t); else this.mask = t;
+  }
+  /** They come when they are wanted for the first time, and go when the match gets less sharp. */
+  tend(): void {
+    const want = quality.fixed ?? (quality.metal ? this.finest : 0);
+    if (this.finest < 2 && quality.fixed === null && this.mask) { this.gl.deleteTexture(this.mask); this.mask = null; this.asked = false; }
+    if (want !== 2 || this.asked || this.sets.length === 0) return; // The rehearsal before the first match has nothing to dress.
+    this.asked = true;
+    void Promise.all(this.sets.map(({ set }) => picture(set, 'mask'))).then((masks) => { if ((quality.fixed ?? this.finest) === 2 && !this.mask) this.wear(masks); else for (const m of masks) m.close(); }).catch(() => undefined);
   }
 
   /** What never changes is told to the programs once. */
   private settle(): void {
     const { gl, land: { mood } } = this, long = Math.hypot(...LOW), four: Record<string, readonly number[]> = { deepC: mood.deep, shallowC: mood.shallow, mirrorC: mood.mirror, glintC: mood.glint, scrubC: mood.scrub, sunC: mood.sun, skyC: mood.sky, bounceC: mood.bounce, darkC: mood.dark, brightC: mood.bright };
-    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3, FA: 4, FN: 5, FE: 6, FM: 7 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, band: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5, B: 6 }, tag: { T: 0 } };
+    const units: Record<string, Record<string, number>> = { shadow: { S: 0 }, ground: { A: 0, B: 1, S: 2, D: 3, F: 4, G: 5, Q: 6 }, tuft: { A: 0, B: 1, Q: 2 }, sprite: { A: 0, B: 1, E: 2, S: 3, FA: 4, FN: 5, FE: 6, FM: 7, R: 8 }, light: { A: 0, N: 1, E: 2, M: 3, Q: 4 }, puff: { M: 0 }, band: { M: 0 }, down: { T: 0 }, up: { T: 0 }, final: { T: 0, G: 1, A: 2, E: 3, V: 4, Q: 5, B: 6 }, tag: { T: 0 } };
     for (const [name, { p, at }] of Object.entries(this.programs)) {
       gl.useProgram(p);
       for (const [n, v] of Object.entries(four)) if (at[n]) gl.uniform4f(at[n], v[0], v[1], v[2], 1);
@@ -240,7 +268,7 @@ export class Stage {
 
   render(time: number): void {
     const { gl, view, wave, width: w, height: h, shadow, g, lit, bloom } = this; let at: Program['at'];
-    this.draws = 0;
+    this.tend(); this.draws = 0; const metal = this.level;
     if (this.decals.n > 0) { this.load(this.decals); this.on('decal', this.marksOn.fb, WORLD_W, WORLD_H); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); this.many(this.decals); gl.disable(gl.BLEND); this.decals.n = 0; }
     this.sort(); this.load(this.sprites, this.sorted); this.load(this.marks); this.load(this.puffs); this.load(this.tags);
 
@@ -250,7 +278,7 @@ export class Stage {
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); this.many(this.sprites); if (drawn > 0) { this.figures.shadows(view, this.plain); this.draws++; } gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND);
 
     if (this.tableNew) { this.tableNew = false; this.bind(5, this.water); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAP_W, MAP_H, gl.RGBA, gl.FLOAT, this.table); }
-    at = this.on('ground', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, this.clearWave ? this.noWave : wave); gl.uniform3fv(at.tint, this.tint); gl.uniform1f(at.time, time);
+    at = this.on('ground', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, this.clearWave ? this.noWave : wave); gl.uniform3fv(at.tint, this.tint); gl.uniform1f(at.time, time); gl.uniform1f(at.metalOn, metal);
     let busy = 0; for (let i = 2; i < MAX_PITS * 4; i += 4) if (this.pits[i] !== 0 || this.cracks[i] !== 0) busy = 1;
     gl.uniform1f(at.busy, busy); if (busy) { gl.uniform4fv(at.pits, this.pits); gl.uniform4fv(at.cracks, this.cracks); gl.uniform4fv(at.lens, this.lens); gl.uniform4fv(at.dry, this.dry); }
     this.bind(0, this.painting.color); this.bind(1, this.painting.form); this.bind(2, shadow.tex[0]); this.bind(3, this.marksOn.tex[0]); this.bind(4, this.none); this.bind(5, this.water); this.bind(6, this.quilt);
@@ -259,10 +287,10 @@ export class Stage {
     if (this.tufts > 0) { at = this.on('tuft', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); this.bind(2, this.quilt); gl.bindVertexArray(this.scrub); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.tufts); this.draws++; }
     if (this.marks.n > 0) { at = this.on('mark', this.gMark, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); this.many(this.marks); }
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    at = this.on('sprite', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); for (let i = 0; i < 4; i++) this.bind(i, this.atlas[i], true); this.figures.bind(4); gl.uniform2f(at.cell, this.figures.cw, this.figures.ch); this.many(this.sprites);
+    at = this.on('sprite', g.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform1f(at.time, time); for (let i = 0; i < 4; i++) this.bind(i, this.atlas[i], true); this.figures.bind(4); this.bind(8, this.mask ?? this.atlas[0], true); gl.uniform1f(at.metalOn, metal); gl.uniform2f(at.cell, this.figures.cw, this.figures.ch); this.many(this.sprites);
     gl.disable(gl.BLEND);
 
-    at = this.on('light', lit.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, this.clearWave ? this.noWave : wave); gl.uniform1f(at.time, time); gl.uniform1i(at.count, this.lights);
+    at = this.on('light', lit.fb, w, h); gl.uniform4fv(at.view, view); gl.uniform4fv(at.wave, this.clearWave ? this.noWave : wave); gl.uniform1f(at.time, time); gl.uniform1i(at.count, this.lights); gl.uniform1f(at.metalOn, metal);
     if (this.lights > 0) { gl.uniform4fv(at.P, this.lightP); gl.uniform3fv(at.K, this.lightK); }
     for (let i = 0; i < 4; i++) this.bind(i, g.tex[i]); this.bind(4, this.quilt); this.full();
     if (this.puffs.n > 0) { at = this.on('puff', lit.fb, w, h); gl.uniform4fv(at.view, view); this.bind(0, g.tex[3]); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.many(this.puffs); gl.disable(gl.BLEND); }

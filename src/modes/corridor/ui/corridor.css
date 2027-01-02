@@ -259,6 +259,8 @@ html[lang=en] .cw-choose[data-way=lot] .cw-slot { flex-basis: auto; flex-shrink:
 .cw .picks .pick { min-height: 48px; }
 .cw-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-8); }
 .cw-two .secondary { align-self: stretch; }
+/* On a phone lying on its side all five stand in two rows, so that leaving needs no scrolling. */
+@media (max-height: 480px) { .cw-two { grid-template-columns: repeat(6, 1fr); } .cw-two > * { grid-column: span 2; } .cw-two > :nth-child(-n + 2) { grid-column: span 3; } }
 .cw-volume { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-16); }
 .cw-volume input { width: 100%; height: 32px; accent-color: #C99A45; }
 .cw-result header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8) var(--sp-24); }

@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { shelf } from '../comms/bust/shelf';
+import { fixMetal } from '../render/quality';
 import { Game } from './game';
 import { SCENARIOS, type ScenarioId } from './scenarios';
 import { parseSetup } from './setup';
@@ -14,6 +15,7 @@ import './cursors.css';
 const params = new URLSearchParams(location.search);
 const { setup, seed, direct, notes } = parseSetup(location.search);
 const root = document.getElementById('root')!;
+fixMetal(params.get('metal'));
 /** Preview of the sculpted portraits; with `battle=<scenario>` they stand on top of that battle. Not in the beta. */
 const preview = import.meta.env.MODE !== 'beta' && params.has('debug') && params.get('scenario') === 'portraits-preview', battle = params.get('battle');
 if (preview) void import('./PortraitPreview').then((m) => m.showPreview(battle ? document.body.appendChild(document.createElement('div')) : root, !!battle));

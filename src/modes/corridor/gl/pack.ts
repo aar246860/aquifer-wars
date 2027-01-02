@@ -1,5 +1,5 @@
 /**
- * Pictures of the corridor: sprites for what stands on the lane (towers, cores, small ones), with the same four pictures as those of the
+ * Pictures of the corridor: sprites for what stands on the lane (towers, cores, small ones), with the same pictures as those of the
  * big maps, and a mesh with four maps for each hero. A match loads the field and its six heroes. Only this file names them.
  */
 import { CHANNELS, PAGE, type Channel, type Table } from '../../../render/stage2/atlas';
@@ -32,34 +32,34 @@ export interface Pack {
   /** Number of a sprite by its name, as `field/tower/0`, and its place in `cuts`. */
   names: Map<string, number>;
   cuts: Float32Array;
-  parts: { first: number; height: number; images: Record<Channel, ImageBitmap> }[];
+  parts: { set: string; first: number; height: number; images: Record<Channel, ImageBitmap>; mask: ImageBitmap | null }[];
   /** The figures, in the order they were asked for. */
   suits: Suit[];
 }
 
-async function picture(set: string, channel: Channel): Promise<ImageBitmap> {
+export async function picture(set: string, channel: Channel | 'mask'): Promise<ImageBitmap> {
   const from = Object.entries(FOUND).find(([path]) => path.includes(`/${set}_${channel}.`))?.[1], answer = from ? await fetch(from) : null;
   if (!answer?.ok) throw new Error(`${set}_${channel}`);
   return createImageBitmap(await answer.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
 
-/** Pictures of the field, and the figures of these heroes with maps of `size` texels. */
-export async function loadPack(sets: readonly string[], heroes: readonly string[], size: number, tell: (share: number) => void): Promise<Pack> {
+/** Pictures of the field, and the figures of these heroes with maps of `size` texels. `worn`: with the picture for the full finish of metal and stone, if it can be had. */
+export async function loadPack(sets: readonly string[], heroes: readonly string[], size: number, worn: boolean, tell: (share: number) => void): Promise<Pack> {
   let done = 0; const all = sets.length * 5 + heroes.length, one = <T>(v: T): T => { tell(++done / all); return v; };
   const suits = Promise.all(heroes.map((id) => loadSuit(id, size).then(one))), loaded = await Promise.all(sets.map(async (set) => {
     const table = Object.entries(TABLES).find(([path]) => path.endsWith(`/${set}.json`))?.[1];
     if (!table) throw new Error(set);
-    const [t, ...images] = await Promise.all([table().then(one), ...CHANNELS.map((c) => picture(set, c).then(one))]);
-    return { set, t, images: Object.fromEntries(CHANNELS.map((c, i) => [c, images[i]])) as Record<Channel, ImageBitmap> };
+    const [t, mask, ...images] = await Promise.all([table().then(one), worn ? picture(set, 'mask').catch(() => null) : null, ...CHANNELS.map((c) => picture(set, c).then(one))]);
+    return { set, t, mask, images: Object.fromEntries(CHANNELS.map((c, i) => [c, images[i]])) as Record<Channel, ImageBitmap> };
   }));
   const names = new Map<string, number>(), rows: number[] = [], parts: Pack['parts'] = []; let pages = 0;
-  for (const { set, t, images } of loaded) {
+  for (const { set, t, mask, images } of loaded) {
     for (const [key, [x, y, w, h, left, top]] of Object.entries(t.sprites)) {
       const page = Math.floor(y / PAGE.h), v = y - page * PAGE.h;
       names.set(`${set}/${key}`, rows.length / CUT);
       rows.push(left, top, w / t.scale, h / t.scale, x / PAGE.w, v / PAGE.h, (x + w) / PAGE.w, (v + h) / PAGE.h, pages + page);
     }
-    parts.push({ first: pages, height: t.height, images }); pages += Math.ceil(t.height / PAGE.h);
+    parts.push({ set, first: pages, height: t.height, images, mask }); pages += Math.ceil(t.height / PAGE.h);
   }
   return { pages, names, cuts: new Float32Array(rows), parts, suits: await suits };
 }

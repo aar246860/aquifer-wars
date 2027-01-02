@@ -1,5 +1,5 @@
-import { FEW_LIGHTS, quality } from '../quality';
-import { CHANNELS, LIFT, PAGE, type Atlas } from './atlas';
+import { FEW_LIGHTS, metalLevel, quality, type Metal } from '../quality';
+import { CHANNELS, LIFT, PAGE, maskOf, type Atlas, type Part } from './atlas';
 import { DECAL_FS, DECAL_VS, DOWN_FS, FINAL_FS, FULL_VS, GROUND_FS, LIGHT_FS, FLY_FS, MAX_LIGHTS, MAX_PITS, PUFF_FS, PUFF_VS, SHADOW_FS, SPRITE_FS, SPRITE_VS, TUFT_FS, TUFT_VS, UP_FS } from './shaders';
 import { TILE } from '../../engine/constants';
 import { QUILT, quilt, type Land } from './land';
@@ -51,12 +51,24 @@ const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 /** Wider pictures are drawn at this width and stretched. */
 const WIDEST = 2560;
 
+const NONE: readonly number[] = [], HOLES = ['pits', 'cracks', 'lens', 'dry'] as const;
+
 /** Draws ground, sprites and light with WebGL2, in this order: marks, shadows, ground, sprites, light, sparks, bloom, display. */
+/** ms that the fifth pictures stay on the card of a light device after their last use. */
+const SPARE_AFTER = 10_000;
 export class Compositor {
   readonly canvas = document.createElement('canvas');
   private readonly gl: GL;
   private readonly programs: Record<'shadow' | 'decal' | 'ground' | 'sprite' | 'light' | 'fly' | 'tuft' | 'puff' | 'down' | 'up' | 'final' | 'site' | 'siteShade', { p: WebGLProgram; at: Map<string, WebGLUniformLocation | null> }>;
   private readonly atlas: WebGLTexture[] = [];
+  /** Roughness and wear of everything in the atlas. Only while the full finish is wanted; without it the finish is guessed. */
+  private mask: WebGLTexture | null = null;
+  private asked = false;
+  /** Time at which the fifth pictures were last of use, ms. */
+  private used = 0;
+  private gone = false;
+  private readonly sets: readonly Pick<Part, 'set' | 'first' | 'height'>[];
+  private readonly pages: number;
   private painting!: Painting;
   private readonly quilt: WebGLTexture;
   private readonly water: WebGLTexture;
@@ -100,7 +112,8 @@ export class Compositor {
     if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('no WebGL2');
     this.gl = gl;
     const { w: MAP_W, h: MAP_H } = land, WORLD_W = MAP_W * TILE, WORLD_H = MAP_H * TILE;
-    this.size = { w: MAP_W, h: MAP_H, ww: WORLD_W, wh: WORLD_H };
+    this.size = { w: MAP_W, h: MAP_H, ww: WORLD_W, wh: WORLD_H }; this.world = [WORLD_W, WORLD_H];
+    this.sets = atlas.parts.map(({ set, first, height }) => ({ set, first, height })); this.pages = atlas.pages;
     if (gl.getParameter(gl.MAX_TEXTURE_SIZE) < Math.max(PAGE.w, WORLD_W) || gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) < atlas.pages) throw new Error('small textures');
     const make = (vs: string, fs: string) => ({ p: this.link(vs, fs), at: new Map<string, WebGLUniformLocation | null>() });
     this.programs = { shadow: make(SPRITE_VS, SHADOW_FS), decal: make(DECAL_VS, DECAL_FS), ground: make(FULL_VS, GROUND_FS), sprite: make(SPRITE_VS, SPRITE_FS), light: make(FULL_VS, LIGHT_FS), fly: make(SPRITE_VS, FLY_FS), tuft: make(TUFT_VS, TUFT_FS), puff: make(PUFF_VS, PUFF_FS), down: make(FULL_VS, DOWN_FS), up: make(FULL_VS, UP_FS), final: make(FULL_VS, FINAL_FS), site: make(SITE_VS, SITE_FS), siteShade: make(SITE_VS, SITE_SHADE_FS) };
@@ -159,6 +172,9 @@ export class Compositor {
       for (const { images } of atlas.parts) images[c].close();
       this.atlas.push(t);
     }
+    // What went wrong before is the business of the whole stage, and what goes wrong with the fifth pictures only costs them.
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('atlas');
+    if (atlas.parts.every((p) => p.mask)) { this.asked = true; await this.wear(atlas.parts.map((p) => p.mask!), rest); } else for (const { mask } of atlas.parts) mask?.close();
     // The painting is work for the card and not for the processor: one band at a time, so that the page goes on.
     this.painting = await paint(gl, land, this.plain, step);
     this.bytes += this.painting.bytes;
@@ -173,6 +189,44 @@ export class Compositor {
     this.render({ view: [0, 0, 64, 64], sprites: [], works: { floor: new Batch(), body: new Batch(), order: [], shades: [] }, flying: [], puffs: [], decals: [], lights: [], wave: [0, 0, 0, 0], bend: 0, river: [1, 1, 1, 0], pits: [32, 32, 20, 1], cracks: [32, 32, 20, 1], lens: [32, 32, 30, 30], dry: [1, 0, 0, 0], sheet: Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), water: new Float32Array(land.w * land.h * 4), veil: new Uint8Array(land.w * land.h), still: true, time: 0 }, 64, 64);
     this.finish();
     if (gl.getError() !== gl.NO_ERROR) throw new Error('setup');
+  }
+
+  /** Brings the fifth pictures onto the card, page by page. */
+  private async wear(masks: readonly ImageBitmap[], rest: () => Promise<void>): Promise<void> {
+    const { gl, pages } = this, kind = gl.TEXTURE_2D_ARRAY, w = PAGE.w / 2, h = PAGE.h / 2, t = this.texture(true, kind);
+    gl.texStorage3D(kind, 3, gl.RGB565, w, h, pages);
+    // A card without room for it refuses here. The match goes on with the guessed finish.
+    if (gl.getError() !== gl.NO_ERROR) { gl.deleteTexture(t); for (const m of masks) m.close(); return; }
+    for (const [i, { first, height }] of this.sets.entries()) {
+      for (let y = 0; y < height; y += PAGE.h) {
+        // Pictures may have been drawn since the last page.
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(kind, t); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y / 2);
+        gl.texSubImage3D(kind, 0, 0, 0, first + y / PAGE.h, w, Math.floor(Math.min(PAGE.h, height - y) / 2), 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, masks[i]);
+        gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+        await rest();
+        if (this.gone) { for (const m of masks) m.close(); return; }
+      }
+      masks[i].close();
+    }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(kind, t); gl.generateMipmap(kind);
+    if (gl.getError() !== gl.NO_ERROR) { gl.deleteTexture(t); return; }
+    this.mask = t; this.used = performance.now(); this.bytes += this.maskBytes;
+  }
+  private get maskBytes(): number { return Math.round(this.pages * PAGE.w * PAGE.h / 4 * 2 * (4 / 3)); }
+
+  /** The finish that the next picture gets: the one that is wanted, as far as its pictures are there. They come when they are needed for the first time, and go when the device has to spare. */
+  get level(): Metal { const want = metalLevel(); return want === 2 && !this.mask ? 1 : want; }
+  private tend(): void {
+    const want = metalLevel(), now = performance.now();
+    if (want === 2) this.used = now;
+    // A window that is low for a moment does not count: only a tired machine gives them back at once.
+    if (want < 2 && this.mask && (quality.tired > 0 || (quality.light && now - this.used > SPARE_AFTER))) { this.gl.deleteTexture(this.mask); this.mask = null; this.asked = false; this.bytes -= this.maskBytes; }
+    if (want !== 2 || this.asked) return;
+    this.asked = true;
+    void Promise.all(this.sets.map(({ set }) => maskOf(set))).then((masks) => {
+      if (this.gone || metalLevel() !== 2 || !masks.every((m) => m !== null)) { for (const m of masks) m?.close(); if (metalLevel() !== 2) this.asked = false; return undefined; }
+      return this.wear(masks, () => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); }));
+    }).catch(() => undefined);
   }
 
   private link(vs: string, fs: string): WebGLProgram {
@@ -216,15 +270,16 @@ export class Compositor {
     return (this.targets = { shadow: this.target(w, h, gl.R8), g: this.target(w, h, gl.SRGB8_ALPHA8, gl.RGBA8, gl.SRGB8_ALPHA8, gl.RGBA8), lit: this.target(w, h, hdr, hdr), bloom: [1, 2, 3, 4, 5].map((i) => this.target(Math.max(1, w >> i), Math.max(1, h >> i), hdr)) });
   }
 
+  private place(name: keyof Compositor['programs'], n: string): WebGLUniformLocation | null { const { p, at } = this.programs[name]; let l = at.get(n); if (l === undefined) { l = this.gl.getUniformLocation(p, n); at.set(n, l); } return l; }
   private use(name: keyof Compositor['programs'], to: Target | null, textures: Record<string, WebGLTexture>, values: Record<string, number | readonly number[]> = {}): void {
-    const { gl, canvas } = this, { p, at } = this.programs[name];
-    const place = (n: string): WebGLUniformLocation | null => { let l = at.get(n); if (l === undefined) { l = gl.getUniformLocation(p, n); at.set(n, l); } return l; };
+    const { gl, canvas } = this, { p } = this.programs[name];
     gl.useProgram(p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, to?.fb ?? null);
     gl.viewport(0, 0, to?.w ?? canvas.width, to?.h ?? canvas.height);
-    Object.entries(textures).forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(this.atlas.includes(t) ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, t); gl.uniform1i(place(n), i); });
-    for (const [n, v] of Object.entries(values)) {
-      const l = place(n);
+    let i = 0;
+    for (const n in textures) { const t = textures[n]; gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(t === this.mask || this.atlas.includes(t) ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D, t); gl.uniform1i(this.place(name, n), i++); }
+    for (const n in values) {
+      const v = values[n], l = this.place(name, n);
       if (!l) continue;
       if (typeof v === 'number') gl.uniform1f(l, v);
       else if (v.length === 2) gl.uniform2fv(l, v);
@@ -233,8 +288,22 @@ export class Compositor {
   }
 
   private warm = false;
+  private world: readonly number[] = NONE;
   private full(): void { this.gl.bindVertexArray(this.plain); this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, 4); }
-  private load(data: number[], fields = 12): number { const { gl } = this; gl.bindBuffer(gl.ARRAY_BUFFER, this.instances); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW); return data.length / fields; }
+  /** On its way to the card. It grows with the largest crowd and is never made anew for a picture. */
+  private staging = new Float32Array(1 << 14);
+  private readonly lampP = new Float32Array(MAX_LIGHTS * 4);
+  private readonly lampK = new Float32Array(MAX_LIGHTS * 3);
+  private readonly holes = new Float32Array(MAX_PITS * 4);
+  private room(n: number): Float32Array { if (n > this.staging.length) this.staging = new Float32Array(Math.max(n, this.staging.length * 2)); return this.staging; }
+  private send(n: number): void { const { gl } = this; gl.bindBuffer(gl.ARRAY_BUFFER, this.instances); if (n > 0) gl.bufferData(gl.ARRAY_BUFFER, this.staging, gl.DYNAMIC_DRAW, 0, n); }
+  /** `more` comes after `data`. */
+  private load(data: readonly number[], fields = 12, more: readonly number[] = NONE): number {
+    const a = data.length, n = a + more.length, to = this.room(n);
+    for (let i = 0; i < a; i++) to[i] = data[i];
+    for (let i = a; i < n; i++) to[i] = more[i - a];
+    this.send(n); return n / fields;
+  }
   /** Sprites from one to another: what stands between them comes in between. */
   private march(from: number, to: number): void {
     if (to <= from) return;
@@ -252,14 +321,17 @@ export class Compositor {
       const parts = new Batch(); for (const kind of Object.values(PART)) parts.add(kind, [away, away, 0], [1, 0, 0], [0, 1, 0], 1, 0, []);
       f = { ...f, works: { floor: parts, body: parts, order: [0, parts.n], shades: [] }, sprites: [...f.sprites, ...sprite], flying: [...f.flying, ...sprite], puffs: [...f.puffs, away, away, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0], decals: [...f.decals, away, away, 1, 1] };
     }
-    const { gl } = this, { shadow, g, lit, bloom } = this.resize(width, height), { view, wave } = f, world = [this.marks.w, this.marks.h], [albedo, normal, emissive, shade] = this.atlas;
+    this.tend();
+    const { gl, world, level: metalOn } = this, { shadow, g, lit, bloom } = this.resize(width, height), { view, wave } = f, albedo = this.atlas[0], normal = this.atlas[1], emissive = this.atlas[2], shade = this.atlas[3], R = this.mask ?? albedo;
     if (f.decals.length > 0) {
-      const n = this.load(Array.from({ length: (f.decals.length / 4) * 12 }, (_, i) => (i % 12 < 4 ? f.decals[Math.floor(i / 12) * 4 + (i % 12)] : 0)));
+      const n = f.decals.length / 4, to = this.room(n * 12).fill(0, 0, n * 12);
+      for (let i = 0; i < f.decals.length; i++) to[Math.floor(i / 4) * 12 + (i % 4)] = f.decals[i];
+      this.send(n * 12);
       this.use('decal', this.marks, {}, { world });
       // Marks lie over each other without ever adding up to more than black.
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR); this.many(n); gl.disable(gl.BLEND);
     }
-    const { works } = f, n = this.load(f.sprites.concat(works.shades), 16), figures = f.sprites.length / 16, busy = works.floor.n + works.body.n > 0;
+    const { works } = f, n = this.load(f.sprites, 16, works.shades), figures = f.sprites.length / 16, busy = works.floor.n + works.body.n > 0;
     if (busy) this.builder.load(works);
     this.use('shadow', shadow, { S: shade }, { view, lift: LIFT, onGround: 1, time: f.time });
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -272,30 +344,31 @@ export class Compositor {
     const { mood } = this, { color, form } = this.painting;
     if (f.water) { gl.bindTexture(gl.TEXTURE_2D, this.water); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.size.w, this.size.h, gl.RGBA, gl.FLOAT, f.water); }
     if (f.veil) { gl.bindTexture(gl.TEXTURE_2D, this.veil); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.size.w, this.size.h, gl.RED, gl.UNSIGNED_BYTE, f.veil); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); }
-    this.use('ground', g, { A: color, B: form, S: shadow.tex[0], D: this.marks.tex[0], F: this.sheet, G: this.water, Q: this.quilt }, { ...mood, view, world, wave, river: f.river, busy: f.pits.length + f.cracks.length + f.dry.length > 0 ? 1 : 0, time: f.time });
-    for (const k of ['pits', 'cracks', 'lens', 'dry'] as const) gl.uniform4fv(gl.getUniformLocation(this.programs.ground.p, k), Array.from({ length: MAX_PITS * 4 }, (_, i) => f[k][i] ?? 0));
+    this.use('ground', g, { A: color, B: form, S: shadow.tex[0], D: this.marks.tex[0], F: this.sheet, G: this.water, Q: this.quilt }, { ...mood, view, world, wave, river: f.river, busy: f.pits.length + f.cracks.length + f.dry.length > 0 ? 1 : 0, time: f.time, metalOn });
+    for (const k of HOLES) { const from = f[k], { holes } = this; for (let i = 0; i < holes.length; i++) holes[i] = from[i] ?? 0; gl.uniform4fv(this.place('ground', k), holes); }
     this.full();
     if (this.tufts > 0) {
       this.use('tuft', g, { A: color, B: form, Q: this.quilt }, { ...mood, view, world, river: f.river, time: f.time, still: f.still ? 1 : 0 });
       // They belong to the ground: its alpha stays as it is.
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); this.many(this.tufts, this.scrub); gl.disable(gl.BLEND);
     }
-    const site = (which: 'floor' | 'body', from: number, to: number): void => { this.use('site', g, { A: albedo, Bn: normal, E: emissive, S: shade, D: shadow.tex[0] }, { view, lift: LIFT, fall: 0, time: f.time }); this.builder.draw(which, from, to); };
+    const site = (which: 'floor' | 'body', from: number, to: number): void => { this.use('site', g, { A: albedo, Bn: normal, E: emissive, S: shade, R, D: shadow.tex[0] }, { view, lift: LIFT, fall: 0, time: f.time, metalOn }); this.builder.draw(which, from, to); };
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (works.floor.n > 0) site('floor', 0, works.floor.n);
     // What is being built stands among the others: whoever is nearer covers it.
     let figure = 0, part = 0;
     for (let i = 0; i <= works.order.length; i += 2) {
       const last = i === works.order.length, to = last ? figures : works.order[i];
-      if (to > figure) { this.use('sprite', g, { A: albedo, B: normal, E: emissive, S: shade }, { view, lift: LIFT, onGround: 0, time: f.time }); this.march(figure, to); figure = to; }
+      if (to > figure) { this.use('sprite', g, { A: albedo, B: normal, E: emissive, S: shade, R }, { view, lift: LIFT, onGround: 0, time: f.time, metalOn }); this.march(figure, to); figure = to; }
       if (!last && works.order[i + 1] > part) { site('body', part, works.order[i + 1]); part = works.order[i + 1]; }
     }
     gl.disable(gl.BLEND);
 
-    const lights = f.lights.slice(0, quality.light ? FEW_LIGHTS : MAX_LIGHTS), { p } = this.programs.light;
-    this.use('light', lit, { A: g.tex[0], N: g.tex[1], E: g.tex[2], M: g.tex[3], Q: this.quilt }, { ...mood, view, wave, lift: LIFT, time: f.time });
-    gl.uniform1i(gl.getUniformLocation(p, 'count'), lights.length);
-    if (lights.length > 0) { gl.uniform4fv(gl.getUniformLocation(p, 'P'), lights.flatMap((l) => [l.x, l.y, l.z, l.reach])); gl.uniform3fv(gl.getUniformLocation(p, 'K'), lights.flatMap((l) => [...l.color])); }
+    const { lampP, lampK } = this, lamps = Math.min(f.lights.length, quality.light ? FEW_LIGHTS : MAX_LIGHTS);
+    for (let i = 0; i < lamps; i++) { const l = f.lights[i], p = i * 4, k = i * 3; lampP[p] = l.x; lampP[p + 1] = l.y; lampP[p + 2] = l.z; lampP[p + 3] = l.reach; lampK[k] = l.color[0]; lampK[k + 1] = l.color[1]; lampK[k + 2] = l.color[2]; }
+    this.use('light', lit, { A: g.tex[0], N: g.tex[1], E: g.tex[2], M: g.tex[3], Q: this.quilt }, { ...mood, view, wave, lift: LIFT, time: f.time, metalOn });
+    gl.uniform1i(this.place('light', 'count'), lamps);
+    if (lamps > 0) { gl.uniform4fv(this.place('light', 'P'), lampP); gl.uniform3fv(this.place('light', 'K'), lampK); }
     this.full();
     if (f.puffs.length > 0) {
       const m = this.load(f.puffs);
@@ -304,7 +377,7 @@ export class Compositor {
     }
     if (f.flying.length > 0) {
       const m = this.load(f.flying, 16);
-      this.use('fly', lit, { A: albedo, B: normal, E: emissive }, { view, lift: LIFT, onGround: 0 });
+      this.use('fly', lit, { A: albedo, B: normal, E: emissive, R }, { view, lift: LIFT, onGround: 0, metalOn });
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.march(0, m); gl.disable(gl.BLEND);
     }
     let from = lit.tex[1], fw = lit.w, fh = lit.h;
@@ -319,5 +392,5 @@ export class Compositor {
   /** Waits for the card. For measurements only. */
   finish(): void { const { gl } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
   /** Gives the memory of the card back. */
-  close(): void { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); this.canvas.remove(); }
+  close(): void { this.gone = true; this.gl.getExtension('WEBGL_lose_context')?.loseContext(); this.canvas.remove(); }
 }

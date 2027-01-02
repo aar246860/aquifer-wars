@@ -18,7 +18,7 @@ const WANT = [
   ...half.flatMap((t, i) => [['numerics', `rover/body/0/${t}`, `lens/1/body/${i}`], ['numerics', `rover/turret/0/${t}`, `lens/1/top/${i}`]]),
 ];
 const webp = (q, pix) => ['webp', ['-c:v', 'libwebp', '-lossless', '0', '-quality', String(q), '-pix_fmt', pix, '-compression_level', '6']], avif = ['avif', ['-c:v', 'libaom-av1', '-still-picture', '1', '-cpu-used', '4', '-crf', '24', '-pix_fmt', 'gbrp']];
-const HOW = { diffuse: webp(90, 'yuva420p'), normal: avif, emissive: webp(88, 'yuv420p'), shadow: avif };
+const HOW = { diffuse: webp(90, 'yuva420p'), normal: avif, emissive: webp(88, 'yuv420p'), shadow: avif, mask: avif };
 const run = (args, input) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 2e9 }); if (r.status !== 0) throw new Error(String(r.stderr)); return r.stdout; };
 
 const tables = Object.fromEntries(['analyticals', 'numerics'].map((s) => [s, JSON.parse(readFileSync(`${IN}${s}.json`, 'utf8'))]));
@@ -35,10 +35,11 @@ for (const e of list) {
 }
 const H = Math.ceil((y + shelf) / 16) * 16; mkdirSync(OUT, { recursive: true });
 for (const [map, [kind, how]] of Object.entries(HOW)) {
-  const k = map === 'shadow' ? 2 : 1, out = Buffer.alloc((W / k) * (H / k) * 4), source = {};
+  const k = map === 'shadow' || map === 'mask' ? 2 : 1, out = Buffer.alloc((W / k) * (H / k) * 4), source = {};
   for (let i = 3; i < out.length; i += 4) if (map !== 'diffuse') out[i] = 255;
   if (map === 'normal') for (let i = 0; i < out.length; i += 4) out[i] = out[i + 1] = 128;
-  for (const s of Object.keys(tables)) source[s] = run(['-i', `${IN}${s}_${map}.${['normal', 'shadow'].includes(map) ? 'avif' : 'webp'}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
+  if (map === 'mask') for (let i = 0; i < out.length; i += 4) { out[i] = 180; out[i + 1] = 255; }
+  for (const s of Object.keys(tables)) source[s] = run(['-i', `${IN}${s}_${map}.${['normal', 'shadow', 'mask'].includes(map) ? 'avif' : 'webp'}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
   for (const e of list) { const [sx, sy, w, h] = e.s.map((v) => v / k), sw = tables[e.set].width / k; for (let r = 0; r < h; r++) source[e.set].copy(out, ((e.y / k + r) * W / k + e.x / k) * 4, ((sy + r) * sw + sx) * 4, ((sy + r) * sw + sx + w) * 4); }
   const file = `${OUT}field_${map}.${kind}`;
   run(['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W / k}x${H / k}`, '-i', '-', ...how, '-frames:v', '1', file], out); console.log(map, statSync(file).size);

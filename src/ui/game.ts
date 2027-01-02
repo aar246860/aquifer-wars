@@ -16,7 +16,7 @@ import { skillReady } from '../engine/skills';
 import { ultimateProblem } from '../engine/ultimates';
 import type { AnyEntity, Building, Command, Notice, PlayerId, Resource, SimEvent, Stats, Unit } from '../engine/types';
 import { Fog } from '../map/fog';
-import { quality } from '../render/quality';
+import { metalLevel, quality, toggleMetal, worn, type Worn } from '../render/quality';
 import { cased } from '../render/groundFx';
 import { Effects } from '../render/effects';
 import { Feel, type PingKind } from '../render/feel';
@@ -123,6 +123,8 @@ export interface HudState {
   layout: Layout; tempo: Tempo; lasso: Lasso; site: SiteView | null;
   /** Orders that the tactical pause holds back; own soldiers; picture with fewer sparks and pixels. */
   waiting: number; army: number; light: boolean;
+  /** Finish of buildings and armor: worn metal, or as it was before. Null where the lit picture is not to be had. */
+  metal: Worn | null;
   revision: number;
 }
 
@@ -139,6 +141,8 @@ interface Mark { x: number; y: number; w: number; h: number; kind: PingKind }
 const CATCH = 18, CATCH_SIZE = 84;
 /** Pictures over which the pace is measured, and ms of one at which a slow device gets fewer pixels. */
 const STRAIN_OVER = 90, STRAIN = 27;
+/** ms of one picture at which the finish of the metal steps down, how many slow stretches in a row that takes, and the share of a stretch in which a display held to a fixed pace keeps it. */
+const PACE = 19.5, PACE_TIMES = 3, HELD = 0.9;
 /** Width of the zone along the edges of the window that scrolls, and the narrower one over panels and buttons. */
 const EDGE = 24, EDGE_PANEL = 8;
 /** ms the view goes on scrolling once the pointer has left the window. */
@@ -328,7 +332,7 @@ export class Game {
   /** What the tactical pause holds back. A later order takes its units out of an earlier one, as it will when time goes on. */
   private waiting: { units: Set<number> | null; mark: Mark | null }[] = [];
   private leads: Mark | null = null;
-  private strain = { n: 0, ms: 0, spared: 0 };
+  private strain = { n: 0, ms: 0, spared: 0, slow: 0, even: 0, last: 0, before: 0, settled: false };
   private revision = 0;
 
   constructor(seed = 0, setup: MatchSetup = DEFAULT_SETUP) {
@@ -668,6 +672,7 @@ export class Game {
   private reset(sim: Sim, seed: number): void {
     this.closeStage();
     this.unwatch();
+    this.fresh(this.strain.spared);
     this.curtain = this.guide = this.help = null;
     this.told = { advice: null, at: -Infinity };
     this.speed = this.tempo = 1;
@@ -772,20 +777,40 @@ export class Game {
   toggleQuality(): void {
     this.audio.click();
     keepQuality(!this.light);
-    this.strain = { n: 0, ms: 0, spared: 0 };
+    this.fresh(0);
     this.measure();
   }
+  /** Worn metal, or the finish from before; the choice is kept. */
+  toggleMetal(): void {
+    this.audio.click();
+    toggleMetal();
+    this.fresh(this.strain.spared);
+    this.publish();
+  }
 
-  /** A device that cannot keep up gets a coarser picture, step by step, instead of a slow match. */
+  /** A device that cannot keep up gets a coarser picture, step by step, instead of a slow match: fewer pixels first where it is held in the hands, then a simpler finish of the metal. */
   private spare(took: number): void {
     const s = this.strain;
-    if (!this.light || !this.byTouch || this.curtain || took > 250) return;
-    s.ms += took;
+    if (this.curtain || took > 250) return;
+    s.ms += took; if (Math.abs(took - s.last) < 2.5) s.even++;
+    s.last = took;
     if (++s.n < STRAIN_OVER) return;
-    const slow = s.ms / s.n > STRAIN;
-    s.n = s.ms = 0;
-    if (slow && s.spared < 0.5) { s.spared += 0.25; this.sizeField(); }
+    const mean = s.ms / s.n, held = s.even > s.n * HELD;
+    s.n = s.ms = s.even = 0;
+    if (mean > STRAIN && this.light && this.byTouch && s.spared < 0.5) { s.spared += 0.25; this.sizeField(); return; }
+    if (!this.stage || this.paused || s.settled) return;
+    s.slow = mean > PACE ? s.slow + 1 : 0;
+    if (s.before > 0 && s.slow !== 1) {
+      // The step down changed nothing, and the pictures come like clockwork: a display of 30 or 50 pictures, or one that saves power. It gets its finish back, for good.
+      if (held && mean > s.before * 0.95) { quality.tired--; s.settled = true; this.publish(); }
+      s.before = 0;
+      return;
+    }
+    if (s.slow < PACE_TIMES || metalLevel() === 0) return;
+    s.slow = 0; s.before = held ? mean : 0; quality.tired++; this.publish();
   }
+  /** Measures anew, with the whole finish. */
+  private fresh(spared: number): void { this.strain = { n: 0, ms: 0, spared, slow: 0, even: 0, last: 0, before: 0, settled: false }; quality.tired = 0; }
 
   attach(canvas: HTMLCanvasElement): () => void {
     this.canvas = canvas;
@@ -1217,7 +1242,7 @@ export class Game {
       watch: this.sight && this.phase !== 'menu' ? { speed: this.speed, sides: [this.sideView(0), this.sideView(1)], scene: !!this.scene } : null,
       winner: this.result, gaveUp: this.gaveUp, stats: sim.players.map((s) => ({ ...s.stats })), hydro: this.hydro.view,
       water: this.log?.view ?? null, headLines: this.headLines,
-      layout: this.layout, tempo: this.tempo, lasso: this.lasso, site: this.siteView(), waiting: this.waiting.length, army: this.army().length, light: this.light,
+      layout: this.layout, tempo: this.tempo, lasso: this.lasso, site: this.siteView(), waiting: this.waiting.length, army: this.army().length, light: this.light, metal: this.stage ? worn() : null,
       revision: ++this.revision,
     };
   }
