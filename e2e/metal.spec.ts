@@ -60,6 +60,8 @@ test('metal: when the extra pictures cannot be had, the match goes on with the s
 
 type Inner = { spare(ms: number): void; canvas: HTMLCanvasElement; getSnapshot(): { metal: string } };
 const run = (ms: number[], times: number) => { const g = window.__AW__ as unknown as Inner; for (let i = 0; i < times; i++) g.spare(ms[i % ms.length]); return g.getSnapshot().metal; };
+/** Only the pictures of the test count: the real ones, which a busy machine delays, stand still meanwhile. */
+const still = (page: import('@playwright/test').Page, on: boolean) => page.evaluate((v) => { const g = window.__AW__ as unknown as { tickFrame?: () => void }; if (v) g.tickFrame = () => undefined; else delete g.tickFrame; }, on);
 const feed = (page: import('@playwright/test').Page, ms: number[], times: number) => page.evaluate(([a, b, f]) => (new Function(`return (${f})`)() as typeof run)(a as number[], b as number), [ms, times, run.toString()] as const);
 
 test('metal: a machine that cannot keep up steps down by itself, says so, and the next match begins whole', async ({ page }) => {
@@ -67,6 +69,8 @@ test('metal: a machine that cannot keep up steps down by itself, says so, and th
   await expect(page.getByTestId('stage2')).toBeAttached({ timeout: 60_000 });
   await expect.poll(() => page.evaluate(level)).toBe(2);
   const before = await page.evaluate(() => { const { canvas: c } = window.__AW__ as unknown as Inner; return [c.width, c.height]; });
+  await expect.poll(() => page.evaluate(() => (window.__AW__ as unknown as Inner).getSnapshot().metal)).toBe('whole');
+  await still(page, true);
   // One bad moment is not enough.
   expect(await feed(page, [14, 40], 120)).toBe('whole'); await feed(page, [16.7], 200);
   expect(await page.evaluate(level)).toBe(2);
@@ -75,6 +79,7 @@ test('metal: a machine that cannot keep up steps down by itself, says so, and th
   await feed(page, [14, 40], 400);
   expect(await page.evaluate(level)).toBe(0);
   expect(await page.evaluate(() => { const { canvas: c } = window.__AW__ as unknown as Inner; return [c.width, c.height]; })).toEqual(before);
+  await still(page, false);
   await page.keyboard.press('F10');
   await expect(page.getByTestId('metal')).toHaveText('金屬材質：自動精簡');
   await page.evaluate(() => window.__AW__.restart());
@@ -86,6 +91,7 @@ test('metal: a display held to 30 pictures a second keeps its finish', async ({ 
   await open(page, fight);
   await expect(page.getByTestId('stage2')).toBeAttached({ timeout: 60_000 });
   await expect.poll(() => page.evaluate(level)).toBe(2);
+  await still(page, true);
   await feed(page, [33.3, 33.4], 1200);
   expect(await page.evaluate(level)).toBe(2);
 });
@@ -119,4 +125,17 @@ test('metal: the corridor has the same button, loads its picture only when it is
   expect(asked).toHaveLength(1);
   await page.evaluate(() => { (window as unknown as Hall).__CORRIDOR__!.look = 'mid'; });
   await expect.poll(at).toBe(1);
+});
+
+test.describe('in the hands', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+  test('metal: a phone never loads the extra pictures, not even at high quality', async ({ page }) => {
+    const asked: string[] = []; page.on('request', (r) => { if (masks.test(r.url()) && !/[?&]url/.test(r.url())) asked.push(r.url()); });
+    await open(page, fight);
+    await expect(page.getByTestId('stage2')).toBeAttached({ timeout: 60_000 });
+    expect(await page.evaluate(level)).toBe(1);
+    await page.evaluate(() => window.__AW__.toggleQuality());
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(level)).toBe(1); expect(asked).toEqual([]);
+  });
 });
