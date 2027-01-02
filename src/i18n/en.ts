@@ -751,7 +751,7 @@ export const EN = {
   '已淘汰': 'Out',
   '存活': 'Alive',
   '淘汰時間': 'Out at',
-  '退出戰局': 'Out of the Match',
+  '退出戰局': 'Eliminated',
   '各方主堡同時全毀。': 'The last main bases fell at the same moment.',
   '勝利：敵方主堡已全數摧毀。': 'Victory: all enemy main bases are destroyed.',
   '戰敗：我方與友軍的主堡皆已失守。': 'Defeat: you and your ally have lost every main base.',

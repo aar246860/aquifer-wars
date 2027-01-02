@@ -1,0 +1,77 @@
+// The heaviest picture of the longer matches, measured on the real graphics card: four players, turbo, every ultimate at once.
+//   npm run dev, then (it loads the computer players from the sources)
+//   node scripts/modes-perf.mjs <address> [folder for the result]
+import { chromium } from 'playwright';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+const [home = 'http://localhost:5188', out = 'artifacts/modes'] = process.argv.slice(2), FRAMES = 600;
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ headless: process.env.HEADED !== '1', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });
+
+async function measure({ name, width, height, touch = false, slowdown = 1, density = 1, query = 'format=ffa&turbo=1' }) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: density, locale: 'zh-TW' }), page = await context.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // Counts what the cards are asked to draw, and frames in which the field has just been emptied.
+  await page.addInitScript(() => {
+    window.__draws = 0;
+    for (const C of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) if (C) for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) { const f = C.prototype[k]; if (f) C.prototype[k] = function (...a) { window.__draws++; return f.apply(this, a); }; }
+  });
+  await page.goto(`${home}/?debug&seed=7&${query}`);
+  await page.waitForFunction(() => !!window.__AW__);
+  await page.getByTestId('versus').click();
+  await page.getByTestId('start').click();
+  await page.waitForFunction(() => { const s = window.__AW__.getSnapshot(); return s.phase === 'playing' && !s.loading; }, undefined, { timeout: 90_000 });
+  // A computer plays for the user too. After 150 s all four have their branch, their ultimate and their army.
+  const field = await page.evaluate(async () => {
+    const g = window.__AW__, { sim } = g, { createAi } = await import('/src/ai/index.ts'), { UNITS } = await import('/src/data/index.ts');
+    g.others.push(createAi(sim.players[0].faction, 0, 4242));
+    g.fastForward(150 * 24);
+    // Everybody into the middle, where all can be seen at once, and nobody dies of it: the fight stays as large as it began.
+    window.meet = () => {
+      const x = g.worldW / 2, y = g.worldH / 2;
+      for (const p of sim.players) {
+        const army = [...sim.units.values()].filter((u) => u.owner === p.id && UNITS[u.type].role !== 'worker'), a = (p.id / 4) * Math.PI * 2 + 0.7;
+        for (const u of army) u.hp = u.maxHp ?? UNITS[u.type].hp;
+        sim.issue({ c: 'amove', player: p.id, units: army.map((u) => u.id), x: x + Math.cos(a) * 90, y: y + Math.sin(a) * 90 });
+      }
+    };
+    window.cast = (k) => { const p = sim.players[k % 4], a = k * 2.4; p.charge = 100; p.ultimateAt = 0; p.compute = Math.max(p.compute, 400); for (const c of ['ultimate', 'power']) sim.issue({ c, player: p.id, x: g.worldW / 2 + Math.cos(a) * 120, y: g.worldH / 2 + Math.sin(a) * 120 }); };
+    // All of the middle is in sight for the user, as it would be with an army there.
+    for (let i = 0; i < 22; i++) { window.meet(); g.fastForward(24); }
+    g.centerOn(g.worldW / 2, g.worldH / 2);
+    return { soldiers: [...sim.units.values()].filter((u) => UNITS[u.type].role !== 'worker').length };
+  });
+  await page.waitForFunction(() => window.__AW__.renderer.stage?.ready ?? true, undefined, { timeout: 30_000 }).catch(() => undefined);
+  await page.waitForTimeout(4000);
+  const client = await context.newCDPSession(page);
+  if (slowdown > 1) await client.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
+  const result = await page.evaluate(async (n) => {
+    const g = window.__AW__, { sim } = g, times = [], draws = [], units = [], heap0 = performance.memory?.usedJSHeapSize ?? 0;
+    let peak = heap0, casts = 0;
+    g.centerOn(g.worldW / 2, g.worldH / 2);
+    await new Promise((done) => {
+      let last = 0, i = 0;
+      const step = (now) => {
+        if (last) { times.push(now - last); draws.push(window.__draws); units.push(sim.units.size); peak = Math.max(peak, performance.memory?.usedJSHeapSize ?? 0); }
+        window.__draws = 0; last = now;
+        if (i % 45 === 0) { window.meet(); window.cast(i / 45); casts++; }
+        if (i++ < n) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
+    });
+    const sorted = [...times].sort((a, b) => a - b), q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))], sum = times.reduce((a, b) => a + b, 0), gl = document.createElement('canvas').getContext('webgl2'), info = gl?.getExtension('WEBGL_debug_renderer_info');
+    return { frames: times.length, fps: +(1000 * times.length / sum).toFixed(1), p50: +q(0.5).toFixed(1), p95: +q(0.95).toFixed(1), p99: +q(0.99).toFixed(1), max: +sorted.at(-1).toFixed(1), over50: times.filter((t) => t > 50).length, over25: times.filter((t) => t > 25).length,
+      draws: { mean: Math.round(draws.reduce((a, b) => a + b, 0) / draws.length), max: Math.max(...draws) }, units: { min: Math.min(...units), max: Math.max(...units) }, heapMB: { start: +(heap0 / 1048576).toFixed(1), peak: +(peak / 1048576).toFixed(1) }, casts, lit: !!g.renderer.stage, second: Math.round(sim.tick / 24), card: info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '' };
+  }, FRAMES);
+  await page.screenshot({ path: `${out}/perf-${name}.png` });
+  await context.close();
+  return { name, width, height, density, slowdown, ...field, ...result, errors };
+}
+
+const rows = [];
+for (const c of [
+  { name: 'desktop', width: 1440, height: 900 }, { name: 'desktop-4x', width: 1440, height: 900, slowdown: 4 },
+  { name: 'desktop-2d', width: 1440, height: 900, density: 2 }, { name: 'phone', width: 844, height: 390, touch: true, density: 2 }, { name: 'phone-4x', width: 844, height: 390, touch: true, density: 2, slowdown: 4 },
+]) { const r = await measure(c); rows.push(r); console.log(JSON.stringify(r)); }
+writeFileSync(`${out}/perf.json`, `${JSON.stringify(rows, null, 1)}\n`);
+await browser.close();

@@ -17,8 +17,8 @@ const SHAPE: readonly ReactElement[] = [
   <path d="M2.6 2.6h10.8v10.8H2.6z" />,
 ];
 
-export function SideMark({ slot, size = 16 }: { slot: number; size?: number }): ReactElement {
-  return <svg className="side-mark" width={size} height={size} viewBox="0 0 16 16" fill={slot === ALLY ? 'none' : SIDE_COLOR[slot]} fillOpacity="0.35" stroke={SIDE_COLOR[slot]} strokeWidth="2.4" strokeLinejoin="bevel" aria-hidden="true">{SHAPE[slot]}</svg>;
+export function SideMark({ slot, size = 16, end = false }: { slot: number; size?: number; /** Stands at the right end of its box. */ end?: boolean }): ReactElement {
+  return <svg className="side-mark" width={size} height={size} viewBox="0 0 16 16" preserveAspectRatio={end ? 'xMaxYMid' : undefined} fill={slot === ALLY ? 'none' : SIDE_COLOR[slot]} fillOpacity="0.35" stroke={SIDE_COLOR[slot]} strokeWidth="2.4" strokeLinejoin="bevel" aria-hidden="true">{SHAPE[slot]}</svg>;
 }
 
 const RELATION = { me: t('我方'), ally: t('友軍'), foe: t('敵方') } as const;

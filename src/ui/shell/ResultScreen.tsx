@@ -63,7 +63,7 @@ export function ResultScreen({ game, hud }: { game: Game; hud: HudState }): Reac
           {water.map(([name, inEnglish, value, unit]) => <div key={name}><dt>{name}{!english && <small lang="en">{inEnglish}</small>}</dt><dd>{value}{unit && <small>{unit}</small>}</dd></div>)}
         </dl>
         <table className={crowd ? 'many' : undefined}>
-          <thead><tr><th>{t('戰報')}</th>{crowd ? crowd.map((s) => <th key={s.id}><SideMark slot={s.slot} />{SHORT[s.faction]}</th>) : hud.factions.map((f, i) => <th key={f}>{watch && `${SIDE[i]}${OF}`}{SHORT[f]}</th>)}</tr></thead>
+          <thead><tr><th>{t('戰報')}</th>{crowd ? crowd.map((s) => <th key={s.id}><SideMark slot={s.slot} end />{SHORT[s.faction]}</th>) : hud.factions.map((f, i) => <th key={f}>{watch && `${SIDE[i]}${OF}`}{SHORT[f]}</th>)}</tr></thead>
           <tbody>{crowd && <tr><th>{t('淘汰時間')}</th>{crowd.map((s) => <td key={s.id}>{s.out === null ? t('存活') : clock(s.out)}</td>)}</tr>}{statRows(...(crowd ? crowd.map((s) => hud.stats[s.id]) : hud.stats)).map(([k, ...v]) => <tr key={k}><th>{k}</th>{v.map((x, i) => <td key={i}>{x}</td>)}</tr>)}</tbody>
         </table>
         <ExportButtons game={game} hud={hud} />
